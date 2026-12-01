@@ -1,0 +1,12 @@
+docs/internal/
+.superpowers/
+.worktrees/
+.env
+*.db
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.coverage

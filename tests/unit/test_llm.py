@@ -1,12 +1,20 @@
+from pathlib import Path
+
 import pytest
+from pydantic import SecretStr
+from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.openai import OpenAIChatModel
 
 from collector.llm import Route, create_model, model_settings, route
 from collector.settings import Settings, load_targets
 
+ROOT = Path(__file__).parents[2]
+
 
 @pytest.fixture
-def settings() -> Settings:
+def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
     return Settings(_env_file=None)
 
 
@@ -52,4 +60,20 @@ def test_vendor_spec_passthrough(settings):
 
 
 def test_load_targets():
-    assert "runtime" in load_targets()
+    assert "runtime" in load_targets(ROOT / "targets.yaml")
+
+
+def test_anthropic_spec_uses_key_from_settings(settings):
+    keyed = settings.model_copy(update={"anthropic_api_key": SecretStr("sk-test")})
+    model = create_model("anthropic:claude-opus-5-5", keyed)
+    assert isinstance(model, AnthropicModel)
+    assert model.model_name == "claude-opus-5-5"
+
+
+def test_empty_effort_omits_extra_body():
+    assert "extra_body" not in model_settings("anthropic:claude-opus-5-5", "")
+
+
+def test_escalation_keeps_interpreter_effort(settings):
+    r = route("interpreter", settings, escalate=True)
+    assert r.settings["extra_body"] == {"output_config": {"effort": "low"}}

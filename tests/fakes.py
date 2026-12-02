@@ -1,3 +1,4 @@
+import copy
 from datetime import UTC, date, datetime, timedelta
 
 from collector.domain.models import (
@@ -26,6 +27,8 @@ class FixedClock:
         self._at += timedelta(**delta)
 
 
+# shortcut: fake sem chaves estrangeiras; a suíte de contrato salva os pais antes, e o SqlStore
+# aplica FK
 class InMemoryStore:
     def __init__(self) -> None:
         self.debtors: dict[str, Debtor] = {}
@@ -39,28 +42,30 @@ class InMemoryStore:
         self.decisions: list[DecisionRow] = []
 
     async def get_debtor(self, debtor_id: str) -> Debtor | None:
-        return self.debtors.get(debtor_id)
+        return copy.deepcopy(self.debtors.get(debtor_id))
 
     async def save_debtor(self, debtor: Debtor) -> None:
-        self.debtors[debtor.id] = debtor
+        self.debtors[debtor.id] = copy.deepcopy(debtor)
 
     async def list_debts(self, debtor_id: str) -> list[Debt]:
-        return [d for d in self.debts.values() if d.debtor_id == debtor_id]
+        debts = [d for d in self.debts.values() if d.debtor_id == debtor_id]
+        return copy.deepcopy(sorted(debts, key=lambda d: (d.due_date, d.id)))
 
     async def save_debt(self, debt: Debt) -> None:
-        self.debts[debt.id] = debt
+        self.debts[debt.id] = copy.deepcopy(debt)
 
     async def get_conversation(self, conversation_id: str) -> Conversation | None:
-        return self.conversations.get(conversation_id)
+        return copy.deepcopy(self.conversations.get(conversation_id))
 
     async def save_conversation(self, conversation: Conversation) -> None:
-        self.conversations[conversation.id] = conversation
+        self.conversations[conversation.id] = copy.deepcopy(conversation)
 
     async def add_message(self, message: Message) -> None:
         self.messages.append(message)
 
     async def list_messages(self, conversation_id: str) -> list[Message]:
-        return [m for m in self.messages if m.conversation_id == conversation_id]
+        rows = [m for m in self.messages if m.conversation_id == conversation_id]
+        return sorted(rows, key=lambda m: (m.turn, m.created_at, m.role != "debtor"))
 
     async def add_event(self, event: AuditEvent) -> None:
         self.events.append(event)
@@ -71,10 +76,10 @@ class InMemoryStore:
         return _filter(self.events, conversation_id, trace_id)
 
     async def save_proposal(self, proposal: Proposal) -> None:
-        self.proposals[proposal.id] = proposal
+        self.proposals[proposal.id] = copy.deepcopy(proposal)
 
     async def get_proposal(self, proposal_id: str) -> Proposal | None:
-        return self.proposals.get(proposal_id)
+        return copy.deepcopy(self.proposals.get(proposal_id))
 
     async def open_proposal(self, conversation_id: str) -> Proposal | None:
         open_ = [
@@ -82,20 +87,22 @@ class InMemoryStore:
             for p in self.proposals.values()
             if p.conversation_id == conversation_id and p.status == "open"
         ]
-        return max(open_, key=lambda p: p.created_turn, default=None)
+        return copy.deepcopy(max(open_, key=lambda p: p.created_turn, default=None))
 
     async def create_agreement(self, agreement: Agreement) -> Agreement:
         for existing in self.agreements.values():
             if existing.proposal_id == agreement.proposal_id:
-                return existing
-        self.agreements[agreement.id] = agreement
+                return copy.deepcopy(existing)
+        if agreement.id in self.agreements:
+            raise ValueError(f"agreement {agreement.id} belongs to another proposal")
+        self.agreements[agreement.id] = copy.deepcopy(agreement)
         return agreement
 
     async def get_agreement(self, agreement_id: str) -> Agreement | None:
-        return self.agreements.get(agreement_id)
+        return copy.deepcopy(self.agreements.get(agreement_id))
 
     async def save_agreement(self, agreement: Agreement) -> None:
-        self.agreements[agreement.id] = agreement
+        self.agreements[agreement.id] = copy.deepcopy(agreement)
 
     async def add_usage(self, usage: UsageRow) -> None:
         self.usage.append(usage)

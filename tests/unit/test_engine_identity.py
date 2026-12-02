@@ -234,3 +234,17 @@ def test_installment_fact_text_even_and_uneven():
     parts = d.options[1].installments
     assert parts[0] != parts[-1]
     assert f"6x (5 de {parts[0]} e a última de {parts[-1]})" in d.facts["option:inst:0:6"]
+
+
+PEDIR = "data de nascimento e os 3 primeiros dígitos do CPF"
+
+
+def test_identity_requests_name_what_to_ask_for():
+    assert run(Intent.OTHER).facts["pedir"] == PEDIR
+    assert verify("13/03/1985", "123").facts["pedir"] == PEDIR
+
+
+def test_accept_in_identification_asks_identity_without_consuming_attempt():
+    d = run(Intent.ACCEPT)
+    assert d.action == Action.ASK_IDENTITY and d.facts["attempts_left"] == "3"
+    assert d.trigger is None

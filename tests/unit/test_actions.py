@@ -338,3 +338,11 @@ async def test_already_closed_conversation_keeps_closed_at_and_outcome():
     await apply(decision(Action.INFO), ctx)
     conv = await store.get_conversation("c1")
     assert (conv.closed_at, conv.outcome) == (NOW - timedelta(days=1), "opt_out")
+
+
+async def test_audit_stores_empty_identity_fields_as_none():
+    store, ctx = await make(Phase.IDENTIFICATION)
+    sig = Signals(intent=Intent.OTHER, birth_date="", cpf_prefix="")
+    await apply(decision(Action.ASK_IDENTITY), replace(ctx, signals=sig))
+    (row,) = store.decisions
+    assert row.signals["birth_date"] is None and row.signals["cpf_prefix"] is None

@@ -585,3 +585,11 @@ def test_every_clarify_carries_a_reason():
 def test_naive_now_is_rejected():
     with pytest.raises(ValueError, match="timezone"):
         run(Intent.ACCEPT, now=datetime(2026, 12, 1, 12, 0))
+
+
+@pytest.mark.parametrize("state", [NEG, AWAIT])
+def test_r11_info_carries_creditor_and_debt_facts(state):
+    d = run(Intent.ASK_INFO, state)
+    assert d.facts["creditor"] == "Banco Exemplo S.A."
+    assert d.facts["creditor_cnpj"] == "00.000.000/0001-91"
+    assert all(f"debt:{q.debt_id}" in d.facts for q in state.quotes)

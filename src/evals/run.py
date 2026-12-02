@@ -90,6 +90,7 @@ async def run_scenario(
     c = await build(settings, models, clock=FixedClock(EVAL_NOW))
     agent = ("writer", "interpreter", "interpreter_strong")
     specs = {k: getattr(c.settings, f"model_{k}") for k in agent}  # effective, after build()
+    specs["negotiation_mode"] = c.settings.negotiation_mode  # assistant with tools or pipeline
     try:
         async with c.store_factory() as store:
             await seed(store, local_today(c.clock))

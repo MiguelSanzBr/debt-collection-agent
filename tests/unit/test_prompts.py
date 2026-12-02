@@ -9,7 +9,7 @@ REAL_ROOT = Path(__file__).parents[2] / "prompts"
 VARS = {"agent_name": "Ana", "debtor_first_name": "Maria"}
 
 
-def _write(root: Path, header: str, body: str = "Oi $name") -> None:
+def _write(root: Path, header: str, body: str = "Oi $who") -> None:
     path = root / "greet" / "0001_initial.md"
     path.parent.mkdir(parents=True)
     path.write_text(f"---\n{header}\n---\n{body}\n")
@@ -33,7 +33,7 @@ def test_missing_variable_fails(tmp_path: Path) -> None:
 def test_header_requires_reason(tmp_path: Path) -> None:
     _write(tmp_path, FULL.replace('\nreason: "inicial"', ""))
     with pytest.raises(ValueError, match="reason"):
-        load_prompt("greet", tmp_path, name="x")
+        load_prompt("greet", tmp_path, who="x")
 
 
 def test_r6_opening_reveals_no_amount_or_creditor() -> None:

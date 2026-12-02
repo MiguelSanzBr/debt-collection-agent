@@ -10,9 +10,11 @@ import typer
 import uvicorn
 from pydantic_ai.models import Model
 
+from alembic import command
 from collector.bootstrap import build
 from collector.bootstrap import reset as reset_db
 from collector.domain.clock import local_today
+from collector.infra.migrations import alembic_config
 from collector.infra.seed import seed as seed_debtors
 from collector.observability.usage import cost_per_agreement, costs, usd
 from collector.settings import Settings
@@ -79,6 +81,12 @@ def chat(debtor: str = typer.Option(..., "--debtor", help="Id do devedor, ex.: d
         return 0
 
     raise typer.Exit(asyncio.run(run()))
+
+
+@app.command()
+def migrate() -> None:
+    """Aplica as migrações do banco (alembic upgrade head)."""
+    command.upgrade(alembic_config(), "head")
 
 
 @app.command()

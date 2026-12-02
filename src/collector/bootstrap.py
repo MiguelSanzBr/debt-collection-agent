@@ -38,7 +38,8 @@ ROOT = Path(__file__).resolve().parents[2]
 async def build(settings: Settings, models: dict[str, Model] | None = None) -> Container:
     configure_logging()
     engine = make_engine(settings.database_url)
-    await init_db(engine)
+    if engine.dialect.name == "sqlite":  # dev/testes; Postgres usa `collector migrate`
+        await init_db(engine)
     factory = store_factory(engine)
     write_factory = store_factory(engine, immediate=True)
     clock: Clock = SystemClock()
@@ -53,6 +54,7 @@ async def build(settings: Settings, models: dict[str, Model] | None = None) -> C
     return Container(settings, turns, factory, policy, clock, engine, write_factory)
 
 
+# shortcut: reset é só dev/SQLite; em Postgres não limpa alembic_version, usar down/up do compose
 async def reset(settings: Settings) -> None:
     engine = make_engine(settings.database_url)
     async with engine.begin() as conn:

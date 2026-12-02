@@ -1,13 +1,14 @@
-from alembic import command
+from datetime import UTC, date, datetime
+
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.dialects import postgresql, sqlite
 
-from collector.infra.migrations import alembic_config
-from collector.infra.sql_store import _upsert, metadata, debtors
+from alembic import command
 from collector.domain.models import Debtor
-from datetime import UTC, date, datetime
+from collector.infra.migrations import alembic_config
+from collector.infra.sql_store import _upsert, debtors, metadata
 
 # testes síncronos: o env.py do Alembic abre o próprio loop com asyncio.run
 

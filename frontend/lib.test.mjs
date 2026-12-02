@@ -150,7 +150,7 @@ test("blockReasons maps known codes to PT-BR and keeps unknown ones", () => {
   );
   assert.equal(
     blockReasons(["conversation_already_open"]),
-    "Já existe uma conversa em andamento com este devedor",
+    "Já existe uma conversa em andamento com este devedor. Abra-a em “Conversas desta sessão” ou clique em “Recriar dados” para começar do zero",
   );
   assert.equal(blockReasons(["x"]), "x");
   assert.equal(blockReasons([]), "motivo não informado");

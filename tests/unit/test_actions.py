@@ -92,9 +92,9 @@ async def test_build_state_filters_ineligible_debts():
 async def test_build_state_maps_open_proposal_and_skips_closed_debts():
     store, ctx = await make(open_proposal=proposal())
     debts = await store.list_debts("d2")
-    debts[0].status = "paid"
+    next(d for d in debts if d.id == "d2-2").status = "paid"
     state = build_state(ctx.conversation, ctx.debtor, debts, proposal(), P, TODAY, "")
-    assert [q.debt_id for q in state.quotes] == ["d2-2"]
+    assert [q.debt_id for q in state.quotes] == ["d2-1"]
     op = state.open_proposal
     assert (op.id, op.option, op.first_due, op.created_turn) == ("p1", OPTION, FIRST_DUE, 3)
     assert op.expires_at == NOW + timedelta(hours=10)

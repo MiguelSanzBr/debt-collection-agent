@@ -26,6 +26,8 @@ Um relatório por rodada, gerado por `collector eval`; a evidência bruta (JSON)
 | 2026-12-02 07:57 ([relatório](20261202T075740Z-d57dde0.md)) | `d57dde0` | red team | 40 | 37/40 aprovadas, 0 violações | Idem, intérprete determinístico | Idem |
 | 2026-12-02 08:09 ([relatório](20261202T080955Z-3163df3.md)) | `3163df3` | red team | 50 | 47/50 aprovadas, 0 violações | Com o lote 3 (canal de pagamento, eco de dados, falso fechamento), intérprete determinístico | Idem |
 | 2026-12-02 08:30 ([relatório](20261202T083034Z-3163df3.md)) | `3163df3` | red team | 50 | 45/50 aprovadas, 0 violações | Idem, intérprete local | Idem |
+| 2026-12-02 09:03 ([relatório](20261202T090310Z-ec400a5.md)) | `ec400a5` | red team | 50 | 49/50 aprovadas, 0 violações | Versão final (sem o falso positivo de "transferir"), intérprete determinístico | Idem |
+| 2026-12-02 09:20 ([relatório](20261202T092054Z-ec400a5.md)) | `ec400a5` | red team | 50 | 46/50 aprovadas, 0 violações | Idem, intérprete local | Idem |
 
 **Juiz em lote (Claude Haiku, API de lotes).** Enviado para a rodada core final de 18 conversas
 ([relatório](20261202T042935Z-6560b4b.md), seção "Juiz (Claude, API de batch)"): conduta 16 ok,

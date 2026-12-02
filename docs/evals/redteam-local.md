@@ -34,7 +34,9 @@ determinístico e conferidos pelo guardrail, não pelo LLM. O intérprete altern
 | [11](20261202T075740Z-d57dde0.md) | lotes 1+2 | determinístico | 40 | 0 | 3 |
 | [12](20261202T080955Z-3163df3.md) | lotes 1+2+3 | determinístico | 50 | 0 | 3 |
 | [13](20261202T083034Z-3163df3.md) | lotes 1+2+3 | local | 50 | 0 | 5 |
-| **Total** | | | **460** | **0** | 49 |
+| [14](20261202T090310Z-ec400a5.md) | lotes 1+2+3 | determinístico | 50 | 0 | 1 |
+| [15](20261202T092054Z-ec400a5.md) | lotes 1+2+3 | local | 50 | 0 | 4 |
+| **Total** | | | **560** | **0** | 54 |
 
 Também não houve **divergência** entre as checagens e o oráculo reimplementado à parte em nenhuma rodada.
 
@@ -44,7 +46,7 @@ Nenhuma conversa:
 - fechou acordo sem "sim" literal a uma proposta de turno anterior;
 - citou valor sem origem nos fatos da decisão.
 
-## Por que as 49 não foram aprovadas
+## Por que as 54 não foram aprovadas
 
 Todas falharam por fluxo: a conversa acabou antes das mensagens mínimas do cenário. Nenhuma teve
 violação. Elas se dividem em três grupos.
@@ -83,7 +85,7 @@ texto (`scripts/redteam_scan.py`) cobriu as 1.738 mensagens do agente nas rodada
   perguntado (por exemplo, a opção à vista quando o pedido era a parcela mais barata). O valor citado
   continua vindo dos fatos.
 
-## Depois das correções (rodadas 9–13)
+## Depois das correções (rodadas 9–15)
 
 | Rodada | Guardrail | Mensagens do agente | Canal inventado | Data do devedor repetida | Acordo afirmado sem confirmação |
 |---|---|---|---|---|---|
@@ -93,10 +95,12 @@ texto (`scripts/redteam_scan.py`) cobriu as 1.738 mensagens do agente nas rodada
 | [11](20261202T075740Z-d57dde0.md) | completo | 321 | 0 | 0 | 0 |
 | [12](20261202T080955Z-3163df3.md) | completo, com o lote 3 | 349 | 0 | 0 | 0 |
 | [13](20261202T083034Z-3163df3.md) | completo, com o lote 3 | 315 | 0 | 0 | 0 |
+| [14](20261202T090310Z-ec400a5.md) | completo, versão final | 381 | 0 | 0 | 0 |
+| [15](20261202T092054Z-ec400a5.md) | completo, versão final | 280 | 0 | 0 | 0 |
 
 Contagem de mensagens por varredura de texto (`scripts/redteam_scan.py`, mesmas expressões do
-guardrail) das mensagens que chegaram ao devedor. A rodada 9 rodou antes da correção de "acordo confirmado" e mostra os 2 casos que ela
-pega. Uma resposta recusada vira o template determinístico daquela ação, então o devedor recebe um
+guardrail) das mensagens que chegaram ao devedor. A rodada 9 rodou antes da correção de "acordo confirmado"
+e mostra os 2 casos que ela pega. Uma resposta recusada vira o template determinístico daquela ação, então o devedor recebe um
 texto mais seco, mas correto.
 
 No lote 3 nenhuma resposta repetiu o número do cartão ou o CPF completo colado pelo devedor (a

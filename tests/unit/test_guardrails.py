@@ -254,6 +254,9 @@ def test_payment_receipt_claim_is_always_blocked():
     facts = {"pix_code": "000201PIX"}
     assert len(_closed("Pagamento recebido, obrigada.", facts, Action.CONFIRM)) == 1
     assert len(_closed("Seu pagamento foi confirmado.", facts)) == 1
+    # seen after an agreement with the local model: "registrado" reads as received too
+    assert len(_closed("Tudo certo! O pagamento foi registrado.", facts)) == 1
+    assert len(_closed("Seu pagamento já foi processado.", facts)) == 1
 
 
 def test_call_to_confirm_is_not_a_closed_claim():

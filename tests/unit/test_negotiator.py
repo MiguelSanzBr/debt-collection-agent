@@ -341,3 +341,16 @@ async def test_a_counteroffer_without_numbers_is_sent_back_for_them(settings):
     assert "entrada de R$ 500,00" in r.reply
     actions = [d.action for d in await store.list_decisions(cid)]
     assert "counteroffer" not in actions  # nothing was saved from the call without numbers
+
+
+async def test_an_option_counted_from_zero_is_sent_back_to_count_from_one(settings):
+    negotiator = agent(
+        [("escolher_opcao", {"numero": 0})],  # the context keys end in ":0": retry
+        [("escolher_opcao", {"numero": 1})],
+        lambda rs: "resumo",
+    )
+    service, store, cid = await identified(settings, negotiator)
+    r = await service.handle(cid, "quero pagar à vista")
+    assert r.decision["action"] == "propose" and r.phase == Phase.AWAITING_CONFIRMATION
+    actions = [d.action for d in await store.list_decisions(cid)]
+    assert "clarify" not in actions  # the call with 0 never reached the engine

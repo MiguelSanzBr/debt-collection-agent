@@ -117,8 +117,10 @@ def build_agent(model: Model | str, instructions: str, settings: Any) -> Agent[D
     async def escolher_opcao(
         ctx: RunContext[Deps], numero: int | None = None, parcelas: Count = None
     ) -> dict[str, Any]:
-        """A pessoa escolhe uma das condições apresentadas (pela ordem em que aparecem no
-        contexto, ou pelo número de parcelas). Prepara a proposta para ela confirmar."""
+        """A pessoa escolhe uma das condições apresentadas: `numero` conta a partir de 1, na
+        ordem em que aparecem no contexto; ou `parcelas`. Prepara a proposta para ela confirmar."""
+        if numero is not None and numero < 1:  # the context keys end in ":0", models count from 0
+            raise ModelRetry("`numero` começa em 1: a primeira condição do contexto é 1.")
         return await _call(ctx, Intent.ACCEPT, option_number=numero, installments=parcelas)
 
     @agent.tool

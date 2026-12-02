@@ -1,0 +1,29 @@
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str = "sqlite+aiosqlite:///./collector.db"
+    model_interpreter: str = "anthropic:claude-haiku-5-5"
+    model_interpreter_strong: str = "anthropic:claude-opus-5-5"
+    model_writer: str = "anthropic:claude-opus-5-5"
+    model_debtor_simulator: str = "local:gpt-oss-20b"
+    model_judge: str = "local:gpt-oss-20b"
+    effort_writer: str = "medium"
+    effort_interpreter: str = "low"
+    local_llm_base_url: str = "http://localhost:1234/v1"
+    prompt_interpreter_version: str | None = None
+    prompt_writer_version: str | None = None
+    policy_version: str | None = None
+    # shortcut: chave de desenvolvimento, definir HMAC_KEY no .env fora do dev
+    hmac_key: SecretStr = SecretStr("dev-only-hmac-key-change-me")
+
+
+def load_targets(path: Path = Path("targets.yaml")) -> dict[str, Any]:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))

@@ -15,6 +15,7 @@ from collector.domain.engine import (
     OpenProposal,
     decide,
     normalize_future_date,
+    option_facts,
 )
 from collector.domain.money import Money
 from collector.domain.offers import DebtQuote, band_for, build_options, validate
@@ -204,11 +205,13 @@ def test_r16_accept_unknown_installments_clarifies():
         assert d.action == Action.CLARIFY and "R16" in d.rule_ids
     for bad in (_opts(1)[:1], _opts(1)[1:2]):  # step above the current one
         assert run(Intent.ACCEPT, replace(NEG, presented_options=bad)).action == Action.CLARIFY
+    # a unique pick that fails validate is never proposed: fresh options instead
     forged = replace(_opts()[1], total=Money.of("100"), installments=(Money.of("90"),))
     stale = replace(NEG, presented_options=(forged,))  # fails validate (discount above policy)
-    assert run(Intent.ACCEPT, stale).action == Action.CLARIFY
+    assert run(Intent.ACCEPT, stale).options == _opts()
     extended = _opts(extended=True, installments=30)[-1]  # 30x only valid for a vulnerable debtor
-    assert run(Intent.ACCEPT, replace(NEG, presented_options=(extended,))).action == Action.CLARIFY
+    d = run(Intent.ACCEPT, replace(NEG, presented_options=(extended,)))
+    assert (d.action, d.options) == (Action.PRESENT_OPTIONS, _opts())
 
 
 def test_r16_accept_binds_to_current_step_never_a_cheaper_one():
@@ -670,3 +673,13 @@ def test_r5_no_open_debt_left_hands_off(state):
     d = run(Intent.ACCEPT, gone, confirmation_quote="sim")
     assert (d.action, d.rule_ids, d.trigger) == (Action.HANDOFF, ("R5",), Trigger.HUMAN_REQUESTED)
     assert "dívida não está mais em aberto" in d.explanation
+
+
+def test_r16_options_from_yesterday_are_recalculated_not_clarified():
+    today = replace(QUOTE, balance=Money.of("2010"), days_late=401)  # interest accrued overnight
+    state = replace(NEG, quotes=(today,))  # presented options still priced on yesterday's balance
+    d = run(Intent.ACCEPT, state, installments=6)
+    fresh = tuple(build_options([today], 0, P)[0])
+    assert (d.action, d.rule_ids, d.options) == (Action.PRESENT_OPTIONS, ("R16",), fresh)
+    assert "condições recalculadas para hoje" in d.explanation and d.present
+    assert d.facts["option:inst:0:6"] != option_facts(NEG.presented_options)["option:inst:0:6"]

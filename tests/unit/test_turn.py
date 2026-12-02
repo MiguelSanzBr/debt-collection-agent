@@ -465,3 +465,17 @@ async def test_confirm_on_a_debt_closed_elsewhere_hands_off_and_keeps_the_turn(s
     assert [m.content for m in store.messages[-2:]] == ["sim, pode fechar", r.reply]
     assert {u.component for u in await store.list_usage(trace_id=r.trace_id)} == {"interpreter"}
     assert store.conversations[cid].turn == 4
+
+
+async def test_offer_accepted_after_midnight_is_recalculated(settings):
+    accept = {"intent": "accept", "installments": 6}
+    models = {"interpreter": interpreter(IDENTITY, accept), "writer": writer()}
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    await service.handle(cid, "12/03/1985 e 012")
+    yesterday = store.conversations[cid].presented_options
+    service.clock.advance(days=1)
+    r = await service.handle(cid, "quero o de 6 vezes")
+    assert r.decision["action"] == "present_options" and r.phase == Phase.NEGOTIATION
+    fresh = store.conversations[cid].presented_options
+    assert fresh and fresh != yesterday

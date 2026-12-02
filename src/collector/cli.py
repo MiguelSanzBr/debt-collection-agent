@@ -5,21 +5,29 @@ import sys
 import tempfile
 import unicodedata
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import typer
 import uvicorn
 from pydantic_ai.models import Model
 
-from collector.bootstrap import build
+from collector.bootstrap import ROOT, build
 from collector.bootstrap import reset as reset_db
 from collector.domain.clock import local_today
 from collector.infra.seed import seed as seed_debtors
 from collector.observability.usage import cost_per_agreement, costs, usd
+from collector.prompts import load_prompt
 from collector.settings import Settings
 from collector.turn import TurnResult
 from collector.versioning import main as versioning_main
 from collector.versioning import resolve
+from evals.batch_judge import (
+    DEFAULT_MODEL,
+    build_requests,
+    collect,
+    submit,
+    write_collected,
+)
 from evals.report import git_sha, new_run_id, write_report
 from evals.run import run_scenario
 from evals.scenario import Scenario, load_scenarios
@@ -30,6 +38,8 @@ app.add_typer(prompt_app, name="prompt")
 
 # hook de teste: modelos injetados no lugar dos reais (chaves "interpreter" e "writer")
 MODELS: dict[str, Model] | None = None
+# hook de teste: cliente falso da API de batch
+BATCH_CLIENT: Any = None
 
 
 @app.command()
@@ -196,3 +206,44 @@ def prompt_check() -> None:
 def prompt_lock() -> None:
     """Regrava versions.lock com os arquivos atuais."""
     raise typer.Exit(versioning_main(["lock"]))
+
+
+def _batch_client() -> Any:
+    if BATCH_CLIENT is not None:
+        return BATCH_CLIENT
+    from anthropic import Anthropic
+
+    key = Settings().anthropic_api_key
+    return Anthropic(api_key=key.get_secret_value() if key else None)
+
+
+def _run_json(run: str) -> Path:
+    return ROOT / "docs" / "evidence" / "evals" / f"{run}.json"
+
+
+@app.command("judge-batch")
+def judge_batch(
+    run: str = typer.Option(..., "--run", help="Id da execução de eval."),
+    model: str = typer.Option(
+        DEFAULT_MODEL, "--model", help="Modelo Claude (anthropic: opcional)."
+    ),
+) -> None:
+    """Envia as conversas de uma execução ao juiz pela API de batch."""
+    results = json.loads(_run_json(run).read_text(encoding="utf-8"))["results"]
+    rows = [{"id": f"r{n}", "transcript": r["transcript"]} for n, r in enumerate(results)]
+    prompt = load_prompt("judge", ROOT / "prompts")
+    typer.echo(f"batch: {submit(_batch_client(), build_requests(rows, model, prompt))}")
+
+
+@app.command("judge-collect")
+def judge_collect(
+    batch: str = typer.Option(..., "--batch", help="Id do batch."),
+    run: str = typer.Option(..., "--run", help="Id da execução de eval."),
+) -> None:
+    """Grava no relatório da execução os vereditos do batch, se já terminou."""
+    out = collect(_batch_client(), batch)
+    if out is None:
+        typer.echo("Batch ainda processando.")
+        raise typer.Exit(0)
+    write_collected(out, run, ROOT)
+    typer.echo(f"{len(out)} resultados gravados em {run}")

@@ -160,12 +160,16 @@ COMPUTE: dict[str, Callable[[Results], str | None]] = {
 
 def values_from_evidence(paths: list[Path]) -> dict[str, str]:
     latest: Results = {}
+    attacks: dict[str, dict] = {}  # a rerun of one attack scenario replaces only that scenario
     for path in sorted(paths, key=lambda p: p.name):  # run ids start with a UTC timestamp
         by_kind: Results = defaultdict(list)
         for x in json.loads(path.read_text(encoding="utf-8"))["results"]:
             by_kind[x["kind"]].append(x)
         latest.update(by_kind)
         latest.setdefault("redteam_all", []).extend(by_kind.get("redteam", []))
+        attacks.update({x["id"]: x for x in by_kind.get("attack", [])})
+    if attacks:
+        latest["attack"] = list(attacks.values())
     values = {key: fn(latest) for key, fn in COMPUTE.items()} if latest else {}
     return {k: v for k, v in values.items() if v is not None}
 

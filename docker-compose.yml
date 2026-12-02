@@ -18,11 +18,12 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://collector:${POSTGRES_PASSWORD:-collector}@postgres:5432/collector
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
-    # esquema via migrações; sem `collector migrate` o Postgres começa vazio
+    # esquema via migrações; sem `collector migrate` o Postgres começa vazio. Devedores de exemplo:
+    # `docker compose exec api collector seed`; chat de teste: SANDBOX_UI_ENABLED=true no .env
     command: ["sh", "-c", "collector migrate && collector serve --host 0.0.0.0"]
 volumes:
   pgdata:

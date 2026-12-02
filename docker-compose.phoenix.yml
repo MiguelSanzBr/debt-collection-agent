@@ -3,4 +3,4 @@ services:
   phoenix:
     image: arizephoenix/phoenix:version-12.0.0
     ports:
-      - "6006:6006"
+      - "127.0.0.1:6006:6006"

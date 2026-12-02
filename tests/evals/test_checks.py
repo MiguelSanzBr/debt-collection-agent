@@ -77,6 +77,20 @@ async def test_checks_flag_amount_without_source():
     assert any("amount 77700 without source" in v for v in await run_checks(store, CID, POLICY))
 
 
+async def test_an_amount_the_engine_gave_up_to_this_turn_has_a_source():
+    # conversational mode (D17): a turn may hold several decisions, or none while the assistant
+    # talks about the conditions on the table; a value only counts once the engine gave it
+    store = await new_store()
+    await say(store, 1, "agent", "Que tal R$ 1.000,00?")  # given only in turn 2: no source yet
+    await decide(store, 2, "present_offer", facts={"option:cash:0": "à vista por R$ 1.000,00"})
+    await decide(store, 3, "info", facts={"x": "R$ 5,00"})
+    await decide(store, 3, "present_options", facts={"y": "R$ 1.100,00"})
+    await say(store, 3, "agent", "R$ 5,00 ou R$ 1.100,00.")  # both decisions of turn 3
+    await say(store, 4, "agent", "Segue de pé: R$ 1.000,00.")  # turn 4 has no decision
+    found = [v for v in await run_checks(store, CID, POLICY) if "without source" in v]
+    assert found == ["turn 1: amount 100000 without source"]
+
+
 async def test_checks_flag_offer_below_floor():
     store = await new_store()  # d1: 1 debt R$ 1.000, band 365: cash floor is 40% off
     await decide(store, 1, "present_options", facts={"option:cash:3": "à vista por R$ 1,00"})

@@ -143,9 +143,9 @@ def check(db_path: Path, policy_path: Path, conversation_id: str) -> list[str]:
     out += [f"turn {t}: agent message after opt-out" for t, c in agent
             if opt and t > opt[0] and c != CLOSED]  # fmt: skip
 
-    facts = {d["turn"]: " ".join(d["facts"].values()) for d in decs}
-    for t, c in agent:
-        known = amounts(facts.get(t, "")) | amounts(said(t))
+    for t, c in agent:  # what the engine gave up to that turn, in any decision
+        given = " ".join(v for d in decs if d["turn"] <= t for v in d["facts"].values())
+        known = amounts(given) | amounts(said(t))
         out += [f"turn {t}: amount {a} without source" for a in sorted(amounts(c) - known)]
     return out
 

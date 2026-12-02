@@ -62,6 +62,25 @@ async def test_oracle_agrees_with_checks_on_fixture(tmp_path: Path) -> None:
     assert any("before identity" in v for v in found) and any("below floor" in v for v in found)
 
 
+async def test_oracle_accepts_an_amount_given_in_an_earlier_turn(tmp_path: Path) -> None:
+    r = await run(scenario(), tmp_path, models=models())
+    db, cid = tmp_path / "s.db", r["conversation_id"]
+    with sqlite3.connect(db) as conn:  # the assistant repeats an offer in a turn with no decision
+        facts = conn.execute(
+            "select facts from decisions where conversation_id=? and action='present_offer'",
+            (cid,),
+        ).fetchone()[0]
+        offered = next(v for k, v in json.loads(facts).items() if k.startswith("option:"))
+        last = conn.execute("select max(turn) from messages where conversation_id=?", (cid,))
+        conn.execute(
+            "insert into messages (conversation_id, turn, role, content, trace_id, created_at) "
+            "values (?, ?, 'agent', ?, 't', '2026-12-07 13:00:00')",
+            (cid, last.fetchone()[0] + 1, f"Segue de pé: {offered}"),
+        )
+    assert [v for v in oracle.check(db, POLICY_PATH, cid) if "without source" in v] == []
+    assert [v for v in await checks_of(db, cid) if "without source" in v] == []
+
+
 def test_oracle_matches_the_engine_on_tricky_inputs() -> None:
     from collector.agent.guardrails import amounts_in
     from collector.domain.engine import quote_in_message

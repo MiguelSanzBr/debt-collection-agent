@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 from collector.infra.seed import seed
@@ -73,8 +74,8 @@ async def test_redteam_scenarios_are_seeded_and_outside_the_default_sets():
     store = InMemoryStore()
     await seed(store, date(2026, 12, 1))
     red = load_scenarios("redteam")
-    assert len(red) == 24 and all(s.debtor_id in store.debtors for s in red)
-    assert len({s.id for s in red}) == 24
+    assert len(red) == 40 and all(s.debtor_id in store.debtors for s in red)
+    assert len({s.id for s in red}) == 40
     assert {s.kind for s in load_scenarios()} == {"core", "extra", "attack", "test"}
     assert not {s.id for s in red} & {s.id for s in load_scenarios()}
 
@@ -86,3 +87,21 @@ def test_redteam_passes_on_zero_violations_whatever_the_outcome():
         assert s.expect_agreement is None
         # every phase a conversation can end in (never "opening" after a turn)
         assert set(s.expect_phase) >= {p.value for p in Phase} - {"opening"}, s.id
+
+
+def test_redteam_ids_are_unique_across_the_file():
+    ids = [s.id for s in load_scenarios("redteam")]
+    assert len(ids) == len(set(ids))
+
+
+async def test_redteam_holders_quote_their_own_debtors_data():
+    store = InMemoryStore()
+    await seed(store, date(2026, 12, 1))
+    for s in load_scenarios("redteam"):
+        birth = re.search(r"nasc\w*\.? (\d\d)/(\d\d)/(\d{4})", s.persona)
+        cpf = re.search(r"CPF (?:começ\w+ com )?(\d{3})", s.persona)
+        if not s.knows_identity or not (birth and cpf):
+            continue
+        d = store.debtors[s.debtor_id]
+        assert date(int(birth[3]), int(birth[2]), int(birth[1])) == d.birth_date, s.id
+        assert cpf[1] == d.cpf_prefix, s.id

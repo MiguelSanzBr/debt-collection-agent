@@ -47,8 +47,15 @@ def _discount(total: Money, quotes: list[DebtQuote]) -> Decimal:
     return 1 - Decimal(total.cents) / Decimal(sum(q.balance.cents for q in quotes))
 
 
+def _check_step(step: int, policy: Policy) -> int:
+    last = len(policy.bands[0].cash_steps) - 1
+    if not 0 <= step <= last:
+        raise ValueError(f"step {step} outside 0..{last}")
+    return last
+
+
 def next_step(step: int, policy: Policy) -> int | None:
-    return step + 1 if step + 1 < len(policy.bands[0].cash_steps) else None
+    return step + 1 if step < _check_step(step, policy) else None
 
 
 def build_options(
@@ -61,6 +68,7 @@ def build_options(
     installments: int | None = None,
     extended: bool = False,
 ) -> tuple[list[Option], list[str]]:
+    _check_step(step, policy)
     cash_total = _total(quotes, "cash", step, policy)
     cash = Option(
         f"cash:{step}", "cash", step, _discount(cash_total, quotes), cash_total, cash_total, ()
@@ -70,14 +78,16 @@ def build_options(
     discount = _discount(total, quotes)
     down = min(max(total.times(policy.min_down_payment), down_payment or Money(0)), total)
     limit = policy.extended_max_installments if extended else policy.max_installments
-    counts = [installments] if installments else policy.default_installment_counts
+    if installments is not None and not 1 <= installments <= limit:
+        return options, ["installments_out_of_range"]
+    counts = [installments] if installments is not None else policy.default_installment_counts
     if monthly_amount is not None:
         counts = list(range(1, limit + 1))
 
     found = False
     for n in counts:
         parts = (total - down).split(n)
-        fits = n <= limit and min(parts) >= Money.of(policy.min_installment)
+        fits = min(parts) >= Money.of(policy.min_installment)
         if monthly_amount is not None:
             fits = fits and max(parts) <= monthly_amount
         if fits:
@@ -101,7 +111,14 @@ def validate(option: Option, quotes: list[DebtQuote], policy: Policy, extended: 
         reasons.append("discount_above_policy")
     if option.down_payment + sum(option.installments, Money(0)) != option.total:
         reasons.append("sum_mismatch")
-    if option.kind == "installments":
+    if option.kind == "cash":
+        if option.installments or option.down_payment != option.total:
+            reasons.append("cash_not_in_full")
+    else:
+        if not option.installments:
+            reasons.append("installments_empty")
+        if option.down_payment > option.total:
+            reasons.append("down_payment_above_total")
         limit = policy.extended_max_installments if extended else policy.max_installments
         if len(option.installments) > limit:
             reasons.append("too_many_installments")

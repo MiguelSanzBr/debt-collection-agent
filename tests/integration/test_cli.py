@@ -1,5 +1,7 @@
 import json
 import shutil
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -163,3 +165,13 @@ def test_offset_moves_turn_into_contact_window(monkeypatch: pytest.MonkeyPatch) 
     assert blocked.exit_code != 0 and "outside_contact_window" in blocked.output
     monkeypatch.setenv("CLOCK_OFFSET_HOURS", "-12")
     assert chat("d1", ["sair"]).exit_code == 0
+
+
+def test_eval_command_is_importable_by_the_installed_cli(tmp_path: Path) -> None:
+    code = "import evals.run, evals.report, evals.checks"
+    proc = subprocess.run(  # -I: no PYTHONPATH and no cwd, only what the install provides
+        [sys.executable, "-I", "-c", code], cwd=tmp_path, capture_output=True, text=True
+    )
+    assert proc.returncode == 0, proc.stderr
+    result = runner.invoke(cli.app, ["eval", "--help"])
+    assert result.exit_code == 0 and "--concurrency" in result.output

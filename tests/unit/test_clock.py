@@ -8,6 +8,7 @@ from collector.domain.clock import (
     local_now,
     local_today,
 )
+from collector.domain.clock import FixedClock as DomainFixedClock
 from tests.fakes import FixedClock
 
 
@@ -45,3 +46,8 @@ def test_shifted_clock_adds_offset():
     base = FixedClock(datetime(2026, 12, 5, 2, 0, tzinfo=UTC))
     shifted = ShiftedClock(base, timedelta(hours=-12))
     assert shifted.now() == datetime(2026, 12, 4, 14, 0, tzinfo=UTC)
+
+
+def test_domain_fixed_clock_returns_its_instant():
+    at = datetime(2026, 12, 7, 13, 0, tzinfo=UTC)
+    assert DomainFixedClock(at).now() == at

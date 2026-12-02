@@ -487,11 +487,7 @@ def _accept(
                 },
                 options=(p.option,),
             )
-    if (
-        option is None
-        or option.step > state.offer_step
-        or validate(option, list(state.quotes), policy, state.vulnerable)
-    ):
+    if option is None or option.step > state.offer_step:
         return _decision(
             Action.CLARIFY,
             "R16",
@@ -501,6 +497,8 @@ def _accept(
             facts=option_facts(state.presented_options) | {"reason": "ambiguous_option"},
             options=state.presented_options,
         )
+    if validate(option, list(state.quotes), policy, state.vulnerable):  # priced on another day
+        return _reoffer(state, signals, policy, "R16", "condições recalculadas para hoje")
     raw_due = (signals.first_due_date or "").strip()
     first_due = normalize_future_date(raw_due) if raw_due else _default_first_due(policy, today)
     limit = today + timedelta(days=policy.max_first_due_days)
@@ -535,14 +533,20 @@ def _accept(
     )
 
 
-def _reoffer(state: EngineState, signals: Signals, policy: Policy) -> Decision:
+def _reoffer(
+    state: EngineState,
+    signals: Signals,
+    policy: Policy,
+    rule: str = "R19",
+    why: str = "proposta vencida",
+) -> Decision:
     options, _ = _options_at(state, policy, state.offer_step)
     return _offers(
         state,
         signals,
         Action.PRESENT_OPTIONS,
-        "R19",
-        "proposta vencida; apresenta as opções novamente",
+        rule,
+        f"{why}; apresenta as opções novamente",
         tuple(options),
     )
 

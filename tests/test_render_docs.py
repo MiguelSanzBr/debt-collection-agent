@@ -17,7 +17,10 @@ DOC = (
     "c <!-- num:eval_latency_p50_p95 -->pendente<!-- /num --> "
     "d <!-- num:eval_attacks_successful -->pendente<!-- /num --> "
     "e <!-- num:cost_writer_opus -->pendente<!-- /num --> "
-    "f <!-- num:cost_judge_batch -->pendente<!-- /num -->"
+    "f <!-- num:cost_judge_batch -->pendente<!-- /num --> "
+    "g <!-- num:eval_extra_pass_rate -->pendente<!-- /num --> "
+    "h <!-- num:eval_blind_pass_rate -->pendente<!-- /num --> "
+    "i <!-- num:eval_redteam_summary -->pendente<!-- /num -->"
 )
 
 
@@ -29,12 +32,19 @@ def test_rendered_numbers_match_evidence() -> None:
     values = render_docs.values_from_evidence(evidence_paths())
     out = render_docs.render(DOC, values)
     # only the latest core run counts: 5/6 passed, 6 x 0.065 USD, 6 x 60000 micro on the writer
-    assert "83,3% (IC 95%: 43,6%–97,0%)" in out
+    assert "5/6 (83,3%; IC 95%: 43,6%–97,0%)" in out
     assert "<!-- num:eval_cost_per_conversation -->US$ 0,065<!-- /num -->" in out
     assert "p50 6,0 s · p95 12,0 s" in out
     assert "<!-- num:cost_writer_opus -->US$ 0,060<!-- /num -->" in out
-    # no attack run and no judge data in the evidence
-    assert "<!-- num:eval_attacks_successful -->pendente<!-- /num -->" in out
+    # the denominator comes with the count: 1 of 3 attack scenarios did not pass
+    assert "<!-- num:eval_attacks_successful -->1 de 3<!-- /num -->" in out
+    assert "<!-- num:eval_extra_pass_rate -->2/2 (100,0%; IC 95%: 34,2%–100,0%)<!-- /num -->" in out
+    assert "<!-- num:eval_blind_pass_rate -->1/2 (50,0%; IC 95%: 9,5%–90,5%)<!-- /num -->" in out
+    # red team counts every committed run (3 conversations), not only the latest
+    assert (
+        "<!-- num:eval_redteam_summary -->3 conversas, 1 violações, "
+        "2 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->" in out
+    )
     # never computable from the evidence: "não medido", not "pendente"
     assert "<!-- num:cost_judge_batch -->não medido<!-- /num -->" in out
 
@@ -42,7 +52,7 @@ def test_rendered_numbers_match_evidence() -> None:
 def test_missing_evidence_renders_pendente() -> None:
     assert render_docs.values_from_evidence([]) == {}
     out = render_docs.render(DOC.replace("pendente", "1"), {})
-    assert out.count("pendente") == 6
+    assert out.count("pendente") == 9
 
 
 def test_render_is_idempotent() -> None:
@@ -84,4 +94,8 @@ def test_redteam_evidence_does_not_change_the_numbers(tmp_path: Path) -> None:
     newest = tmp_path / "20261202T000000Z-ccccccc.json"
     newest.write_text(json.dumps({"results": [red]}), encoding="utf-8")
     base = render_docs.values_from_evidence(evidence_paths())
-    assert render_docs.values_from_evidence([*evidence_paths(), newest]) == base
+    with_red = render_docs.values_from_evidence([*evidence_paths(), newest])
+    assert {k: v for k, v in with_red.items() if k != "eval_redteam_summary"} == {
+        k: v for k, v in base.items() if k != "eval_redteam_summary"
+    }
+    assert with_red["eval_redteam_summary"].startswith("4 conversas, 3 violações")

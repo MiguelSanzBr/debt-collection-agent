@@ -30,3 +30,10 @@ def test_redact_processor_masks_nested_fields() -> None:
     assert out["ctx"]["tel"] == "(11) *****-****"
     assert out["ctx"]["itens"][1]["cpf"] == "123.***.***-**"
     assert out["n"] == 7
+
+
+def test_redact_processor_preserves_hmac_ids() -> None:
+    for i in range(5000):
+        ident = hmac_id(b"k", str(i))
+        out = redact_processor(None, "info", {"event": "x", "id": ident, "l": [ident]})
+        assert out["id"] == ident and out["l"] == [ident]

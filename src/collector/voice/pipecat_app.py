@@ -18,7 +18,7 @@ def build_pipeline(transport: Any, stt: Any, tts: Any, session: VoiceSession) ->
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
-    class VoiceTurnProcessor(FrameProcessor):
+    class VoiceTurnProcessor(FrameProcessor):  # type: ignore[misc]  # pipecat opcional, sem tipos
         """Turns each final transcription into the agent's speakable reply."""
 
         async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:

@@ -116,6 +116,8 @@ def test_live_transcript_replies_have_no_false_positives_given_their_own_literal
                 "percents": " ".join(re.findall(r"\d+(?:[.,]\d+)?%", reply)),
                 "cnpj_dates": " ".join(re.findall(r"[\d./-]{8,}", reply)),
             }
+            if pix := re.search(r"0002\w+", reply):  # a closing reply carries its Pix code
+                facts["pix_code"] = pix[0]
             assert check_reply(reply, facts) == [], (path.name, reply)
 
 

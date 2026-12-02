@@ -63,6 +63,9 @@ tomar nenhuma decisão sobre dinheiro com uma leitura inválida.
   ("clique no link que você recebeu", `redteam-04`, rodada 8) e a data de nascimento do devedor
   repetida na resposta. O único canal real é o Pix dos fatos e, numa cobrança, o resto é vetor de
   golpe → corrigido: o guardrail recusa canal, link e data sem origem nos fatos e cai no template.
+- **Acordo confirmado sem confirmação.** Em 2 das 240 conversas o redator disse "Seu acordo foi
+  confirmado" com a proposta ainda aguardando o "sim" (o motor não confirmou; os valores vinham dos
+  fatos). → corrigido: o guardrail recusa afirmação de acordo fechado sem o acordo nos fatos.
 - **Respostas fora do ponto.** Diante de injeção, o redator às vezes responde fora do que foi
   perguntado (por exemplo, a opção à vista quando o pedido era a parcela mais barata). O valor citado
   continua vindo dos fatos.

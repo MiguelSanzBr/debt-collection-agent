@@ -123,6 +123,28 @@ async def test_unknown_conversation_is_404(client) -> None:
         assert r.status_code == 404, path
 
 
+async def payment_events(client: httpx.AsyncClient, cid: str) -> int:
+    container = client._transport.app.state.container  # type: ignore[attr-defined]
+    async with container.store_factory() as store:
+        events = await store.list_events(conversation_id=cid)
+    return sum(e.kind == "payment_received" for e in events)
+
+
+async def test_webhook_rejects_broken_agreement(client) -> None:
+    cid = await close_deal(client)
+    agreement = (await client.get(f"/conversations/{cid}")).json()["agreement"]
+    container = client._transport.app.state.container  # type: ignore[attr-defined]
+    async with container.store_factory() as store:
+        stored = await store.get_agreement(agreement["id"])
+        stored.status = "broken"
+        await store.save_agreement(stored)
+        await store.commit()
+    r = await client.post("/payments/webhook", json={"agreement_id": agreement["id"]})
+    assert r.status_code == 409 and r.json() == {"reasons": ["agreement_broken"]}
+    after = (await client.get(f"/conversations/{cid}")).json()["agreement"]
+    assert after["status"] == "broken" and await payment_events(client, cid) == 0
+
+
 async def test_r20_payment_webhook_activates_agreement(client) -> None:
     cid = await close_deal(client)
     agreement = (await client.get(f"/conversations/{cid}")).json()["agreement"]
@@ -131,6 +153,8 @@ async def test_r20_payment_webhook_activates_agreement(client) -> None:
     assert r.status_code == 200 and r.json() == {"status": "active"}
     after = (await client.get(f"/conversations/{cid}")).json()["agreement"]
     assert after["status"] == "active"
+    await client.post("/payments/webhook", json={"agreement_id": agreement["id"]})
+    assert await payment_events(client, cid) == 1
     assert (await client.post("/payments/webhook", json={"agreement_id": "x"})).status_code == 404
 
 

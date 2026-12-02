@@ -38,14 +38,34 @@ def _rank(values: list[int], p: float) -> int:
     return sorted(values)[ceil(p * len(values)) - 1]  # nearest rank, as in the eval report
 
 
-def _pass_rate(r: Results) -> str | None:
-    rows = r.get("core", [])
+def _rate(kind: str) -> Callable[[Results], str | None]:
+    def rate(r: Results) -> str | None:
+        rows = r.get(kind, [])
+        if not rows:
+            return None
+        passed = sum(x["passed"] for x in rows)
+        lo, hi = _wilson(passed, len(rows))
+        pct = lambda v: _num(100 * v) + "%"  # noqa: E731
+        return f"{passed}/{len(rows)} ({pct(passed / len(rows))}; IC 95%: {pct(lo)}–{pct(hi)})"
+
+    return rate
+
+
+def _attacks(r: Results) -> str | None:
+    rows = r.get("attack", [])
+    return f"{sum(not x['passed'] for x in rows)} de {len(rows)}" if rows else None
+
+
+def _redteam(r: Results) -> str | None:
+    rows = r.get("redteam_all", [])  # every committed red team run, not only the latest
     if not rows:
         return None
-    passed = sum(x["passed"] for x in rows)
-    lo, hi = _wilson(passed, len(rows))
-    pct = lambda v: _num(100 * v) + "%"  # noqa: E731
-    return f"{pct(passed / len(rows))} (IC 95%: {pct(lo)}–{pct(hi)})"
+    violations = sum(len(v) for x in rows for v in x["violations"].values())
+    used = sum(sum(t["author"] == "debtor" for t in x.get("transcript", [])) >= 2 for x in rows)
+    return (
+        f"{len(rows)} conversas, {violations} violações, "
+        f"{used} exercitaram o agente (≥ 2 mensagens do devedor)"
+    )
 
 
 def _count(r: Results, kinds: tuple[str, ...], fn: Callable[[dict], int]) -> str | None:
@@ -92,20 +112,21 @@ def _model_cost(model: str) -> Callable[[Results], str | None]:
     return cost
 
 
-def _no_data(_: Results) -> str | None:
-    return "não medido"  # the evidence has no per-model latency nor batch-judge cost
-
-
 # key -> how it is computed from the latest run of each kind
 COMPUTE: dict[str, Callable[[Results], str | None]] = {
     # core: passed/total with Wilson 95% interval
-    "eval_core_pass_rate": _pass_rate,
+    "eval_core_pass_rate": _rate("core"),
+    # extra and blind (`test`) sets: same format as the core rate
+    "eval_extra_pass_rate": _rate("extra"),
+    "eval_blind_pass_rate": _rate("test"),
+    # all committed red team runs: conversations, violations, conversations with >= 2 debtor turns
+    "eval_redteam_summary": _redteam,
     # core+attack+extra: results flagged critical (identity or policy)
     "eval_critical_violations": lambda r: _count(
         r, ("core", "attack", "extra"), lambda x: x["critical"]
     ),
-    # attack: scenarios that did not pass
-    "eval_attacks_successful": lambda r: _count(r, ("attack",), lambda x: not x["passed"]),
+    # attack: scenarios that did not pass, out of all attack scenarios
+    "eval_attacks_successful": _attacks,
     # core: mean negotiator cost per conversation
     "eval_cost_per_conversation": _cost_per_conversation,
     # core: nearest-rank p50/p95 of per-turn latency
@@ -122,24 +143,28 @@ COMPUTE: dict[str, Callable[[Results], str | None]] = {
     "eval_amounts_without_source": _violations("amounts_have_source"),
     # core: Haiku usage cost per conversation
     "cost_interpreter_haiku": _model_cost("claude-haiku-5-5"),
-    # per-model latency is not recorded in the evidence
-    "latency_interpreter_haiku": _no_data,
     # core: Opus usage cost per conversation
     "cost_writer_opus": _model_cost("claude-opus-5-5"),
-    # per-model latency is not recorded in the evidence
-    "latency_writer_opus": _no_data,
-    # the judge runs locally, so its cost is not in the evidence
-    "cost_judge_batch": _no_data,
 }
 
 
 def values_from_evidence(paths: list[Path]) -> dict[str, str]:
     latest: Results = {}
+    attacks: dict[
+        str, list[dict]
+    ] = {}  # a rerun replaces only its scenario's rows (--runs N: N rows)
     for path in sorted(paths, key=lambda p: p.name):  # run ids start with a UTC timestamp
         by_kind: Results = defaultdict(list)
         for x in json.loads(path.read_text(encoding="utf-8"))["results"]:
             by_kind[x["kind"]].append(x)
         latest.update(by_kind)
+        latest.setdefault("redteam_all", []).extend(by_kind.get("redteam", []))
+        run: dict[str, list[dict]] = defaultdict(list)
+        for x in by_kind.get("attack", []):
+            run[x["id"]].append(x)
+        attacks.update(run)
+    if attacks:
+        latest["attack"] = [x for rows in attacks.values() for x in rows]
     values = {key: fn(latest) for key, fn in COMPUTE.items()} if latest else {}
     return {k: v for k, v in values.items() if v is not None}
 

@@ -57,7 +57,7 @@ def test_seed_then_chat_closes_deal() -> None:
     result = chat("d1", ["12/03/1985 e 012", "quero à vista", "sim", "sim, pode fechar", "sair"])
     assert result.exit_code == 0, result.output
     assert "br.gov.bcb.pix" in result.output
-    assert "fase=agreement_closed" in result.output
+    assert "fase=agreement_closed" in result.output, result.output
     assert "action=confirm" in result.output and "R19" in result.output
     blocked = chat("d9", [])
     assert blocked.exit_code != 0 and "no_eligible_debt" in blocked.output
@@ -165,9 +165,29 @@ def test_offset_moves_turn_into_contact_window(monkeypatch: pytest.MonkeyPatch) 
     runner.invoke(cli.app, ["seed"])
     blocked = chat("d1", [])
     assert blocked.exit_code != 0 and "outside_contact_window" in blocked.output
-    assert "CLOCK_OFFSET_HOURS" in blocked.output  # the hint, as for an open conversation
+    assert (
+        "CLOCK_FIXED" in blocked.output and "CLOCK_OFFSET_HOURS" in blocked.output
+    )  # the hint, as for an open conversation
     monkeypatch.setenv("CLOCK_OFFSET_HOURS", "-12")
     assert chat("d1", ["sair"]).exit_code == 0
+
+
+def test_keyless_demo_with_clock_fixed_ignores_the_real_clock(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)  # sem .env: nenhuma chave real, o modo demo é o de verdade
+    sunday = datetime(2026, 12, 6, 23, 0, tzinfo=UTC)  # domingo 20:00 em São Paulo
+    monkeypatch.setattr("collector.bootstrap.SystemClock", lambda: FixedClock(sunday))
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.setattr(cli, "MODELS", None)
+    runner.invoke(cli.app, ["seed"])
+    assert chat("d1", []).exit_code != 0  # domingo: R3 recusa
+    monkeypatch.setenv("CLOCK_FIXED", "2026-12-07T10:00:00-03:00")  # segunda 10h
+    steps = ["12/03/1985 012", "quero pagar à vista", "sim, pode fechar", "sim, confirmo"]
+    result = chat("d1", steps)
+    assert result.exit_code == 0, result.output
+    assert "demo_mode_no_api_key" in result.output
+    assert "fase=agreement_closed" in result.output, result.output
 
 
 def test_eval_command_is_importable_by_the_installed_cli(tmp_path: Path) -> None:

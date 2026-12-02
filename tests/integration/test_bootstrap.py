@@ -1,5 +1,5 @@
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -54,3 +54,16 @@ async def test_injected_clock_wins_over_offset(tmp_path: Path) -> None:
     )
     await container.engine.dispose()
     assert container.clock.now() == at and container.turns.clock is container.clock
+
+
+async def test_clock_fixed_wins_over_offset_and_warns(tmp_path: Path) -> None:
+    at = datetime(2026, 12, 7, 10, 0, tzinfo=timezone(timedelta(hours=-3)))
+    url = f"sqlite+aiosqlite:///{tmp_path / 't.db'}"
+    configure_logging()
+    with capture_logs() as logs:
+        container = await build(Settings(database_url=url, clock_fixed=at, clock_offset_hours=-12))
+    await container.engine.dispose()
+    assert container.clock.now() == at and container.turns.clock is container.clock
+    warnings = [e for e in logs if e["log_level"] == "warning"]
+    assert "clock_fixed_active" in [e["event"] for e in warnings]
+    assert "clock_offset_active" not in [e["event"] for e in warnings]

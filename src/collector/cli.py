@@ -81,7 +81,9 @@ def chat(debtor: str = typer.Option(..., "--debtor", help="Id do devedor, ex.: d
                 typer.echo("Em dev, rode `collector seed --reset` para recomeçar.", err=True)
             if "outside_contact_window" in opened:
                 typer.echo(
-                    "Em dev, `CLOCK_OFFSET_HOURS=-12` desloca o relógio para a janela.", err=True
+                    "Em dev, `CLOCK_FIXED=<ISO>` ou `CLOCK_OFFSET_HOURS=-12` leva o relógio "
+                    "para a janela.",
+                    err=True,
                 )
             return 1
         typer.echo(opened.reply)

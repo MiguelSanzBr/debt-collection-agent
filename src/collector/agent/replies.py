@@ -60,7 +60,7 @@ def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
         f"prefere?{_offers(f)}",
         Action.FLOOR_REACHED: f"Esta é a condição que tenho disponível: {_listed(f, 'option:')}."
         f"{_offers(f)}",
-        Action.PROPOSE: f"{f.get('summary')}\nEsta proposta vale até {f.get('expires_at')}. "
+        Action.PROPOSE: f"{f.get('summary')}\n"
         "Posso confirmar o acordo? Responda sim para confirmar.",
         Action.CONFIRM: f"Acordo confirmado! {f.get('summary')}\n{_payment(f)}\n"
         f"Pix copia e cola: {f.get('pix_code')}",

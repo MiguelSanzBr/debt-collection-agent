@@ -20,7 +20,6 @@ processo, que roda separado da API.
 
 ## O que muda em voz
 
-Consistente com a seção "O que muda em voz" do README.
 
 - **Orçamento de latência.** Silêncio acima de 1 a 2 s por turno soa como queda. Meta: STT final
   menos de 0,5 s, redator até 1 s, TTS com primeiro áudio em menos de 0,5 s. A latência real não foi

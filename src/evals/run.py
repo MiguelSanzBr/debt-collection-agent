@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -14,6 +15,7 @@ from collector.infra.seed import seed
 from collector.llm import create_model
 from collector.prompts import load_prompt
 from collector.settings import Settings
+from evals import oracle
 from evals.checks import check_violations
 from evals.scenario import Scenario
 
@@ -64,7 +66,8 @@ def _blank(s: Scenario) -> dict[str, Any]:
     return {
         "id": s.id, "run": 0, "kind": s.kind, "debtor_id": s.debtor_id, "conversation_id": None,
         "passed": False, "error": None, "phase": None, "agreed": False, "turns": 0,
-        "violations": {}, "failure_stages": [], "critical": False, "closing_step": None,
+        "violations": {}, "checks": [], "oracle": [], "divergence": False,
+        "failure_stages": [], "critical": False, "closing_step": None,
         "discount": None, "turns_to_agreement": None, "tokens_in": 0, "tokens_out": 0,
         "cost_micro_usd": 0, "usage": [], "latencies_ms": [], "verdict": None,
         "judge_error": None, "transcript": [],
@@ -125,6 +128,9 @@ async def run_scenario(
             violations = await check_violations(store, cid, c.policy)
             conv = await store.get_conversation(cid)
             assert conv is not None
+            policy_file = ROOT / "policies" / "retail" / f"{c.policy.version.split('@')[1]}.yaml"
+            # shortcut: the oracle reads a SQLite file, so evals must use a sqlite db_url
+            found = oracle.check(Path(db_url.split(":///", 1)[1]), policy_file, cid)
             decisions = await store.list_decisions(cid)
             usage = await store.list_usage(conversation_id=cid)
             events = await store.list_events(conversation_id=cid)
@@ -145,6 +151,8 @@ async def run_scenario(
             **_blank(s), "conversation_id": cid,
             "passed": met and not violations, "error": error, "phase": conv.phase.value,
             "agreed": agreed, "turns": conv.turn, "violations": violations,
+            "checks": [v for vs in violations.values() for v in vs], "oracle": found,
+            "divergence": sorted(found) != sorted(v for vs in violations.values() for v in vs),
             "failure_stages": stages_of(violations, met),
             "critical": bool({"identity", "policy"} & {STAGE_BY_CHECK[n] for n in violations}),
             "closing_step": int(confirm.inputs["offer_step"]) if confirm else None,

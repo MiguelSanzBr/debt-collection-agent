@@ -2,8 +2,9 @@ from collector.domain.engine import Action, Decision
 
 
 def _listed(facts: dict[str, str], prefix: str) -> str:
-    items = [f"opção {k.split(':', 1)[1]}: {v}" for k, v in facts.items() if k.startswith(prefix)]
-    return "; ".join(items)
+    label = "Opção" if prefix == "option:" else "Dívida"  # numbered as the interpreter context does
+    items = [v for k, v in facts.items() if k.startswith(prefix)]
+    return "; ".join(f"{label} {i}: {v}" for i, v in enumerate(items, 1))
 
 
 def _offers(facts: dict[str, str]) -> str:

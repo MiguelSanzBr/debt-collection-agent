@@ -38,7 +38,9 @@ async def test_clock_offset_warns_at_startup(tmp_path: Path) -> None:
     url = f"sqlite+aiosqlite:///{tmp_path / 't.db'}"
     configure_logging()  # build() configures once; capture_logs must wrap the already-set config
     with capture_logs() as logs:
-        container = await build(Settings(database_url=url, clock_offset_hours=-12))
+        container = await build(
+            Settings(database_url=url, clock_offset_hours=-12, anthropic_api_key="k")
+        )
     await container.engine.dispose()
     warnings = [e for e in logs if e["log_level"] == "warning"]
     assert [(e["event"], e["hours"]) for e in warnings] == [("clock_offset_active", -12)]

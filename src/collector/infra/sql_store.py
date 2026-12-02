@@ -21,7 +21,7 @@ from sqlalchemy import (
     select,
     text,
 )
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
@@ -269,13 +269,18 @@ BUSY_TIMEOUT_MS = 120_000
 
 def make_engine(url: str) -> AsyncEngine:
     engine = create_async_engine(url)
+    if engine.dialect.name != "sqlite":
+        # Postgres: locks por linha e MVCC; "immediate" não tem equivalente e vira no-op
+        return engine
 
     # pysqlite recipe: the driver's implicit BEGIN would let a SAVEPOINT commit the transaction
     @event.listens_for(engine.sync_engine, "connect")
     def _on_connect(dbapi_connection: Any, _record: Any) -> None:
         dbapi_connection.isolation_level = None
         # shortcut: SQLite tem um escritor por vez e o turno segura o lock durante as chamadas ao
-        # LLM, então turnos simultâneos entram na fila; Postgres (Task 7.2) para paralelismo real
+        # LLM, então turnos simultâneos entram na fila; em Postgres (DATABASE_URL=postgresql+...)
+        # o lock global some e só a trava por conversa serializa, então turnos de conversas
+        # diferentes rodam em paralelo
         dbapi_connection.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
         dbapi_connection.execute("PRAGMA journal_mode=WAL")  # readers do not block the writer
@@ -289,7 +294,7 @@ def make_engine(url: str) -> AsyncEngine:
     return engine
 
 
-# shortcut: sem Alembic, trocar por migrations quando houver Postgres
+# create_all só para dev/testes (SQLite); em Postgres o esquema vem do `collector migrate`
 async def init_db(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(metadata.create_all)
@@ -303,15 +308,17 @@ def _values(row: Any) -> dict[str, Any]:
     return values
 
 
-def _upsert(table: Table, row: Any) -> Any:
+def _upsert(table: Table, row: Any, dialect: str) -> Any:
     values = _values(row)
     rest = {k: v for k, v in values.items() if k != "id"}
+    insert = (postgresql if dialect == "postgresql" else sqlite).insert
     return insert(table).values(**values).on_conflict_do_update(index_elements=["id"], set_=rest)
 
 
 class SqlStore:
     def __init__(self, session: AsyncSession) -> None:
         self._s = session
+        self._dialect = session.get_bind().dialect.name
 
     async def _one[T](self, cls: type[T], table: Table, id: str) -> T | None:
         return next(iter(await self._many(cls, select(table).where(table.c.id == id))), None)
@@ -332,7 +339,7 @@ class SqlStore:
         return await self._one(Debtor, debtors, debtor_id)
 
     async def save_debtor(self, debtor: Debtor) -> None:
-        await self._s.execute(_upsert(debtors, debtor))
+        await self._s.execute(_upsert(debtors, debtor, self._dialect))
 
     async def list_debts(self, debtor_id: str) -> list[Debt]:
         stmt = (
@@ -343,7 +350,7 @@ class SqlStore:
         return await self._many(Debt, stmt)
 
     async def save_debt(self, debt: Debt) -> None:
-        await self._s.execute(_upsert(debts, debt))
+        await self._s.execute(_upsert(debts, debt, self._dialect))
 
     async def get_conversation(self, conversation_id: str) -> Conversation | None:
         return await self._one(Conversation, conversations, conversation_id)
@@ -355,10 +362,10 @@ class SqlStore:
         return await self._many(Conversation, stmt)
 
     async def save_conversation(self, conversation: Conversation) -> None:
-        await self._s.execute(_upsert(conversations, conversation))
+        await self._s.execute(_upsert(conversations, conversation, self._dialect))
 
     async def add_message(self, message: Message) -> None:
-        await self._s.execute(insert(messages).values(**_values(message)))
+        await self._s.execute(messages.insert().values(**_values(message)))
 
     async def list_messages(self, conversation_id: str) -> list[Message]:
         stmt = (
@@ -374,7 +381,7 @@ class SqlStore:
         return await self._many(Message, stmt)
 
     async def add_event(self, event: AuditEvent) -> None:
-        await self._s.execute(insert(events).values(**_values(event)))
+        await self._s.execute(events.insert().values(**_values(event)))
 
     async def list_events(
         self, conversation_id: str | None = None, trace_id: str | None = None
@@ -384,16 +391,21 @@ class SqlStore:
         )
 
     async def save_proposal(self, proposal: Proposal) -> None:
-        await self._s.execute(_upsert(proposals, proposal))
+        await self._s.execute(_upsert(proposals, proposal, self._dialect))
 
     async def get_proposal(self, proposal_id: str) -> Proposal | None:
         return await self._one(Proposal, proposals, proposal_id)
 
     async def open_proposal(self, conversation_id: str) -> Proposal | None:
+        # shortcut: desempate por rowid (inserção) só no SQLite; em Postgres cai para id DESC, que
+        # não é ordem de inserção; trocar por coluna seq se duas abertas no mesmo turno existirem
+        tiebreak = (
+            text("proposals.rowid DESC") if self._dialect == "sqlite" else proposals.c.id.desc()
+        )
         stmt = (
             select(proposals)
             .where(proposals.c.conversation_id == conversation_id, proposals.c.status == "open")
-            .order_by(proposals.c.created_turn.desc(), text("proposals.rowid DESC"))
+            .order_by(proposals.c.created_turn.desc(), tiebreak)
             .limit(1)
         )
         return next(iter(await self._many(Proposal, stmt)), None)
@@ -406,7 +418,7 @@ class SqlStore:
             raise ValueError(f"agreement {agreement.id} belongs to another proposal")
         try:
             async with self._s.begin_nested():
-                await self._s.execute(insert(agreements).values(**_values(agreement)))
+                await self._s.execute(agreements.insert().values(**_values(agreement)))
         except IntegrityError:  # another session created it between the select and the insert
             if existing := next(iter(await self._many(Agreement, by_proposal)), None):
                 return existing
@@ -421,10 +433,10 @@ class SqlStore:
         return next(iter(await self._many(Agreement, stmt)), None)
 
     async def save_agreement(self, agreement: Agreement) -> None:
-        await self._s.execute(_upsert(agreements, agreement))
+        await self._s.execute(_upsert(agreements, agreement, self._dialect))
 
     async def add_usage(self, usage_row: UsageRow) -> None:
-        await self._s.execute(insert(usage).values(**_values(usage_row)))
+        await self._s.execute(usage.insert().values(**_values(usage_row)))
 
     async def list_usage(
         self, trace_id: str | None = None, conversation_id: str | None = None
@@ -434,7 +446,7 @@ class SqlStore:
         )
 
     async def add_decision(self, decision: DecisionRow) -> None:
-        await self._s.execute(insert(decisions).values(**_values(decision)))
+        await self._s.execute(decisions.insert().values(**_values(decision)))
 
     async def list_decisions(
         self, conversation_id: str | None = None, trace_id: str | None = None

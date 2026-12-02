@@ -4,7 +4,14 @@ import json
 import re
 from typing import Any
 
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from collector.agent.replies import template_reply
@@ -100,7 +107,51 @@ def _signals(text: str, phase: str | None = None) -> dict[str, Any]:
     return {"intent": "other"}
 
 
+def _tool_call(signals: dict[str, Any], phase: str) -> tuple[str, dict[str, Any]]:
+    """The negotiator's tool for what the keyword reader understood."""
+    intent = signals["intent"]
+    plan = {
+        "entrada": signals.get("down_payment"),
+        "valor_mensal": signals.get("monthly_amount"),
+        "parcelas": signals.get("installments"),
+    }
+    plan = {k: v for k, v in plan.items() if v is not None}
+    if intent == "prefer_cash":
+        return "ver_opcoes", {"forma": "a_vista"}
+    if intent in ("prefer_installments", "monthly_amount"):
+        return "ver_opcoes", {"forma": "parcelado", **plan}
+    if intent == "accept" and "option_number" in signals:
+        return "escolher_opcao", {"numero": signals["option_number"]}
+    if intent == "accept" and phase == "awaiting_confirmation":
+        return "confirmar_acordo", {"trecho": signals.get("confirmation_quote", "")}
+    simple = {
+        "accept": "escolher_opcao",
+        "price_objection": "pedir_condicao_melhor",
+        "reject": "recusar_proposta",
+        "human": "falar_com_atendente",
+        "opt_out": "parar_contato",
+    }
+    return simple.get(intent, "informar"), {}
+
+
+def _negotiate(messages: list[ModelMessage]) -> ModelResponse:
+    returns = [p.content for m in messages for p in m.parts if isinstance(p, ToolReturnPart)]
+    if not returns:  # first request of the turn: one tool for what the message asks
+        prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))
+        payload = json.loads(str(prompt.content))
+        name, args = _tool_call(_signals(payload["mensagem"], payload["fase"]), payload["fase"])
+        return ModelResponse(parts=[ToolCallPart(name, args)])
+    result: dict[str, Any] = dict(returns[-1]) if isinstance(returns[-1], dict) else {}
+    if "acao" not in result:  # the conversation closed earlier in the turn
+        return ModelResponse(parts=[TextPart("Obrigada pelo contato!")])
+    # then the engine's own text for what the tool decided
+    decision = Decision(Action(result["acao"]), (), None, "", {}, result["fatos"])
+    return ModelResponse(parts=[TextPart(template_reply(decision, {}))])
+
+
 def _respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    if info.function_tools:  # the negotiator converses and calls the engine's tools
+        return _negotiate(messages)
     prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))
     payload = json.loads(str(prompt.content))
     if info.output_tools:  # the interpreter asks for structured Signals

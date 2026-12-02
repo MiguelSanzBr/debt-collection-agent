@@ -39,7 +39,8 @@ IDENTITY = {"intent": "provide_identity", "birth_date": "12/03/1985", "cpf_prefi
 def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
     for name in Settings.model_fields:
         monkeypatch.delenv(name.upper(), raising=False)
-    return Settings(_env_file=None)
+    # these tests drive the interpreter → engine → writer flow; the agent: test_negotiator.py
+    return Settings(_env_file=None, negotiation_mode="pipeline")
 
 
 def interpreter(

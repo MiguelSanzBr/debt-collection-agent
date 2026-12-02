@@ -5,9 +5,11 @@ Onde fica cada coisa e por que está lá. O passo a passo de um turno está em
 
 ## Em uma frase
 
-**O LLM lê e escreve; quem decide é código.** Cada mensagem do devedor passa por
-intérprete (LLM) → motor de decisão (código puro) → aplicação e auditoria → redator (LLM) →
-guardrail (código). Dinheiro, identidade e confirmação de acordo nunca dependem do texto do LLM.
+**O LLM conversa; quem decide é código.** Na identificação, cada mensagem passa por intérprete
+(LLM) → motor de decisão (código puro) → aplicação e auditoria → redator (LLM) → guardrail
+(código). Na negociação, por padrão, uma assistente conversa e chama ferramentas, e cada
+ferramenta é um pedido ao mesmo motor (D17). Dinheiro, identidade e confirmação de acordo nunca
+dependem do texto do LLM.
 
 ## Camadas
 
@@ -68,6 +70,8 @@ testado sem banco, sem rede e sem LLM, com cobertura de 100% (linhas e ramos).
 | Quem pode ser cobrado e quando? | `domain/eligibility.py` (R1 atraso, R2 prescrição, R3 janela, R4 opt-out) |
 | Quais fases a conversa tem? | `domain/phases.py` (`Phase`, `Trigger`, `TRANSITIONS`) |
 | Como a mensagem do devedor vira dado? | `agent/interpreter.py` + `domain/signals.py` (`Signals`, `Intent`) |
+| Como a negociação vira conversa? | `agent/negotiator.py`: ferramentas que chamam `decide()`/`apply()`; prompt em `prompts/negotiator/`; `turn.py` → `_negotiate()` (D17) |
+| E se o devedor propõe algo fora da política? | `engine.py` → `_counteroffer()` (R28): oferece o mais próximo e, se ele insistir, registra e passa para um atendente |
 | Como a resposta é escrita? | `agent/writer.py`; prompt em `prompts/writer/` |
 | O que impede o LLM de inventar valor ou canal? | `agent/guardrails.py` → `check_reply()` |
 | E se o redator falhar ou for reprovado? | `agent/replies.py` → `template_reply()`; por último `SAFE_REPLY` |
@@ -107,7 +111,10 @@ testado sem banco, sem rede e sem LLM, com cobertura de 100% (linhas e ramos).
 - `writer.py`: escreve só com os fatos liberados pela decisão.
 - `guardrails.py`: valores, percentuais, datas, canais de pagamento, links e afirmação de acordo
   conferidos contra os fatos; léxico de pressão (R10).
-- `replies.py`: texto padrão por ação. `demo.py`: modelo por palavras-chave, sem rede.
+- `negotiator.py`: a assistente da negociação e suas ferramentas; cada uma vira `Signals` para o
+  motor (D17).
+- `replies.py`: texto padrão por ação. `demo.py`: modelo por palavras-chave, sem rede (também
+  chama as ferramentas do negociador).
 
 **`src/collector/application/actions.py`**: `build_state()` monta o estado do motor;
 `apply()` executa a decisão (fase, tentativas, proposta, acordo, Pix, auditoria).
@@ -142,3 +149,4 @@ testado sem banco, sem rede e sem LLM, com cobertura de 100% (linhas e ramos).
 | Turno nunca fica sem resposta (R25) | timeout, teto de custo e de turnos; qualquer erro vira encaminhamento a humano | `turn.py` |
 | Duas abas não fecham dois acordos | trava por conversa, índice único e `FOR UPDATE` no Postgres | `turn.py`, `sql_store.py` |
 | Auditoria de cada decisão | ação, regras, explicação, entradas e fatos na tabela `decisions` | `actions.py` |
+| Contraproposta fora da política não vira preço (R28) | o motor oferece o mais próximo ou registra para um atendente | `engine.py` |

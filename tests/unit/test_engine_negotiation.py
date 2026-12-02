@@ -732,3 +732,59 @@ def test_r15_monthly_amount_keeps_the_down_payment_on_the_table():
         Intent.MONTHLY_AMOUNT, state, monthly_amount=Decimal("200"), down_payment=Decimal("900")
     )
     assert all(o.down_payment == Money.of("900") for o in d.options)  # a new entrada wins
+
+
+# R28: a counteroffer that fits the policy is offered at once; one that does not is saved for a
+# person to answer, and the conversation goes to a human (the debtor never sets the price, R24).
+def test_r28_counteroffer_that_fits_is_offered_now():
+    d = run(Intent.COUNTEROFFER, down_payment=Decimal("300"), installments=6)
+    assert d.action == Action.PRESENT_OPTIONS and d.trigger is None
+    assert [len(o.installments) for o in d.options] == [6]
+
+
+@pytest.mark.parametrize(
+    ("fields", "saved"),
+    [
+        ({"installments": 60}, {"counteroffer_installments": "60"}),
+    ],
+)
+def test_r28_counteroffer_outside_the_policy_is_saved_for_a_person(fields, saved):
+    for state in (NEG, AWAIT):
+        d = run(Intent.COUNTEROFFER, state, reason="paga 700 à vista hoje", **fields)
+        assert (d.action, d.rule_ids, d.trigger) == (
+            Action.COUNTEROFFER,
+            ("R28",),
+            Trigger.HUMAN_REQUESTED,
+        )
+        assert saved.items() <= d.facts.items()
+        assert d.facts["counteroffer"] == "paga 700 à vista hoje"
+        assert not d.options and d.proposal_option is None  # nothing priced from the debtor
+
+
+def test_r28_a_total_below_the_price_is_first_offered_as_the_down_payment():
+    # "tenho apenas 500": not a deal for R$ 500, but R$ 500 of entrada and the rest in parts
+    d = run(Intent.COUNTEROFFER, counteroffer_total=Decimal("500"), reason="tenho apenas 500")
+    assert d.action == Action.PRESENT_OPTIONS and d.trigger is None
+    assert d.options and all(o.down_payment == Money.of("500") for o in d.options)
+    assert d.facts["counteroffer_total"] == "R$ 500,00"
+    # the debtor insists on R$ 500 in total after seeing that: saved for a person
+    state = replace(NEG, presented_options=d.options)
+    d = run(Intent.COUNTEROFFER, state, counteroffer_total=Decimal("500"), reason="só 500")
+    assert (d.action, d.trigger) == (Action.COUNTEROFFER, Trigger.HUMAN_REQUESTED)
+    assert d.facts["counteroffer_total"] == "R$ 500,00"
+
+
+def test_r28_a_total_at_or_above_the_cash_price_is_the_cash_option():
+    cash = _opts()[0].total
+    d = run(Intent.COUNTEROFFER, counteroffer_total=Decimal(cash.cents) / 100 + 10)
+    assert d.action == Action.PRESENT_OPTIONS and [o.kind for o in d.options] == ["cash"]
+
+
+def test_r28_a_monthly_amount_below_the_minimum_first_gets_the_closest_plan():
+    d = run(Intent.COUNTEROFFER, monthly_amount=Decimal("10"), reason="só 10 por mês")
+    assert d.action == Action.PRESENT_OPTIONS and d.facts["missing"] == "monthly_amount_too_low"
+    assert [o.kind for o in d.options] == ["installments"]  # the closest plan, to talk about
+    state = replace(NEG, presented_options=d.options)  # insists after seeing it: saved
+    d = run(Intent.COUNTEROFFER, state, monthly_amount=Decimal("10"), reason="só 10 por mês")
+    assert d.action == Action.COUNTEROFFER
+    assert d.facts["counteroffer_monthly_amount"] == "R$ 10,00"

@@ -1,6 +1,6 @@
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import SecretStr
@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     local_llm_base_url: str = "http://localhost:1234/v1"
     prompt_interpreter_version: str | None = None
     prompt_writer_version: str | None = None
+    prompt_negotiator_version: str | None = None
+    # agent: na negociação a assistente conversa e usa ferramentas do motor (padrão);
+    # pipeline: intérprete → motor → redator, o fluxo das rodadas oficiais de avaliação
+    negotiation_mode: Literal["agent", "pipeline"] = "agent"
     policy_version: str | None = None
     clock_offset_hours: float = 0
     clock_fixed: datetime | None = None  # ISO 8601 com offset; vence clock_offset_hours

@@ -182,7 +182,8 @@ const ACTION_LABELS = {
   floor_reached: "Piso atingido", propose: "Propor acordo", confirm: "Confirmar acordo",
   clarify: "Esclarecer", info: "Informar", handoff: "Passar para humano",
   callback: "Agendar retorno", opt_out: "Encerrar a pedido",
-  closed: "Conversa já encerrada",
+  closed: "Conversa já encerrada", counteroffer: "Contraproposta registrada",
+  converse: "Conversa",
 };
 
 test("decisionText labels every engine action in PT-BR", () => {

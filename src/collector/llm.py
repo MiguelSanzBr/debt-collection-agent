@@ -48,7 +48,7 @@ class Route:
 
 
 def route(
-    component: Literal["interpreter", "writer", "simulator", "judge"],
+    component: Literal["interpreter", "writer", "negotiator", "simulator", "judge"],
     settings: Settings,
     *,
     escalate: bool = False,
@@ -62,6 +62,8 @@ def route(
             "intérprete barato",
         ),
         "writer": (settings.model_writer, settings.effort_writer, "redator"),
+        # the negotiator writes the reply too: same model and effort as the writer
+        "negotiator": (settings.model_writer, settings.effort_writer, "negociador"),
         "simulator": (settings.model_debtor_simulator, "", "simulador de devedor"),
         "judge": (settings.model_judge, "", "juiz"),
     }[component]

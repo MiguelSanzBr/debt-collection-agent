@@ -228,3 +228,15 @@ def test_templates_say_options_in_a_sentence_without_internal_ids():
         assert "pagar à vista por R$ 900,00 ou parcelar com 6x de R$ 160,00" in text, action
         assert "Opção" not in text, action
         assert "cash:" not in text and "inst:" not in text, action
+
+
+def test_template_offers_a_short_total_as_the_down_payment():
+    facts = {
+        "option:inst:0:6": "entrada de R$ 500,00 + 6x de R$ 99,27",
+        "debtor_down_payment": "R$ 500,00",
+        "counteroffer_total": "R$ 500,00",
+    }
+    text = template_reply(_decision(Action.PRESENT_OPTIONS, facts), {})
+    assert text.startswith(
+        "Por R$ 500,00 no total não consigo fechar, mas dá para usar esse valor como entrada"
+    )

@@ -38,7 +38,7 @@ Pacote Python `collector` (`src/collector/`), Python 3.13, gerenciado com `uv`.
 
 - `src/collector/domain/`: regras puras (dinheiro, relógio, política, motor de decisão, fases).
 - `src/collector/application/`: execução das decisões (proposta, acordo, cobrança).
-- `src/collector/agent/`: intérprete, redator, respostas padrão, guardrail e modo demonstração
+- `src/collector/agent/`: intérprete, redator, negociador com ferramentas (D17), respostas padrão, guardrail e modo demonstração
   (o LLM não tem ferramentas de negociação, ver D1).
 - `src/collector/infra/`: banco, pagamento simulado, seed, configuração, migrações.
 - `src/collector/observability/`: custos, logs com máscara, métricas, traces.

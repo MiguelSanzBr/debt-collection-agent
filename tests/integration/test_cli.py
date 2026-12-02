@@ -33,6 +33,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # fake key: keeps the anthropic specs (no demo relabel); the models below are injected
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-never-used")
     monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("NEGOTIATION_MODE", "pipeline")  # MODELS script the interpreter and writer
     monkeypatch.setattr("collector.bootstrap.SystemClock", lambda: FixedClock(NOW))
     calls = iter(SCRIPT)
 

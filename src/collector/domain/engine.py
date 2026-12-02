@@ -42,6 +42,9 @@ from collector.domain.signals import Intent, Signals
 #   ASK_IDENTITY    attempts_left, pedir; faltou (what is still missing, once the debtor sent
 #                   part of it, now or in an earlier turn); IDENTITY_FAILED attempts_left, pedir;
 #                   IDENTITY_LOCKED lock_hours
+#   COUNTEROFFER    counteroffer (the debtor's terms in words), counteroffer_down_payment,
+#                   counteroffer_monthly_amount, counteroffer_installments, counteroffer_total
+#                   (each when said); goes to a person (R28)
 #   CLOSE_THIRD_PARTY, OPT_OUT, HANDOFF: no facts
 # Decision.present is True only for PRESENT_OFFER, PRESENT_OPTIONS and FLOOR_REACHED: only then
 # the caller stores `options` as the presented options.
@@ -59,6 +62,7 @@ class Action(StrEnum):
     FLOOR_REACHED = "floor_reached"
     PROPOSE = "propose"
     CONFIRM = "confirm"
+    COUNTEROFFER = "counteroffer"
     CLARIFY = "clarify"
     INFO = "info"
     HANDOFF = "handoff"
@@ -683,6 +687,59 @@ def _info(state: EngineState, signals: Signals) -> Decision:
     )
 
 
+def _counteroffer(state: EngineState, signals: Signals, policy: Policy, expired: bool) -> Decision:
+    # R28: terms that fit the policy are offered at once; the rest is saved for a person
+    terms = (signals.down_payment, signals.monthly_amount, signals.installments)
+    total = signals.counteroffer_total
+    if total is None and terms != (None, None, None):
+        offered = _present(state, signals, policy, expired, False)
+        closest = [
+            o
+            for o in offered.options
+            if o.kind == "installments" and o not in state.presented_options
+        ]
+        if "missing" not in offered.facts or closest:  # it fits, or a new plan to talk about
+            return offered
+    if total is not None and terms == (None, None, None):
+        said = {"counteroffer_total": str(Money.of(total))}
+        cash = _options_at(state, policy, state.offer_step)[0][0]
+        if Money.of(total) >= cash.total:  # enough to pay in full: that is the cash option
+            cash_only = signals.model_copy(
+                update={"intent": Intent.PREFER_CASH, "counteroffer_total": None}
+            )
+            return _present(state, cash_only, policy, expired, False)
+        on_table = {o.down_payment for o in state.presented_options if o.kind == "installments"}
+        if Money.of(total) not in on_table:  # first, the amount as entrada and the rest in parts
+            as_down = signals.model_copy(
+                update={
+                    "intent": Intent.PREFER_INSTALLMENTS,
+                    "down_payment": total,
+                    "counteroffer_total": None,
+                }
+            )
+            offered = _present(state, as_down, policy, expired, False)
+            if "missing" not in offered.facts:
+                return replace(offered, facts=offered.facts | said)
+    amounts = {
+        "counteroffer_down_payment": signals.down_payment,
+        "counteroffer_monthly_amount": signals.monthly_amount,
+        "counteroffer_total": signals.counteroffer_total,
+    }
+    facts = {k: str(Money.of(v)) for k, v in amounts.items() if v is not None}
+    if signals.installments is not None:
+        facts["counteroffer_installments"] = str(signals.installments)
+    facts["counteroffer"] = signals.reason or "proposta do devedor fora das condições disponíveis"
+    return _decision(
+        Action.COUNTEROFFER,
+        "R28",
+        "proposta do devedor fora da política; registra para o retorno de um atendente",
+        state,
+        signals,
+        trigger=Trigger.HUMAN_REQUESTED,
+        facts=facts,
+    )
+
+
 def _negotiate(state: EngineState, signals: Signals, policy: Policy, now: datetime) -> Decision:
     today = now.astimezone(BUSINESS_TZ).date()
     p = state.open_proposal
@@ -700,6 +757,8 @@ def _negotiate(state: EngineState, signals: Signals, policy: Policy, now: dateti
             return _concede(state, signals, policy)
         case Intent.MONTHLY_AMOUNT | Intent.PREFER_INSTALLMENTS | Intent.PREFER_CASH:
             return _present(state, signals, policy, expired, False)
+        case Intent.COUNTEROFFER:
+            return _counteroffer(state, signals, policy, expired)
         case Intent.CALLBACK:
             return _callback(state, signals, today, policy.max_callback_days)
         case _ if expired:

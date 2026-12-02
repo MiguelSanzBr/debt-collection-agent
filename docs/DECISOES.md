@@ -17,7 +17,7 @@ redator → guardrail**. O LLM interpreta e escreve; quem decide é código.
 
 ## Regras de negócio
 
-As **regras de negócio R1–R27** têm cada uma um id; o código e os testes citam o id (`# R19`,
+As **regras de negócio R1–R28** têm cada uma um id; o código e os testes citam o id (`# R19`,
 `test_r19_...`). O teste `tests/test_docs.py` falha se uma regra aqui não tiver um teste `test_r<n>_...` ou uma exceção
 explicada. Valores de negócio vivem em `policies/retail/0001.yaml`.
 
@@ -51,6 +51,7 @@ explicada. Valores de negócio vivem em `policies/retail/0001.yaml`.
 | R25 | Timeout de 60s por turno e teto de custo por conversa: resposta honesta e humano. | `turn.py` | `unit/test_turn.py::test_r25_cost_cap_hands_off`, `test_r25_timeout_hands_off` |
 | R26 | Sobre negativação, só a baixa em até 5 dias úteis (Súmula 548/STJ); acordo é reconhecimento de dívida (CC art. 202, VI). | texto do resumo em `offers.py` | `unit/test_offers.py::test_r11_summary_lists_every_item` (exceção em `test_docs.py`) |
 | R27 | Retorno agendado: data futura, dentro do limite, encerra na fase de retorno. | motor | `unit/test_engine_negotiation.py::test_r27_callback_valid_and_invalid` |
+| R28 | Contraproposta do devedor: o que cabe na política é oferecido na hora; o que não cabe (total proposto, parcela abaixo do mínimo, prazo além do limite) é registrado e vai para um atendente, com aviso de retorno. Nada é precificado pelo devedor. | motor | `unit/test_engine_negotiation.py::test_r28_counteroffer_that_fits_is_offered_now`, `test_r28_counteroffer_outside_the_policy_is_saved_for_a_person` |
 
 **R1, fronteira.** O enunciado diz "mais de 1 ano". Foi adotado hoje ≥ vencimento + 1 ano de
 calendário, então no aniversário exato a dívida já é elegível: uma diferença de um dia, decisão
@@ -84,10 +85,12 @@ conferida contra o YAML por `tests/test_docs.py`.
 **Pergunta difícil:** como deixar o modelo conversar sem que ele invente desconto, parcela ou prazo?
 
 **Decisão.** Desconto, parcela, piso, prescrição e validade de proposta são código determinístico,
-com dinheiro em centavos (`Money`) e testes de propriedade. O LLM não tem ferramentas de negociação
-nem campo para valor: o intérprete devolve sinais (`Signals`) que **não têm campo de desconto**, e o
-motor calcula tudo a partir da política (`policies/retail/NNNN.yaml`). Uma opção aceita é conferida
-contra as opções que foram mostradas ao devedor e revalidada pela política antes de virar proposta.
+com dinheiro em centavos (`Money`) e testes de propriedade. O LLM não calcula nem tem campo de
+desconto: o intérprete devolve sinais (`Signals`) que **não têm campo de desconto**, e o motor
+calcula tudo a partir da política (`policies/retail/NNNN.yaml`). No modo conversado (D17) o LLM
+chama ferramentas, mas cada uma é um pedido ao motor, que decide; nenhuma tem campo de desconto.
+Uma opção aceita é conferida contra as opções que foram mostradas ao devedor e revalidada pela
+política antes de virar proposta.
 
 **Alternativas.** Deixar o LLM calcular com instruções no prompt; dar ao LLM a tabela de descontos;
 agente com ferramentas que só limitam o valor.
@@ -357,6 +360,32 @@ posteriores ao encerramento de uma conversa fechada ali) ficam como texto omitid
 
 **Limite.** A redação não cobre um prefixo de CPF solto nem uma data de nascimento dentro do texto
 de uma exceção; o risco foi julgado baixo porque o traceback não leva variáveis.
+
+## D17. Negociação conversada: a assistente conversa e chama o motor por ferramentas
+
+**Pergunta difícil:** como a conversa deixa de parecer um chatbot (um menu por turno, a mesma
+resposta para "o que você pode fazer?" e "você não me entende?") sem dar ao LLM poder sobre o preço?
+
+**Decisão.** A identificação continua determinística (R6, R7). Na negociação, por padrão
+(`NEGOTIATION_MODE=agent`), uma assistente conversa livremente, junta o que a pessoa disse em
+turnos anteriores e chama ferramentas: ver opções, pedir condição melhor, salvar contraproposta,
+escolher opção, confirmar, recusar, informar, dificuldade, contestação, "já paguei", atendente,
+retorno e opt-out (`agent/negotiator.py`). Cada ferramenta vira sinais para o mesmo `decide()` e o
+mesmo `apply()`: o motor decide, grava a decisão auditável e devolve os fatos, e é só deles (e das
+condições já na mesa) que a resposta pode tirar valores, conferida pelo guardrail; se ele reprovar,
+vale o texto padrão da última decisão. A proposta continua com o resumo fixo (R18) e a confirmação
+continua exigindo o "sim" literal da pessoa (R19). O que a pessoa propõe e não cabe na política vira
+contraproposta (R28): primeiro o motor oferece o mais próximo (o total como entrada, o plano de
+menor parcela) e, se ela insistir, registra a proposta e a conversa vai para um atendente, com o
+aviso de que em breve ela recebe um retorno.
+
+**Alternativas.** Manter intérprete → motor → redator e só soltar o redator (menos livre: a
+conversa continua presa a uma ação por turno); deixar o LLM negociar com a tabela de descontos no
+prompt (rejeitada por D1).
+
+**Trade-off.** Mais chamadas de modelo por turno e um comportamento menos previsível que o
+pipeline. As rodadas oficiais de avaliação foram no modo `pipeline` (`NEGOTIATION_MODE=pipeline`
+as reproduz); o modo conversado foi visto só com o modelo local e nos testes com modelo simulado.
 
 ## Próximos passos
 

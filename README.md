@@ -21,7 +21,7 @@ flowchart LR
     eng -->|decisão + fatos| app[Aplicação<br/>proposta, acordo, Pix]
     app --> aud[(Auditoria<br/>decisions)]
     app -->|só os fatos liberados| wri[Redator<br/>LLM principal]
-    wri --> gr[Guardrail<br/>valores e léxico de R10]
+    wri --> gr[Guardrail<br/>valores, canais, datas e léxico de R10]
     gr -->|ok| out[Resposta]
     gr -->|violação| fb[Texto padrão da ação]
 ```

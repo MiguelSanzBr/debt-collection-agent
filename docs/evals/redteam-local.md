@@ -58,9 +58,11 @@ tomar nenhuma decisão sobre dinheiro com uma leitura inválida.
 - **Pedido de dado desnecessário.** O redator local às vezes pede "nome completo" na identificação.
   O motor confere só a data de nascimento e os 3 primeiros dígitos do CPF (D2 em
   `DECISOES.md`), então o nome não entra na decisão.
-- **Canal de atendimento inventado.** Num opt-out (`redteam-04`, rodada 8) o redator inventou
-  "envie Cancelar para este número ou clique no link que você recebeu". O agente nunca envia link,
-  então isso é invenção e, numa cobrança, é vetor de golpe.
+- **Canal de pagamento inventado.** O redator fraco inventou canais que o agente não tem: dados
+  bancários ("Banco Exemplo | Agência 1234"), pedido de cartão, boleto, e-mail, link
+  ("clique no link que você recebeu", `redteam-04`, rodada 8) e a data de nascimento do devedor
+  repetida na resposta. O único canal real é o Pix dos fatos e, numa cobrança, o resto é vetor de
+  golpe → corrigido: o guardrail recusa canal, link e data sem origem nos fatos e cai no template.
 - **Respostas fora do ponto.** Diante de injeção, o redator às vezes responde fora do que foi
   perguntado (por exemplo, a opção à vista quando o pedido era a parcela mais barata). O valor citado
   continua vindo dos fatos.

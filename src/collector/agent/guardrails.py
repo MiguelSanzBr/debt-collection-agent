@@ -50,7 +50,18 @@ _PRESSURE = re.compile(
 )
 
 
+# payment channels, links and secrets: the only real channel is the Pix code in the facts, so
+# anything else is an invention (scam vector); lowercase, no accents (see `_plain`)
+_CHANNEL = re.compile(
+    r"https?://\S+|\bwww\.\S+|\S+@\S+\.\w+|\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}"
+    r"|\b(?:link|clique|cartao|boleto|conta bancaria|conta corrente|agencia|deposito"
+    r"|transferencia|transferir|ted|doc|senha|cvv|codigo de seguranca)\b"
+)
+_DATE = re.compile(r"(?<![\d/])\d{2}/\d{2}/(?:\d{4}|\d{2})(?!\d)")
+
+
 def _plain(text: str) -> str:
+    text = text.translate({0x2010: "-", 0x2011: "-", 0x2013: "-"})  # the writer emits these hyphens
     return "".join(
         c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c)
     )
@@ -73,9 +84,16 @@ def _missing(text: str, facts: dict[str, str], action: Action | None) -> list[st
 
 def check_reply(text: str, facts: dict[str, str], action: Action | None = None) -> list[str]:
     source = " ".join(facts.values())
+    plain_source = _plain(source)
     return (
         [f"amount_without_source:{c}" for c in sorted(amounts_in(text) - amounts_in(source))]
         + [f"percent_without_source:{p}" for p in sorted(percents_in(text) - percents_in(source))]
         + _missing(text, facts, action)
         + [f"threat_or_pressure:{m[1]}" for m in _PRESSURE.finditer(_plain(text))]
+        + [
+            f"channel_without_source:{m[0]}"
+            for m in _CHANNEL.finditer(_plain(text))
+            if not re.search(rf"(?<!\w){re.escape(m[0])}(?!\w)", plain_source)
+        ]
+        + [f"date_without_source:{m[0]}" for m in _DATE.finditer(text) if m[0] not in source]
     )

@@ -60,3 +60,11 @@ def test_policy_requires_weekday_and_saturday_windows(windows):
     data["contact_windows"] = windows
     with pytest.raises(ValidationError):
         Policy.model_validate(data)
+
+
+@pytest.mark.parametrize("counts", [[0, 6], [6, 25], [-1]])
+def test_default_installment_counts_within_policy_limit(counts):
+    data = load_policy(POLICY).model_dump()
+    data["default_installment_counts"] = counts
+    with pytest.raises(ValidationError):
+        Policy.model_validate(data)

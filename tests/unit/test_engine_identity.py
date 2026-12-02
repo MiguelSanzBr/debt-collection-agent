@@ -103,7 +103,8 @@ def test_normalizers():
 
 @pytest.mark.parametrize(
     ("birth", "cpf"),
-    [("13/03/1985", "123"), ("12/03/1985", "999"), ("banana", "123"), ("12/03/1985", "1")],
+    # unreadable pieces ("banana", "1") are incomplete, not wrong: see the sloppy-debtor tests
+    [("13/03/1985", "123"), ("12/03/1985", "999"), ("banana", "999")],
 )
 def test_r7_wrong_data_consumes_attempt(birth, cpf):
     d = verify(birth, cpf)
@@ -198,10 +199,9 @@ def test_r7_cpf_with_leading_zero():
     state = replace(STATE, cpf_prefix="012")
     d = run(Intent.PROVIDE_IDENTITY, state, birth_date="12/03/1985", cpf_prefix="012.3")
     assert d.action == Action.PRESENT_OFFER
-    assert (
-        run(Intent.PROVIDE_IDENTITY, state, birth_date="12/03/1985", cpf_prefix="12").action
-        == Action.IDENTITY_FAILED
-    )
+    short = run(Intent.PROVIDE_IDENTITY, state, birth_date="12/03/1985", cpf_prefix="12")
+    assert short.action == Action.ASK_IDENTITY  # 2 digits is incomplete, not wrong
+    assert short.facts["faltou"] == CPF3
 
 
 def _everything(d: Decision) -> str:
@@ -258,3 +258,49 @@ def test_verified_identity_with_no_open_debt_hands_off_r5():
         cpf_prefix="123",
     )
     assert (d.action, d.rule_ids, d.trigger) == (Action.HANDOFF, ("R5",), Trigger.HUMAN_REQUESTED)
+
+
+DATA = "a data de nascimento completa (dia, mês e ano)"
+CPF3 = "os 3 primeiros dígitos do CPF"
+
+
+# Sloppy debtors: an incomplete piece never burns an attempt, and the reply names what is missing.
+@pytest.mark.parametrize(
+    ("birth", "cpf", "faltou"),
+    [
+        ("1985", "123", DATA),  # only the year
+        ("12/03", "123", DATA),  # no year
+        ("31/02/1985", "123", DATA),  # a date that does not exist
+        ("nasci em março", "123", DATA),
+        ("12/03/1985", "12", CPF3),  # 2 digits
+        ("12/03/1985", None, CPF3),
+        ("1985", None, f"{DATA} e {CPF3}"),
+        ("", "1", f"{DATA} e {CPF3}"),
+    ],
+)
+def test_r7_incomplete_identity_asks_for_the_missing_piece(birth, cpf, faltou):
+    d = verify(birth, cpf)
+    assert d.action == Action.ASK_IDENTITY and d.trigger is None
+    assert d.facts["attempts_left"] == "3" and d.facts["faltou"] == faltou
+
+
+def test_r7_incomplete_date_with_wrong_cpf_burns_an_attempt():  # "1913 e 143"
+    d = verify("1913", "143")
+    assert d.action == Action.IDENTITY_FAILED and d.facts["attempts_left"] == "2"
+
+
+@pytest.mark.parametrize(
+    ("birth", "cpf"),
+    [
+        ("12 03 1985", "123"),
+        ("12031985", "123"),
+        ("12/3/85", "123.456.789-09"),
+        ("12-3-1985", " 123 "),
+    ],
+)
+def test_r7_sloppy_but_complete_identity_passes(birth, cpf):
+    assert verify(birth, cpf).action == Action.PRESENT_OFFER
+
+
+def test_generic_identity_request_names_no_missing_piece():
+    assert "faltou" not in run(Intent.OTHER).facts

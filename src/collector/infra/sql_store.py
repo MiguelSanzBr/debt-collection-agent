@@ -248,9 +248,16 @@ decisions = Table(
 def make_engine(url: str) -> AsyncEngine:
     engine = create_async_engine(url)
 
+    # pysqlite recipe: the driver's implicit BEGIN would let a SAVEPOINT commit the transaction
     @event.listens_for(engine.sync_engine, "connect")
-    def _foreign_keys_on(dbapi_connection: Any, _record: Any) -> None:
+    def _on_connect(dbapi_connection: Any, _record: Any) -> None:
+        dbapi_connection.isolation_level = None
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
+        dbapi_connection.execute("PRAGMA journal_mode=WAL")  # readers do not block the writer
+
+    @event.listens_for(engine.sync_engine, "begin")
+    def _begin(conn: Any) -> None:
+        conn.exec_driver_sql("BEGIN")
 
     return engine
 
@@ -262,7 +269,11 @@ async def init_db(engine: AsyncEngine) -> None:
 
 
 def _values(row: Any) -> dict[str, Any]:
-    return {f.name: getattr(row, f.name) for f in dataclasses.fields(row)}
+    values = {f.name: getattr(row, f.name) for f in dataclasses.fields(row)}
+    for name, value in values.items():
+        if isinstance(value, datetime) and value.tzinfo is None:
+            raise ValueError(f"naive datetime in {name}")
+    return values
 
 
 def _upsert(table: Table, row: Any) -> Any:
@@ -397,6 +408,9 @@ class SqlStore:
 
     async def commit(self) -> None:
         await self._s.commit()
+
+    async def rollback(self) -> None:
+        await self._s.rollback()
 
 
 def store_factory(engine: AsyncEngine) -> Callable[[], AbstractAsyncContextManager[SqlStore]]:

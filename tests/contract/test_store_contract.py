@@ -395,6 +395,7 @@ async def test_sql_first_write_savepoint_does_not_commit(tmp_path):
         await writer.create_agreement(make_agreement())
         assert await reader.get_agreement("a1") is None
         await writer.commit()
+        await reader.rollback()  # end the reader's snapshot
         assert await reader.get_agreement("a1") == make_agreement()
     await engine.dispose()
 
@@ -407,5 +408,6 @@ async def test_sql_sessions_see_only_committed_writes(tmp_path):
         await writer.save_debtor(make_debtor())
         assert await reader.get_debtor("d1") is None
         await writer.commit()
+        await reader.rollback()  # end the reader's snapshot
         assert await reader.get_debtor("d1") == make_debtor()
     await engine.dispose()

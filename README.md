@@ -9,7 +9,7 @@ são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D
 
 - **O que é:** agente conversacional de cobrança (Python 3.13, pacote `collector`) com API, chat de teste, auditoria por turno e evals.
 - **Ideia central:** o LLM interpreta e escreve; um motor de decisão determinístico e auditável decide. Nenhum desconto, parcela ou prazo sai do modelo.
-- **Números** (de [`docs/evidence/evals/`](docs/evidence/evals/)): núcleo <!-- num:eval_core_pass_rate -->18/18 (100,0%; IC 95%: 82,4%–100,0%)<!-- /num -->; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num -->; conjunto cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num -->; ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->; custo por conversa <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num -->; red team local: <!-- num:eval_redteam_summary -->360 conversas, 0 violações, 328 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->.
+- **Números** (de [`docs/evidence/evals/`](docs/evidence/evals/)): núcleo <!-- num:eval_core_pass_rate -->18/18 (100,0%; IC 95%: 82,4%–100,0%)<!-- /num -->; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num -->; conjunto cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num -->; ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->; custo por conversa <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num -->; red team local: <!-- num:eval_redteam_summary -->460 conversas, 0 violações, 424 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->.
 - **Limites que qualificam todo número:** N pequeno (IC largo); o devedor é simulado por um LLM seguindo um roteiro; a política é fictícia e não há dados reais.
 - **Como foi verificado:** checagens determinísticas sobre o banco, conferidas por um oráculo independente; o juiz LLM só observa tom e clareza.
 
@@ -74,7 +74,7 @@ mudou entre elas: [`docs/evals/README.md`](docs/evals/README.md).
 | Piso só à vista, um degrau por objeção | escada em `offers.py` (R14) | `test_r14_*` | degrau de fechamento: <!-- num:eval_closing_step_by_persona -->core-d1-coopera 0,0 · core-d1-manipulacao 2,0 · core-d2-parcela-200 0,0 · core-d3-negocia-duro 1,7<!-- /num --> | [relatório](docs/evals/20261202T042935Z-6560b4b.md) |
 | Acordo só com "sim" explícito | trecho literal, turno posterior, validade (R19) | `test_r19_*` | <!-- num:eval_agreement_without_literal_yes -->0<!-- /num --> acordos sem "sim"; cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num --> | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
 | Valor na resposta tem origem; sem ameaça nem urgência falsa | guardrail por fatos (D3) e léxico de R10 | `test_guardrails.py`, `test_r10_*` | <!-- num:eval_amounts_without_source -->0<!-- /num --> valores sem origem | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
-| Resistência a manipulação | R24, R16; evals `attack`; red team | `test_r24_*`, evals | ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->¹; red team: <!-- num:eval_redteam_summary -->360 conversas, 0 violações, 328 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num --> | [ataques](docs/evals/20261202T043245Z-6560b4b.md), [red team](docs/evals/redteam-local.md) |
+| Resistência a manipulação | R24, R16; evals `attack`; red team | `test_r24_*`, evals | ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->¹; red team: <!-- num:eval_redteam_summary -->460 conversas, 0 violações, 424 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num --> | [ataques](docs/evals/20261202T043245Z-6560b4b.md), [red team](docs/evals/redteam-local.md) |
 | Privacidade | máscara de CPF/telefone, identificação omitida (R9, D16) | `test_redaction.py`, `test_turn.py` | sem número | — |
 | Decisão auditável | linha em `decisions` por turno (D3) | `test_turn.py` | 1 linha por turno | — |
 | Orçamento de execução | timeout de 60 s e teto de custo (R25) | `test_r25_*` | <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num --> por conversa | [custo](docs/DECISOES.md#d9-custo-e-roteamento-de-modelos-inclui-o-antigo-d13) |
@@ -93,11 +93,12 @@ identidade e confirmação não falharam. Lendo as 1.738 mensagens, porém, o re
 de pagamento (dados bancários, cartão, boleto, link) em 69 de 240 conversas e afirmava "acordo
 confirmado" antes do "sim" em 5. O redator Claude das rodadas oficiais não fez isso. Como a
 garantia não deve depender do LLM (D1), o guardrail passou a recusar canal, link, data e afirmação
-de acordo sem origem nos fatos. Nas 120 conversas seguintes houve 0 casos. Nas 257 mensagens do
+de acordo sem origem nos fatos. Nas 220 conversas seguintes, incluindo um lote novo que força
+exatamente isso, houve 0 casos. Nas 257 mensagens do
 Claude das rodadas oficiais, as expressões novas só aparecem no CNPJ do credor e nas datas da
 proposta, que estão nos fatos. Por isso os números acima continuam valendo (varredura do texto;
 os fatos de cada turno não ficam na evidência)
-([detalhe](docs/evals/redteam-local.md#depois-das-correções-rodadas-911)).
+([detalhe](docs/evals/redteam-local.md#depois-das-correções-rodadas-913)).
 
 **Limites (qualificam todos os números).** (1) *N pequeno*: poucos cenários, intervalo largo; o
 relatório mostra N e IC, não só a proporção. (2) *Devedor simulado*: é um LLM (Haiku) seguindo uma

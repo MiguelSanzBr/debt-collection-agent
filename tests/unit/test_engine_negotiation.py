@@ -472,19 +472,15 @@ def test_no_decision_offers_above_current_step(sequence, vulnerable):
         for o in d.options:
             assert o.step <= step and o.discount <= cap
             assert validate(o, [QUOTE], P, extended) == []
-        above = set().union(*(_totals(k) for k in range(step + 1, 4)))
         allowed = set().union(*(_totals(k) for k in range(step + 1)))
-        shown = [
-            "\n".join(
-                ln
-                for ln in v.splitlines()
-                if not ln.startswith(("Valor original:", "Valor atualizado:"))
-            )
+        # structural: only offered totals count; amounts the debtor supplied are not offers
+        offered = {str(o.total) for o in d.options}
+        offered |= {
+            v.split("Total: ", 1)[1].splitlines()[0]
             for k, v in d.facts.items()
-            if not k.startswith("debt:")  # balances are not offers
-        ]
-        bad = [(t, v) for v in shown for t in above - allowed if t in v]
-        assert not bad, (bad, step, d.action)
+            if k == "summary" and "Total: " in v
+        }
+        assert offered <= allowed, (offered - allowed, step, d.action)
         p = state.open_proposal
         if d.action == Action.PROPOSE:
             assert d.options[0] in state.presented_options and d.first_due

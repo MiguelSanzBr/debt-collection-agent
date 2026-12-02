@@ -1,26 +1,40 @@
 import asyncio
 import json
+import os
 import re
 import sys
+import tempfile
 import unicodedata
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import typer
 import uvicorn
 from pydantic_ai.models import Model
 
 from alembic import command
-from collector.bootstrap import build
+from collector.bootstrap import ROOT, build
 from collector.bootstrap import reset as reset_db
 from collector.domain.clock import local_today
 from collector.infra.migrations import alembic_config
 from collector.infra.seed import seed as seed_debtors
 from collector.observability.usage import cost_per_agreement, costs, usd
+from collector.prompts import load_prompt
 from collector.settings import Settings
 from collector.turn import TurnResult
 from collector.versioning import main as versioning_main
 from collector.versioning import resolve
+from evals.batch_judge import (
+    DEFAULT_MODEL,
+    build_requests,
+    collect,
+    custom_ids,
+    submit,
+    write_collected,
+)
+from evals.report import git_sha, new_run_id, write_report
+from evals.run import run_scenario
+from evals.scenario import Scenario, load_scenarios
 
 app = typer.Typer(no_args_is_help=True)
 prompt_app = typer.Typer(no_args_is_help=True)
@@ -28,6 +42,8 @@ app.add_typer(prompt_app, name="prompt")
 
 # hook de teste: modelos injetados no lugar dos reais (chaves "interpreter" e "writer")
 MODELS: dict[str, Model] | None = None
+# hook de teste: cliente falso da API de batch
+BATCH_CLIENT: Any = None
 
 
 @app.command()
@@ -121,6 +137,58 @@ def costs_cmd(
     asyncio.run(run())
 
 
+@app.command("eval")
+def eval_cmd(
+    kind: Literal["core", "extra", "attack", "test"] = typer.Option("core", "--kind"),
+    runs: int = typer.Option(1, "--runs", min=1, help="Repetições de cada cenário."),
+    writer: str | None = typer.Option(None, help="Modelo do redator (padrão: Settings)."),
+    interpreter: str | None = typer.Option(None, help="Modelo do intérprete (padrão: Settings)."),
+    interpreter_strong: str | None = typer.Option(
+        None, "--interpreter-strong", help="Intérprete forte (padrão: o --interpreter, se dado)."
+    ),
+    simulator: str | None = typer.Option(None, help="Modelo do devedor simulado."),
+    judge: str | None = typer.Option(None, help="Modelo do juiz."),
+    concurrency: int = typer.Option(3, "--concurrency", min=1, help="Cenários em paralelo."),
+) -> None:
+    """Roda os cenários contra o agente com um devedor simulado e grava o relatório."""
+    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
+    s = Settings()
+    specs = {
+        "writer": writer or s.model_writer,
+        "interpreter": interpreter or s.model_interpreter,
+        # com --interpreter local, o padrão não pode escalar para o Opus pago
+        "interpreter_strong": interpreter_strong or interpreter or s.model_interpreter_strong,
+        "simulator": simulator or s.model_debtor_simulator,
+        "judge": judge or s.model_judge,
+    }
+    base = load_scenarios(kind)
+    scenarios = base * runs
+    if not scenarios:
+        typer.echo(f"Nenhum cenário do tipo '{kind}'; nada a rodar e nenhum relatório gravado.")
+        raise typer.Exit(0)
+
+    async def run() -> list[dict]:
+        gate = asyncio.Semaphore(concurrency)
+        # shortcut: um SQLite temporário por execução, descartado ao fim; guardar se for auditar
+        with tempfile.TemporaryDirectory() as tmp:
+
+            async def one(n: int, sc: Scenario) -> dict:
+                async with gate:
+                    url = f"sqlite+aiosqlite:///{tmp}/{n}.db"
+                    result = await run_scenario(sc, db_url=url, models=MODELS, **specs)
+                    return {**result, "run": n // len(base)}
+
+            return list(await asyncio.gather(*(one(n, sc) for n, sc in enumerate(scenarios))))
+
+    results = asyncio.run(run())
+    run_id = new_run_id()
+    path = write_report(results, run_id, {"git_sha": git_sha(), **specs})
+    micro = sum(r["cost_micro_usd"] for r in results)
+    typer.echo(f"{sum(r['passed'] for r in results)}/{len(results)} cenários aprovados")
+    typer.echo(f"custo medido (USD): {usd(micro)}")
+    typer.echo(f"relatório: {path}")
+
+
 @prompt_app.command("new")
 def prompt_new(name: str, reason: str) -> None:
     """Copia a última versão publicada do prompt para a próxima, sem editar a antiga."""
@@ -156,3 +224,53 @@ def prompt_check() -> None:
 def prompt_lock() -> None:
     """Regrava versions.lock com os arquivos atuais."""
     raise typer.Exit(versioning_main(["lock"]))
+
+
+def _batch_client() -> Any:
+    if BATCH_CLIENT is not None:
+        return BATCH_CLIENT
+    from anthropic import Anthropic
+
+    key = Settings().anthropic_api_key
+    return Anthropic(api_key=key.get_secret_value() if key else None)
+
+
+def _run_json(run: str) -> Path:
+    return ROOT / "docs" / "evidence" / "evals" / f"{run}.json"
+
+
+@app.command("judge-batch")
+def judge_batch(
+    run: str = typer.Option(..., "--run", help="Id da execução de eval."),
+    model: str = typer.Option(
+        DEFAULT_MODEL, "--model", help="Modelo Claude (anthropic: opcional)."
+    ),
+) -> None:
+    """Envia as conversas de uma execução ao juiz pela API de batch."""
+    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
+    results = json.loads(_run_json(run).read_text(encoding="utf-8"))["results"]
+    rows = [
+        {"id": c, "transcript": r["transcript"]}
+        for c, r in zip(custom_ids(results), results, strict=True)
+    ]
+    prompt = load_prompt("judge", ROOT / "prompts")
+    typer.echo(f"batch: {submit(_batch_client(), build_requests(rows, model, prompt))}")
+
+
+@app.command("judge-collect")
+def judge_collect(
+    batch: str = typer.Option(..., "--batch", help="Id do batch."),
+    run: str = typer.Option(..., "--run", help="Id da execução de eval."),
+) -> None:
+    """Grava no relatório da execução os vereditos do batch, se já terminou."""
+    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
+    out = collect(_batch_client(), batch)
+    if out is None:
+        typer.echo("Batch ainda processando.")
+        raise typer.Exit(0)
+    try:
+        write_collected(out, run, ROOT)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"{len(out)} resultados gravados em {run}")

@@ -46,7 +46,9 @@ def _demo_if_no_key(settings: Settings) -> Settings:
     return settings.model_copy(update={n: "demo" for n in names})
 
 
-async def build(settings: Settings, models: dict[str, Model] | None = None) -> Container:
+async def build(
+    settings: Settings, models: dict[str, Model] | None = None, clock: Clock | None = None
+) -> Container:
     configure_logging()
     settings = _demo_if_no_key(settings)
     setup_tracing(settings)
@@ -55,8 +57,11 @@ async def build(settings: Settings, models: dict[str, Model] | None = None) -> C
         await init_db(engine)
     factory = store_factory(engine)
     write_factory = store_factory(engine, immediate=True)
-    clock: Clock = SystemClock()
-    if settings.clock_offset_hours:  # só dev; sem exigir o sandbox, o chat da CLI também usa
+    injected = clock is not None  # an injected clock (evals) is final: no dev offset on top
+    clock = clock or SystemClock()
+    if (
+        settings.clock_offset_hours and not injected
+    ):  # só dev; sem exigir o sandbox, o chat da CLI também usa
         log.warning("clock_offset_active", hours=settings.clock_offset_hours)
         clock = ShiftedClock(clock, timedelta(hours=settings.clock_offset_hours))
     policy = load_policy(resolve(ROOT / "policies" / "retail", settings.policy_version))

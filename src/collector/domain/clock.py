@@ -16,6 +16,14 @@ class SystemClock:
 
 
 @dataclass(frozen=True)
+class FixedClock:
+    at: datetime
+
+    def now(self) -> datetime:
+        return self.at
+
+
+@dataclass(frozen=True)
 class ShiftedClock:
     base: Clock
     offset: timedelta

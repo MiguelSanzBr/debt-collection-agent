@@ -5,6 +5,7 @@ from typing import Any, Literal
 import structlog
 from pydantic_ai.messages import ModelMessage, ModelResponse
 
+from collector.domain.engine import Action
 from collector.domain.models import UsageRow
 from collector.domain.ports import Store
 from collector.observability.cost import cost_micro_usd
@@ -95,7 +96,7 @@ async def costs(
 
 
 async def cost_per_agreement(store: Store) -> str:
-    agreements = await store.list_conversations(outcome="agreement_confirmed")
+    agreements = await store.list_conversations(outcome=Action.CONFIRM.value)
     if not agreements:
         return usd(0)
     ids = {c.id for c in agreements}

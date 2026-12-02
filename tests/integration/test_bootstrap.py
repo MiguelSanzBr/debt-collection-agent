@@ -1,11 +1,12 @@
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from structlog.testing import capture_logs
 
 from collector.bootstrap import ROOT, build
-from collector.domain.clock import ShiftedClock, SystemClock
+from collector.domain.clock import FixedClock, ShiftedClock, SystemClock
 from collector.observability.logging import configure_logging
 from collector.settings import Settings
 
@@ -43,3 +44,13 @@ async def test_clock_offset_warns_at_startup(tmp_path: Path) -> None:
     await container.engine.dispose()
     warnings = [e for e in logs if e["log_level"] == "warning"]
     assert [(e["event"], e["hours"]) for e in warnings] == [("clock_offset_active", -12)]
+
+
+async def test_injected_clock_wins_over_offset(tmp_path: Path) -> None:
+    at = datetime(2026, 12, 7, 13, 0, tzinfo=UTC)
+    url = f"sqlite+aiosqlite:///{tmp_path / 't.db'}"
+    container = await build(
+        Settings(database_url=url, clock_offset_hours=-12), clock=FixedClock(at)
+    )
+    await container.engine.dispose()
+    assert container.clock.now() == at and container.turns.clock is container.clock

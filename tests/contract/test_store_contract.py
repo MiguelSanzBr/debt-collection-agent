@@ -3,7 +3,6 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from collector.infra.sql_store import init_db, make_engine, store_factory
 
 from collector.domain.models import (
     Agreement,
@@ -20,6 +19,7 @@ from collector.domain.money import Money
 from collector.domain.offers import Option
 from collector.domain.phases import Phase
 from collector.domain.ports import PaymentPort, Store
+from collector.infra.sql_store import init_db, make_engine, store_factory
 from tests.fakes import FakePayment, InMemoryStore
 
 NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
@@ -120,7 +120,7 @@ async def test_roundtrip_conversation_and_messages(store):
 
 
 async def test_list_messages_ordered_by_turn_then_time_debtor_first(store):
-    await seed(store)
+    await seed(store, "c1")
     later = NOW + timedelta(seconds=5)
     for turn, role, at in [
         (2, "debtor", NOW),

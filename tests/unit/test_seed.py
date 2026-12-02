@@ -1,13 +1,12 @@
 from datetime import date, datetime
 from pathlib import Path
 
-from collector.infra.payment import MockPayment
-from collector.infra.seed import SCENARIO_HINTS, seed
-
 from collector.domain.clock import BUSINESS_TZ
 from collector.domain.eligibility import opening_reasons
 from collector.domain.money import Money
 from collector.domain.policy import load_policy
+from collector.infra.payment import MockPayment
+from collector.infra.seed import SCENARIO_HINTS, seed
 from tests.fakes import InMemoryStore
 
 POLICY = load_policy(Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml")

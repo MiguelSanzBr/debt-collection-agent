@@ -49,4 +49,5 @@ Pacote Python `collector` (`src/collector/`), Python 3.13, gerenciado com `uv`.
   (varredura de texto das respostas no red team).
 - `prompts/`: prompts em PT-BR. `policies/`: políticas de negócio em YAML.
 - `tests/{unit,contract,integration,evals}/`: testes por camada.
-- `docs/`: decisões, evals, evidências, transcrições, voz, operação.
+- `docs/`: arquitetura (`arquitetura.md`), fluxo de um turno (`fluxo.md`), decisões, evals,
+  evidências, transcrições, voz, operação.

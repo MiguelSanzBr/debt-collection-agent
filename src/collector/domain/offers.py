@@ -146,7 +146,13 @@ def installments_text(o: Option) -> str:
     return f"{n}x ({n - 1} de {first} e a última de {last})"  # split puts the remainder last
 
 
-def summary(option: Option, quotes: list[DebtQuote], first_due: date, expires_at: datetime) -> str:
+def summary(
+    option: Option,
+    quotes: list[DebtQuote],
+    first_due: date,
+    expires_at: datetime,
+    with_validity: bool = True,
+) -> str:
     discount = (option.discount * 100).quantize(Decimal("0.01")).normalize()
     lines = [
         f"Valor original: {sum((q.principal for q in quotes), Money(0))}",
@@ -159,9 +165,10 @@ def summary(option: Option, quotes: list[DebtQuote], first_due: date, expires_at
             installments_text(option),
             f"Primeiro vencimento: {first_due:%d/%m/%Y}",
         ]
+    lines.append(f"Total: {option.total}")
+    if with_validity:  # a confirmed agreement no longer has a proposal deadline
+        lines.append(f"Válida até: {expires_at.astimezone(BUSINESS_TZ):%d/%m/%Y %H:%M}")
     lines += [
-        f"Total: {option.total}",
-        f"Válida até: {expires_at.astimezone(BUSINESS_TZ):%d/%m/%Y %H:%M}",
         "O acordo é um reconhecimento da dívida.",
         "Se houver negativação, a baixa é feita em até 5 dias úteis após a quitação.",
     ]

@@ -30,7 +30,7 @@ from collector.domain.signals import Intent, Signals
 #                   own number drove the options (MONTHLY_AMOUNT / PREFER_INSTALLMENTS)
 #   FLOOR_REACHED   option:<id> of the current (last) step only; offer_human, offer_callback
 #   PROPOSE         summary (multi-line proposal text, R18); expires_at "dd/mm/aaaa HH:MM"
-#   CONFIRM         down_payment, first_due, summary
+#   CONFIRM         down_payment, first_due, summary (without the proposal's "Válida até")
 #   INFO            creditor, creditor_cnpj, debt:<id> (as PRESENT_OFFER) plus summary (open
 #                   proposal) or option:<id> (presented options); with R12 in
 #                   AWAITING_CONFIRMATION also offer_human, offer_callback
@@ -603,7 +603,9 @@ def _confirm(state: EngineState, signals: Signals) -> Decision:
         facts={
             "down_payment": str(p.option.down_payment),
             "first_due": f"{p.first_due:%d/%m/%Y}",
-            "summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at),
+            "summary": summary(
+                p.option, list(state.quotes), p.first_due, p.expires_at, with_validity=False
+            ),
         },
     )
 

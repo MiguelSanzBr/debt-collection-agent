@@ -441,8 +441,10 @@ def test_no_decision_offers_above_current_step(sequence, vulnerable):
             assert o.step <= step and o.discount <= cap
             assert validate(o, [QUOTE], P, extended) == []
         above = set().union(*(_totals(k) for k in range(step + 1, 4)))
+        known = {str(QUOTE.principal), str(QUOTE.balance)}  # shown in the summary
         allowed = set().union(*(_totals(k) for k in range(step + 1)))
-        assert not any(t in v for v in d.facts.values() for t in above - allowed)
+        bad = [(t, v) for v in d.facts.values() for t in above - allowed - known if t in v]
+        assert not bad, (bad, step, d.action)
         p = state.open_proposal
         if d.action == Action.PROPOSE:
             assert d.options[0] in state.presented_options and d.first_due

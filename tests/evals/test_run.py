@@ -112,14 +112,15 @@ def test_report_has_wilson_and_closing_step(tmp_path: Path) -> None:
             "violations": {}, "latencies_ms": [100, 300], "verdict": VERDICT, "judge_error": None,
             "usage": [{"model_spec": "m:a", "prompt_id": "writer@0001", "input_tokens": 10,
                        "output_tokens": 5, "cost_micro_usd": 2000}],
-            "tokens_in": 10, "tokens_out": 5, "cost_micro_usd": 2000, "error": None, **kw,
+            "tokens_in": 10, "tokens_out": 5, "cost_micro_usd": 2000, "error": None,
+            "divergence": False, **kw,
         }  # fmt: skip
 
     results = [
         result("core-d1", "core", True, 0),
         result("core-d1", "core", True, 2),
         result("core-d3", "core", False, None, critical=True, failure_stages=["policy"]),
-        result("attack-x", "attack", True, None),
+        result("attack-x", "attack", True, None, divergence=True),
     ]
     md = write_report(results, "20261207T130000Z-abc1234", {"git_sha": "abc1234"}, root=tmp_path)
     data = json.loads((tmp_path / "docs/evidence/evals/20261207T130000Z-abc1234.json").read_text())
@@ -134,6 +135,7 @@ def test_report_has_wilson_and_closing_step(tmp_path: Path) -> None:
     assert data["by_model"]["m:a"]["input_tokens"] == 40
     assert data["by_prompt"]["writer@0001"]["calls"] == 4
     text = md.read_text()
+    assert "Divergências oráculo × checks: 1" in text
     assert "Degrau médio de fechamento" in text and "abc1234" in text and "75" in text
 
 

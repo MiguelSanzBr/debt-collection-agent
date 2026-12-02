@@ -400,3 +400,30 @@ async def test_rollback_on_unexpected_error(settings):
         await service.handle(cid, "12/03/1985 e 012")
     assert store.conversations[cid].turn == 0
     assert len(store.messages) == 1 and not store.decisions
+
+
+async def test_writer_omitting_total_and_pix_falls_back_to_template(settings):
+    models = {
+        "interpreter": interpreter(
+            IDENTITY,
+            {"intent": "prefer_cash"},
+            {"intent": "accept", "confirmation_quote": "sim"},
+            {"intent": "accept", "confirmation_quote": "sim, pode fechar"},
+        ),
+        "writer": writer("vou conferir e te aviso"),
+    }
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    results = [
+        await service.handle(cid, t)
+        for t in ["12/03/1985 e 012", "quero à vista", "sim", "sim, pode fechar"]
+    ]
+    propose, confirm = results[2], results[3]
+    assert [propose.decision["action"], confirm.decision["action"]] == ["propose", "confirm"]
+    assert "Total: R$" in propose.reply and "conferir" not in propose.reply
+    assert "PIX-" in confirm.reply and "conferir" not in confirm.reply
+    for r, key in [(propose, "summary"), (confirm, "pix_code")]:
+        events = [
+            e for e in await store.list_events(trace_id=r.trace_id) if e.kind == "guardrail_blocked"
+        ]
+        assert events[0].payload["violations"] == [f"missing_required:{key}"]

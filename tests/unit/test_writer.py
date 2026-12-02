@@ -31,11 +31,12 @@ FACTS_BY_ACTION = {
         "offer_callback": "sim",
     },
     Action.FLOOR_REACHED: {"option:3": "à vista por R$ 800,00", "offer_human": "sim"},
-    Action.PROPOSE: {"summary": "Total R$ 900,00 à vista", "expires_at": "03/12/2026 10:00"},
+    Action.PROPOSE: {"summary": "Total: R$ 900,00", "expires_at": "03/12/2026 10:00"},
     Action.CONFIRM: {
         "down_payment": "R$ 95,00",
         "first_due": "05/12/2026",
-        "summary": "Total R$ 950,00",
+        "summary": "Total: R$ 950,00",
+        "pix_code": "PIX-123",
     },
     Action.INFO: {"summary": "Total R$ 900,00 à vista"},
     Action.CALLBACK: {"callback_date": "10/12/2026"},
@@ -97,7 +98,7 @@ def test_template_reply_exists_for_every_action():
         facts = FACTS_BY_ACTION.get(action, {})
         text = template_reply(_decision(action, facts), {})
         assert text.strip(), action
-        assert check_reply(text, facts) == [], action
+        assert check_reply(text, facts, action) == [], action
 
 
 def test_template_reply_clarify_reasons_and_extra_facts():

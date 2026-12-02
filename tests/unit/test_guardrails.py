@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from collector.agent.guardrails import amounts_in, check_reply, percents_in
+from collector.domain.engine import Action
 
 FACTS = {"option:1": "à vista por R$ 900,00", "option:2": "entrada de R$ 95,00 + 6x de R$ 142,50"}
 
@@ -57,3 +58,27 @@ def test_spelled_out_multiplier_is_not_one_thousand():
     assert amounts_in("duas mil reais") == set()
     assert amounts_in("vinte mil reais") == set()
     assert amounts_in("Fica mil reais") == {100000}
+
+
+SUMMARY = "Entrada: R$ 10,00\nTotal: R$ 3.905,00\nValida"
+
+
+def test_propose_must_carry_the_total_from_summary():
+    facts = {"summary": SUMMARY}
+    assert check_reply("Fica R$ 3.905,00 no total.", facts, Action.PROPOSE) == []
+    assert check_reply("Vou conferir e te aviso.", facts, Action.PROPOSE) == [
+        "missing_required:summary"
+    ]
+    assert check_reply("sem total", {}, Action.PROPOSE) == ["missing_required:summary"]
+
+
+def test_confirm_must_carry_the_pix_code_verbatim():
+    facts = {"pix_code": "000201PIX-abc 123"}
+    assert check_reply("Pague com 000201PIX-abc 123", facts, Action.CONFIRM) == []
+    assert check_reply("Vou conferir e te aviso.", facts, Action.CONFIRM) == [
+        "missing_required:pix_code"
+    ]
+
+
+def test_other_actions_require_nothing():
+    assert check_reply("oi", {}, Action.INFO) == []

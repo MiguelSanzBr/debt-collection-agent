@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -11,9 +12,18 @@ from pydantic import ValidationError
 
 from collector.domain.clock import BUSINESS_TZ
 from collector.domain.money import Money
-from collector.domain.offers import DebtQuote, band_for, build_options, next_step, summary, validate
+from collector.domain.offers import (
+    DebtQuote,
+    band_for,
+    build_options,
+    installments_text,
+    next_step,
+    summary,
+    validate,
+)
 from collector.domain.policy import Policy, load_policy
 
+_AMOUNTS = re.compile(r"R\$ ([\d.]+,\d{2})")
 POLICY_PATH = Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml"
 P = load_policy(POLICY_PATH)
 
@@ -226,3 +236,43 @@ def test_empty_quotes_or_zero_balance_raise_no_quotes(quotes):
     cash = build_options([q("1000", 400)], 0, P)[0][0]
     with pytest.raises(ValueError, match="no quotes"):
         validate(cash, quotes, P, False)
+
+
+FIRST_DUE = date(2026, 12, 10)
+EXPIRES = datetime(2026, 12, 3, 9, 0, tzinfo=BUSINESS_TZ)
+
+
+def test_summary_uneven_installments_lists_both_amounts():
+    quotes = [q("1000", 400)]
+    options, _ = build_options(quotes, 0, P, installments=24, down_payment=Money.of("390.50"))
+    inst = options[1]
+    assert len(set(inst.installments)) == 2
+    lines = summary(inst, quotes, FIRST_DUE, EXPIRES).splitlines()
+    assert f"{len(inst.installments)}x ({len(inst.installments) - 1} de " in "\n".join(lines)
+    assert installments_text(inst) in lines
+    assert f"{max(inst.installments)}x" not in " ".join(lines)
+
+
+def test_summary_even_installments_single_amount():
+    quotes = [q("2000", 400)]
+    inst = build_options(quotes, 0, P, installments=9)[0][1]
+    assert "9x de R$ 190,00" in summary(inst, quotes, FIRST_DUE, EXPIRES).splitlines()
+
+
+@given(
+    balances=st.lists(st.integers(min_value=100, max_value=10_000_000), min_size=1, max_size=4),
+    step=st.integers(min_value=0, max_value=3),
+    count=st.sampled_from([3, 6, 12, 24]),
+)
+def test_summary_amounts_add_up_to_total(balances, step, count):
+    quotes = [DebtQuote(f"d{i}", Money(b), Money(b), 400) for i, b in enumerate(balances)]
+    for o in build_options(quotes, step, P, installments=count)[0]:
+        text = summary(o, quotes, FIRST_DUE, EXPIRES)
+        if o.kind == "installments":
+            assert installments_text(o) in text.splitlines()
+            amounts = {
+                Money.of(a.replace(".", "").replace(",", "."))
+                for a in _AMOUNTS.findall(installments_text(o))
+            }
+            assert amounts == set(o.installments)
+        assert f"Total: {o.total}" in text

@@ -97,7 +97,9 @@ _CLAIMS = (
     (re.compile(r"\b(?:registrei|registramos|registrad[oa]s?|vou registra\w*)\b"), set(Action)),
 )
 # a model stuck in a loop repeats a short tag ("(fim)", "(stop)"); amounts may repeat, so
-# fragments with digits do not count
+# fragments with digits do not count.
+# shortcut: only exact repeats are caught, not a long ramble that never repeats; cap the length if
+# that shows up in the e2e battery.
 _FRAGMENT = re.compile(r"[^.!?\n()]+")
 
 

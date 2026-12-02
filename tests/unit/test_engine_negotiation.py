@@ -397,11 +397,21 @@ def test_a_date_without_a_year_is_the_next_time_that_day_comes():
     assert normalize_future_date("dia 15/01", today) == date(2027, 1, 15)
     assert normalize_future_date("10 de dezembro", today) == date(2026, 12, 10)
     assert normalize_future_date("31/02", today) is None
-    assert normalize_future_date("10", today) is None
     d = run(Intent.CALLBACK, callback_date="me chama dia 10/12")
     assert d.action == Action.CALLBACK and d.facts["callback_date"] == "10/12/2026"
     due = run(Intent.ACCEPT, installments=6, first_due_date="08/12")
     assert due.action == Action.PROPOSE
+
+
+def test_a_day_alone_is_the_next_time_that_day_comes():
+    today = NOW.date()  # 01/12/2026
+    assert normalize_future_date("dia 30", today) == date(2026, 12, 30)
+    assert normalize_future_date("30 deste mês", today) == date(2026, 12, 30)
+    assert normalize_future_date("dia 1", date(2026, 12, 2)) == date(2027, 1, 1)  # passed
+    assert normalize_future_date("dia 1", date(2026, 11, 2)) == date(2026, 12, 1)
+    assert normalize_future_date("dia 31", date(2026, 11, 5)) is None  # no 31/11
+    d = run(Intent.CALLBACK, callback_date="dia 30")
+    assert d.action == Action.CALLBACK and d.facts["callback_date"] == "30/12/2026"
 
 
 def test_r19_same_turn_proposal_not_confirmed():

@@ -167,10 +167,14 @@ def normalize_future_date(text: str, today: date) -> date | None:
     if (when := parse(text)) is not None:
         return when
     # no year ("10/12", "dia 10 de dezembro"): the next time that day comes
-    this_year = parse(f"{text} {today.year}")
-    if this_year is None or this_year >= today:
-        return this_year
-    return parse(f"{text} {today.year + 1}")
+    if (this_year := parse(f"{text} {today.year}")) is not None:
+        return this_year if this_year >= today else parse(f"{text} {today.year + 1}")
+    # a day alone ("dia 30", "30 deste mês"): this month, or the next one if it has passed
+    this_month = parse(f"{text} {today.month} {today.year}")
+    if this_month is None or this_month >= today:
+        return this_month
+    after = today.replace(day=1) + timedelta(days=32)
+    return parse(f"{text} {after.month} {after.year}")
 
 
 def normalize_cpf_prefix(text: str) -> str | None:

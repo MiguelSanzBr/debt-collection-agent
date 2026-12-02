@@ -39,8 +39,7 @@ def _n(usage: Mapping[str, int], key: str) -> Decimal:
 # A armadilha: cada fornecedor embute cache e raciocínio em contadores diferentes; uma fórmula
 # única erra o número final sem lançar erro.
 def _anthropic(p: Price, u: Mapping[str, int]) -> Decimal:
-    # shortcut: assume que input_tokens do Pydantic AI JÁ INCLUI leitura e escrita de cache;
-    # confirmar (ou inverter) no spike com chamada real.
+    # input_tokens do Pydantic AI já inclui leitura e escrita de cache (confirmado em chamada real)
     fresh = _n(u, "input_tokens") - _n(u, "cache_read_tokens") - _n(u, "cache_write_tokens")
     return (
         fresh * p.input

@@ -252,7 +252,10 @@ def test_r19_confirm_carries_the_summary_without_the_proposal_validity():
     reply = template_reply(d, {"pix_code": "PIX-1"})
     assert "Válida até" not in reply and "PIX-1" in reply
     propose = run(Intent.ACCEPT, installments=6)
-    assert "Válida até" in propose.facts["summary"] and "Válida até" in template_reply(propose, {})
+    assert "Válida até" in propose.facts["summary"]
+    assert template_reply(propose, {}).count("Válida até") == 1  # só no resumo
+    assert "vale até" not in template_reply(propose, {})
+    assert "Total: R$" in template_reply(propose, {})
 
 
 def test_r19_cash_confirmation_says_cash_not_down_payment():

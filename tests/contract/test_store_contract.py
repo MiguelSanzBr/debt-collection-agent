@@ -1,4 +1,5 @@
 import dataclasses
+import os
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -20,18 +21,44 @@ from collector.domain.money import Money
 from collector.domain.offers import Option
 from collector.domain.phases import Phase
 from collector.domain.ports import PaymentPort, Store
-from collector.infra.sql_store import UtcDateTime, init_db, make_engine, store_factory
+from collector.infra.sql_store import (
+    UtcDateTime,
+    init_db,
+    make_engine,
+    metadata,
+    store_factory,
+)
 from tests.fakes import FakePayment, InMemoryStore
 
 NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
 
 
-@pytest.fixture(params=["memory", "sql"])
+POSTGRES_URL = os.environ.get("TEST_POSTGRES_URL")
+
+
+@pytest.fixture(
+    params=[
+        "memory",
+        "sql",
+        pytest.param(
+            "postgres",
+            marks=[
+                pytest.mark.postgres,
+                pytest.mark.skipif(not POSTGRES_URL, reason="TEST_POSTGRES_URL ausente"),
+            ],
+        ),
+    ]
+)
 async def store(request, tmp_path) -> AsyncIterator[Store]:
     if request.param == "memory":
         yield InMemoryStore()
         return
-    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    if request.param == "postgres":
+        engine = make_engine(POSTGRES_URL)
+        async with engine.begin() as conn:
+            await conn.run_sync(metadata.drop_all)
+    else:
+        engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
     await init_db(engine)
     async with store_factory(engine)() as sql_store:
         yield sql_store

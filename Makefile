@@ -1,4 +1,4 @@
-.PHONY: test lint check cov lock
+.PHONY: test lint check cov lock up down
 
 test:
 	uv run pytest
@@ -17,3 +17,9 @@ cov:
 
 lock:
 	uv run python -m collector.versioning lock
+
+up:
+	docker compose up --build -d
+
+down:
+	docker compose down

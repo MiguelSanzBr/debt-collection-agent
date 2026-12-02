@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+.git
+.venv
+.worktrees
+.superpowers
+docs/internal
+tests
+__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.hypothesis

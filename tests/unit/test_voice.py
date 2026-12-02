@@ -20,6 +20,17 @@ def test_amounts_are_spoken_in_words():
     assert to_speech("R$ 101,00") == "cento e um reais"
 
 
+def test_exact_millions_take_de():
+    assert to_speech("R$ 1.000.000,00") == "um milhão de reais"
+    assert to_speech("R$ 2.000.000,00") == "dois milhões de reais"
+    assert to_speech("R$ 2.000.000,50") == "dois milhões de reais e cinquenta centavos"
+
+
+def test_out_of_range_and_invalid_values_stay_as_written():
+    assert to_speech("R$ 1.000.000.000,00") == "R$ 1.000.000.000,00"
+    assert to_speech("vence 31/02/2026") == "vence 31/02/2026"
+
+
 def test_installments_and_percent_spoken():
     assert to_speech("em 24x") == "em vinte e quatro vezes"
     assert to_speech("em 1x") == "em uma vez"
@@ -61,6 +72,7 @@ async def test_session_round_trip_with_fake_turn_service():
     session = VoiceSession(turns, "d1")
     assert await session.on_transcript("oi") == "Fica em cinquenta reais em duas vezes."
     await session.on_transcript("tudo bem")
+    assert (await turns.handle("c1", "x")).reply == "Fica em R$ 50,00 em 2x."
     assert turns.calls == [("open", "d1"), ("c1", "oi"), ("c1", "tudo bem")]
 
 

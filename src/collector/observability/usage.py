@@ -2,11 +2,14 @@ from collections import defaultdict
 from datetime import datetime
 from typing import Any, Literal
 
+import structlog
 from pydantic_ai.messages import ModelMessage, ModelResponse
 
 from collector.domain.models import UsageRow
 from collector.domain.ports import Store
 from collector.observability.cost import cost_micro_usd
+
+log = structlog.get_logger(__name__)
 
 
 def _bare(spec: str) -> str:
@@ -27,12 +30,16 @@ def usage_rows(
     model_specs: list[str] | None = None,
 ) -> list[UsageRow]:
     by_name = {_bare(s): s for s in model_specs or []}
+    fallback = model_specs[-1] if model_specs else model_spec
     out = []
     for m in messages:
         if not isinstance(m, ModelResponse):
             continue
-        fallback = model_specs[-1] if model_specs else model_spec
-        spec = by_name.get(_bare(m.model_name or ""), fallback)
+        spec = by_name.get(_bare(m.model_name or ""))
+        if spec is None:
+            spec = fallback
+            if model_specs:
+                log.warning("usage_model_unmapped", model_name=m.model_name, fallback=spec)
         u = m.usage
         counters = {
             "input_tokens": u.input_tokens,
@@ -83,15 +90,16 @@ async def costs(
             "output_tokens": sum(r.output_tokens for r in rs),
             "cost_usd": _usd(sum(r.cost_micro_usd for r in rs)),
         }
-        for key, rs in groups.items()
+        for key, rs in sorted(groups.items())
     ]
 
 
 async def cost_per_agreement(store: Store) -> str:
-    rs = (await _rows_by_outcome(store)).get("agreement_confirmed", [])
-    agreements = len({r.conversation_id for r in rs})
+    agreements = await store.list_conversations(outcome="agreement_confirmed")
     if not agreements:
         return _usd(0)
+    ids = {c.id for c in agreements}
+    total = sum(r.cost_micro_usd for r in await store.list_usage() if r.conversation_id in ids)
+    n = len(agreements)
     # média em micro-US$ inteiros, arredondada para cima na metade, sem float
-    total = sum(r.cost_micro_usd for r in rs)
-    return _usd((2 * total + agreements) // (2 * agreements))
+    return _usd((2 * total + n) // (2 * n))

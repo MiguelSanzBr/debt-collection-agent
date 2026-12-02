@@ -64,6 +64,10 @@ class InMemoryStore:
     async def get_conversation(self, conversation_id: str) -> Conversation | None:
         return copy.deepcopy(self.conversations.get(conversation_id))
 
+    async def list_conversations(self, outcome: str | None = None) -> list[Conversation]:
+        convs = [c for c in self.conversations.values() if outcome in (None, c.outcome)]
+        return copy.deepcopy(sorted(convs, key=lambda c: (c.created_at, c.id)))
+
     async def save_conversation(self, conversation: Conversation) -> None:
         self.conversations[conversation.id] = _own(conversation)
 

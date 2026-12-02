@@ -340,6 +340,12 @@ class SqlStore:
     async def get_conversation(self, conversation_id: str) -> Conversation | None:
         return await self._one(Conversation, conversations, conversation_id)
 
+    async def list_conversations(self, outcome: str | None = None) -> list[Conversation]:
+        stmt = select(conversations).order_by(conversations.c.created_at, conversations.c.id)
+        if outcome is not None:
+            stmt = stmt.where(conversations.c.outcome == outcome)
+        return await self._many(Conversation, stmt)
+
     async def save_conversation(self, conversation: Conversation) -> None:
         await self._s.execute(_upsert(conversations, conversation))
 

@@ -6,16 +6,17 @@ from pathlib import Path
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from pydantic import ValidationError
 
 from collector.domain.money import Money
 from collector.domain.offers import DebtQuote, band_for, build_options, next_step, summary, validate
-from collector.domain.policy import load_policy
+from collector.domain.policy import Policy, load_policy
 
 P = load_policy(Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml")
 
 
 def q(balance: str, days: int, debt_id: str = "d1") -> DebtQuote:
-    return DebtQuote(debt_id, Money.of(balance), days)
+    return DebtQuote(debt_id, Money.of("1500"), Money.of(balance), days)
 
 
 def by_id(options):
@@ -119,7 +120,8 @@ def test_r11_summary_lists_every_item():
     first_due = date(2026, 12, 10)
     expires = datetime(2026, 12, 3, 14, 30)
     lines = summary(inst, quotes, first_due, expires).splitlines()
-    assert lines[0] == "Valor atualizado: R$ 2.000,00"
+    assert lines[0] == "Valor original: R$ 1.500,00"
+    assert lines[1] == "Valor atualizado: R$ 2.000,00"
     assert "Desconto: 5%" in lines
     assert "Entrada: R$ 190,00" in lines
     assert "9x de R$ 190,00" in lines
@@ -146,8 +148,16 @@ def test_summary_cash_has_no_installment_lines():
     days=st.sampled_from([400, 800, 1200]),
 )
 def test_r17_option_sums_to_total(balances, step, days):
-    quotes = [DebtQuote(f"d{i}", Money(b), days) for i, b in enumerate(balances)]
+    quotes = [DebtQuote(f"d{i}", Money(b), Money(b), days) for i, b in enumerate(balances)]
     options, _ = build_options(quotes, step, P)
     for o in options:
         assert o.down_payment + sum(o.installments, Money(0)) == o.total
         assert validate(o, quotes, P, False) == []
+
+
+def test_bands_must_have_same_step_count():
+    data = P.model_dump()
+    data["bands"][0]["cash_steps"] = [Decimal("0.1"), Decimal("0.2")]
+    data["bands"][0]["installment_steps"] = [Decimal("0.05")]
+    with pytest.raises(ValidationError):
+        Policy.model_validate(data)

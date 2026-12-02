@@ -45,6 +45,12 @@ class Policy(BaseModel):
     max_first_due_days: int
     breach_days_late: int
 
+    @model_validator(mode="after")
+    def _bands_same_step_count(self) -> "Policy":
+        if len({len(b.cash_steps) for b in self.bands}) > 1:
+            raise ValueError("all bands must have the same number of steps")
+        return self
+
     @field_validator("contact_windows", mode="before")
     @classmethod
     def _parse_windows(cls, v: Any) -> dict[str, Any]:

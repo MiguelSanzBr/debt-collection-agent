@@ -10,6 +10,7 @@ from collector.domain.policy import DelayBand, Policy
 @dataclass(frozen=True)
 class DebtQuote:
     debt_id: str
+    principal: Money
     balance: Money
     days_late: int
 
@@ -114,6 +115,7 @@ def validate(option: Option, quotes: list[DebtQuote], policy: Policy, extended: 
 def summary(option: Option, quotes: list[DebtQuote], first_due: date, expires_at: datetime) -> str:
     discount = (option.discount * 100).quantize(Decimal("0.01")).normalize()
     lines = [
+        f"Valor original: {sum((q.principal for q in quotes), Money(0))}",
         f"Valor atualizado: {sum((q.balance for q in quotes), Money(0))}",
         f"Desconto: {discount:f}%",
     ]

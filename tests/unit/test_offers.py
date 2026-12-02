@@ -4,6 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+import yaml
 from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
@@ -12,7 +13,8 @@ from collector.domain.money import Money
 from collector.domain.offers import DebtQuote, band_for, build_options, next_step, summary, validate
 from collector.domain.policy import Policy, load_policy
 
-P = load_policy(Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml")
+POLICY_PATH = Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml"
+P = load_policy(POLICY_PATH)
 
 
 def q(balance: str, days: int, debt_id: str = "d1") -> DebtQuote:
@@ -156,8 +158,8 @@ def test_r17_option_sums_to_total(balances, step, days):
 
 
 def test_bands_must_have_same_step_count():
-    data = P.model_dump()
-    data["bands"][0]["cash_steps"] = [Decimal("0.1"), Decimal("0.2")]
-    data["bands"][0]["installment_steps"] = [Decimal("0.05")]
+    data = yaml.safe_load(POLICY_PATH.read_text(encoding="utf-8"))
+    data["bands"][0]["cash_steps"] = ["0.1", "0.2"]
+    data["bands"][0]["installment_steps"] = ["0.05"]
     with pytest.raises(ValidationError):
         Policy.model_validate(data)

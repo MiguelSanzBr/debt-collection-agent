@@ -346,3 +346,66 @@ async def test_sql_concurrent_create_agreement_returns_the_winner(tmp_path):
         assert await c.get_debtor("d2") is not None
         assert await c.get_agreement("a2") is None
     await engine.dispose()
+
+
+async def test_rollback_discards_uncommitted_writes_only(store):
+    await seed(store, "c1")
+    await store.commit()
+    await store.save_debtor(make_debtor("d2"))
+    await store.add_event(make_event("t1"))
+    await store.rollback()
+    assert await store.get_debtor("d2") is None
+    assert await store.list_events() == []
+    assert await store.get_debtor("d1") == make_debtor()
+    await store.save_debtor(make_debtor("d3"))
+    await store.commit()
+    await store.rollback()
+    assert await store.get_debtor("d3") == make_debtor("d3")
+
+
+async def test_json_payloads_come_back_normalized(store):
+    await seed(store, "c1")
+    event = AuditEvent("c1", "t1", 1, "k", {"t": (1, 2), 1: "x"}, NOW)
+    await store.add_event(event)
+    assert (await store.list_events())[0].payload == {"t": [1, 2], "1": "x"}
+    decision = make_decision("t1")
+    decision = DecisionRow(**{**decision.__dict__, "signals": {"s": (1,), 2: None}})
+    await store.add_decision(decision)
+    assert (await store.list_decisions())[0].signals == {"s": [1], "2": None}
+
+
+async def test_naive_datetimes_are_rejected(store):
+    await seed(store, "c1")
+    naive = datetime(2026, 12, 1, 15, 0)
+    with pytest.raises(ValueError):
+        await store.add_event(AuditEvent("c1", "t1", 1, "k", {}, naive))
+    with pytest.raises(ValueError):
+        await store.add_message(make_message(1, "debtor", naive))
+
+
+async def test_sql_first_write_savepoint_does_not_commit(tmp_path):
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'begin.db'}")
+    await init_db(engine)
+    open_store = store_factory(engine)
+    async with open_store() as a:
+        await seed(a, "c1")
+        await a.save_proposal(make_proposal("p1"))
+        await a.commit()
+    async with open_store() as writer, open_store() as reader:
+        await writer.create_agreement(make_agreement())
+        assert await reader.get_agreement("a1") is None
+        await writer.commit()
+        assert await reader.get_agreement("a1") == make_agreement()
+    await engine.dispose()
+
+
+async def test_sql_sessions_see_only_committed_writes(tmp_path):
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'iso.db'}")
+    await init_db(engine)
+    open_store = store_factory(engine)
+    async with open_store() as writer, open_store() as reader:
+        await writer.save_debtor(make_debtor())
+        assert await reader.get_debtor("d1") is None
+        await writer.commit()
+        assert await reader.get_debtor("d1") == make_debtor()
+    await engine.dispose()

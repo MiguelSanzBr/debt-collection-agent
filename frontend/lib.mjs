@@ -1,0 +1,129 @@
+const PHASES = {
+  OPENING: "Abertura",
+  IDENTIFICATION: "Identificação",
+  NEGOTIATION: "Negociando",
+  AWAITING_CONFIRMATION: "Aguardando confirmação",
+  AGREEMENT_CLOSED: "Acordo fechado",
+  CALLBACK_SCHEDULED: "Retorno agendado",
+  HUMAN_HANDOFF: "Transferido para humano",
+  CLOSED: "Encerrada",
+};
+
+export function paths(base) {
+  const enc = encodeURIComponent;
+  return {
+    debtors: `${base}/debtors`,
+    conversations: `${base}/conversations`,
+    messages: (id) => `${base}/conversations/${enc(id)}/messages`,
+    seed: `${base}/debug/seed`,
+    traces: (limit) => `${base}/debug/traces?limit=${limit}`,
+    trace: (id) => `${base}/debug/traces/${enc(id)}`,
+    conversation: (id) => `${base}/conversations/${enc(id)}`,
+    costs: (groupBy) => `${base}/observability/costs?group_by=${enc(groupBy)}`,
+  };
+}
+
+const REASONS = {
+  no_eligible_debt: "Sem dívida elegível",
+  outside_contact_window: "Fora da janela de contato",
+  opt_out: "Devedor pediu para não ser contatado",
+  verification_locked: "Verificação bloqueada",
+  below_min_delay: "Antes do intervalo mínimo entre contatos",
+  prescribed: "Dívida prescrita",
+};
+
+export const blockReasons = (reasons) =>
+  reasons.length ? reasons.map((r) => REASONS[r] ?? r).join("; ") : "motivo não informado";
+
+export const isDebtor = (role) => role === "debtor";
+
+export const phaseLabel = (phase) => PHASES[phase] ?? phase;
+
+export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;
+
+export const formatMs = (ms) =>
+  ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+
+function toolDetail({ args, result } = {}) {
+  const outcome = result?.ok
+    ? `ok ${JSON.stringify(result.data ?? null)}`
+    : `falhou: ${result?.reason ?? "sem motivo"}` +
+      (result?.missing?.length ? ` (faltando: ${result.missing.join(", ")})` : "");
+  return `${JSON.stringify(args ?? {})} → ${outcome}`;
+}
+
+function timelineItem({ kind, payload }) {
+  if (kind.startsWith("tool:")) {
+    const title = `Ferramenta ${kind.slice(5)}`;
+    return { kind: "tool", title, detail: toolDetail(payload ?? undefined) };
+  }
+  if (kind === "phase_changed") {
+    const title = `Fase: ${phaseLabel(payload?.from)} → ${phaseLabel(payload?.to)}`;
+    return { kind: "phase", title, detail: "" };
+  }
+  if (kind === "turn_completed") {
+    const ms = payload?.latency_ms;
+    return { kind: "turn", title: "Turno concluído", detail: ms == null ? "" : formatMs(ms) };
+  }
+  if (kind === "guardrail_blocked") {
+    const detail = [].concat(payload?.violations ?? []).join("; ");
+    return { kind: "guardrail", title: "Guardrail bloqueou a resposta", detail };
+  }
+  return { kind: "event", title: kind, detail: JSON.stringify(payload ?? null) };
+}
+
+export const timeline = (events) => events.map(timelineItem);
+
+export function usageTotals(usage) {
+  const sum = (key) => usage.reduce((acc, row) => acc + row[key], 0);
+  return {
+    input: sum("input_tokens"),
+    output: sum("output_tokens"),
+    cacheRead: sum("cache_read_tokens"),
+    cacheWrite: sum("cache_write_tokens"),
+    costUsd: sum("cost_micro_usd") / 1e6,
+  };
+}
+
+const CATEGORIES = {
+  phase_changed: "phase", turn_completed: "turn", guardrail_blocked: "guardrail",
+};
+const eventCategory = (kind) => (kind.startsWith("tool:") ? "tool" : (CATEGORIES[kind] ?? "other"));
+
+export const filterEvents = (events, filter) =>
+  filter === "all" ? events : events.filter((e) => eventCategory(e.kind) === filter);
+
+const brDate = (iso) => iso.split("-").reverse().join("/");
+
+export function shortcutTexts(debtor) {
+  const identity = debtor
+    ? [{ label: "Nascimento e CPF",
+      text: `Nasci em ${brDate(debtor.birth_date)} e meu CPF começa com ${debtor.cpf_prefix}` }]
+    : [];
+  return [
+    { label: "Sim, sou eu", text: "Sim, sou eu" },
+    ...identity,
+    { label: "Quanto eu devo?", text: "Quanto eu devo?" },
+    { label: "Tá muito caro", text: "Tá muito caro" },
+    { label: "200 por mês", text: "Consigo pagar 200 por mês" },
+    { label: "À vista", text: "Prefiro à vista" },
+    { label: "Pode fechar", text: "Sim, pode fechar" },
+    { label: "Não reconheço", text: "Não reconheço essa dívida" },
+    { label: "Falar com pessoa", text: "Quero falar com uma pessoa" },
+    { label: "Não me procure", text: "Não me procure mais" },
+  ];
+}
+
+export const costRows = (rows) => rows.map((r) => ({
+  key: r.key, calls: r.calls, input: r.input_tokens, output: r.output_tokens,
+  cost: formatUsd(r.cost_usd),
+}));
+
+export const totalsText = (t) =>
+  `Tokens: ${t.input} entrada, ${t.output} saída, ${t.cacheRead} cache lido, ` +
+  `${t.cacheWrite} cache gravado. Custo ${formatUsd(t.costUsd)}`;
+
+export function traceSummary({ trace_id: id, events, usage }) {
+  const lines = timeline(events).map((i) => `- ${i.title}${i.detail ? `: ${i.detail}` : ""}`);
+  return [`Trace ${id}`, totalsText(usageTotals(usage)), ...lines].join("\n");
+}

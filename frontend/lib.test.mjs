@@ -1,0 +1,173 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  blockReasons, costRows, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
+  shortcutTexts,
+  timeline, traceSummary, usageTotals,
+} from "./lib.mjs";
+
+test("paths builds the contract routes", () => {
+  const p = paths("http://x");
+  assert.equal(p.debtors, "http://x/debtors");
+  assert.equal(p.conversations, "http://x/conversations");
+  assert.equal(p.messages("c 1"), "http://x/conversations/c%201/messages");
+  assert.equal(p.seed, "http://x/debug/seed");
+  assert.equal(p.traces(20), "http://x/debug/traces?limit=20");
+  assert.equal(p.trace("t/1"), "http://x/debug/traces/t%2F1");
+  assert.equal(p.conversation("c1"), "http://x/conversations/c1");
+  assert.equal(p.costs("model"), "http://x/observability/costs?group_by=model");
+});
+
+test("phaseLabel covers every contract phase", () => {
+  const labels = {
+    OPENING: "Abertura",
+    IDENTIFICATION: "Identificação",
+    NEGOTIATION: "Negociando",
+    AWAITING_CONFIRMATION: "Aguardando confirmação",
+    AGREEMENT_CLOSED: "Acordo fechado",
+    CALLBACK_SCHEDULED: "Retorno agendado",
+    HUMAN_HANDOFF: "Transferido para humano",
+    CLOSED: "Encerrada",
+  };
+  for (const [phase, label] of Object.entries(labels)) assert.equal(phaseLabel(phase), label);
+  assert.equal(phaseLabel("NOVA"), "NOVA");
+});
+
+test("formatUsd uses comma and four decimals", () => {
+  assert.equal(formatUsd(0.0123), "US$ 0,0123");
+  assert.equal(formatUsd(0), "US$ 0,0000");
+});
+
+test("formatMs switches to seconds", () => {
+  assert.equal(formatMs(850), "850 ms");
+  assert.equal(formatMs(1234), "1,2 s");
+});
+
+test("timeline renders one item per event kind", () => {
+  const items = timeline([
+    {
+      kind: "tool:verify_identity",
+      payload: {
+        args: { cpf: "123" },
+        result: { ok: false, reason: "cpf_mismatch", missing: ["birth_date"] },
+      },
+    },
+    {
+      kind: "tool:get_debt",
+      payload: { args: {}, result: { ok: true, data: { total: "R$ 10,00" } } },
+    },
+    { kind: "phase_changed", payload: { from: "OPENING", to: "NEGOTIATION" } },
+    { kind: "turn_completed", payload: { latency_ms: 1500 } },
+    { kind: "guardrail_blocked", payload: { violations: ["promessa_indevida", "ameaça"] } },
+    { kind: "algo_novo", payload: { a: 1 } },
+  ]);
+  const kinds = items.map((i) => i.kind);
+  assert.deepEqual(kinds, ["tool", "tool", "phase", "turn", "guardrail", "event"]);
+  assert.equal(items[0].title, "Ferramenta verify_identity");
+  assert.match(items[0].detail, /"cpf":"123"/);
+  assert.match(items[0].detail, /falhou: cpf_mismatch/);
+  assert.match(items[0].detail, /faltando: birth_date/);
+  assert.match(items[1].detail, /ok/);
+  assert.match(items[1].detail, /R\$ 10,00/);
+  assert.equal(items[2].title, "Fase: Abertura → Negociando");
+  assert.equal(items[3].detail, "1,5 s");
+  assert.equal(items[4].detail, "promessa_indevida; ameaça");
+  assert.equal(items[5].title, "algo_novo");
+  assert.equal(items[5].detail, '{"a":1}');
+});
+
+test("usageTotals sums rows and converts micro dollars", () => {
+  const t = usageTotals([
+    { input_tokens: 100, output_tokens: 10, cache_read_tokens: 5, cache_write_tokens: 1,
+      cost_micro_usd: 1500 },
+    { input_tokens: 50, output_tokens: 20, cache_read_tokens: 0, cache_write_tokens: 2,
+      cost_micro_usd: 500 },
+  ]);
+  assert.deepEqual(t, { input: 150, output: 30, cacheRead: 5, cacheWrite: 3, costUsd: 0.002 });
+  const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 };
+  assert.deepEqual(usageTotals([]), zero);
+});
+
+const events = [
+  { kind: "tool:get_debt", payload: {} },
+  { kind: "phase_changed", payload: {} },
+  { kind: "turn_completed", payload: {} },
+  { kind: "guardrail_blocked", payload: {} },
+  { kind: "algo_novo", payload: {} },
+];
+
+test("filterEvents keeps one category and all keeps everything", () => {
+  assert.equal(filterEvents(events, "all").length, 5);
+  assert.deepEqual(filterEvents(events, "tool").map((e) => e.kind), ["tool:get_debt"]);
+  assert.deepEqual(filterEvents(events, "phase").map((e) => e.kind), ["phase_changed"]);
+  assert.deepEqual(filterEvents(events, "turn").map((e) => e.kind), ["turn_completed"]);
+  assert.deepEqual(filterEvents(events, "guardrail").map((e) => e.kind), ["guardrail_blocked"]);
+});
+
+test("shortcutTexts fills the identity line from the debtor", () => {
+  const debtor = { birth_date: "1985-03-12", cpf_prefix: "123.456" };
+  const shortcuts = shortcutTexts(debtor);
+  const labels = shortcuts.map((s) => s.label).slice(0, 3);
+  assert.deepEqual(labels, ["Sim, sou eu", "Nascimento e CPF", "Quanto eu devo?"]);
+  assert.equal(shortcuts[1].text, "Nasci em 12/03/1985 e meu CPF começa com 123.456");
+  assert.equal(shortcuts.length, 10);
+  assert.equal(shortcuts.at(-1).text, "Não me procure mais");
+});
+
+test("shortcutTexts without debtor drops the identity line", () => {
+  const shortcuts = shortcutTexts(null);
+  assert.equal(shortcuts.length, 9);
+  assert.ok(shortcuts.every((s) => s.label !== "Nascimento e CPF"));
+});
+
+test("costRows formats the cost endpoint rows", () => {
+  const rows = costRows([
+    { key: "opus", calls: 3, input_tokens: 1000, output_tokens: 200, cost_usd: 0.0123 },
+  ]);
+  assert.deepEqual(rows, [{ key: "opus", calls: 3, input: 1000, output: 200, cost: "US$ 0,0123" }]);
+  assert.deepEqual(costRows([]), []);
+});
+
+test("traceSummary is a compact text with totals and timeline", () => {
+  const text = traceSummary({
+    trace_id: "t1",
+    events: [{ kind: "phase_changed", payload: { from: "OPENING", to: "NEGOTIATION" } }],
+    usage: [{ input_tokens: 10, output_tokens: 2, cache_read_tokens: 0, cache_write_tokens: 0,
+      cost_micro_usd: 1230 }],
+  });
+  const lines = text.split("\n");
+  assert.equal(lines[0], "Trace t1");
+  assert.match(lines[1], /10 entrada, 2 saída/);
+  assert.match(lines[1], /US\$ 0,0012/);
+  assert.equal(lines[2], "- Fase: Abertura → Negociando");
+});
+
+test("blockReasons maps known codes to PT-BR and keeps unknown ones", () => {
+  assert.equal(
+    blockReasons(["no_eligible_debt", "outside_contact_window", "opt_out", "verification_locked",
+      "below_min_delay", "prescribed"]),
+    "Sem dívida elegível; Fora da janela de contato; Devedor pediu para não ser contatado; " +
+      "Verificação bloqueada; Antes do intervalo mínimo entre contatos; Dívida prescrita",
+  );
+  assert.equal(blockReasons(["x"]), "x");
+  assert.equal(blockReasons([]), "motivo não informado");
+});
+
+test("isDebtor tells the debtor role from the agent role", () => {
+  assert.equal(isDebtor("debtor"), true);
+  assert.equal(isDebtor("agent"), false);
+  assert.equal(isDebtor("user"), false);
+});
+
+test("timeline never throws on malformed events", () => {
+  const kinds = ["tool:x", "phase_changed", "turn_completed", "guardrail_blocked", "algo_novo"];
+  for (const kind of kinds) {
+    for (const payload of [undefined, null, {}]) {
+      const [item] = timeline([{ kind, payload }]);
+      assert.equal(typeof item.title, "string");
+      assert.equal(typeof item.detail, "string");
+    }
+  }
+  const [single] = timeline([{ kind: "guardrail_blocked", payload: { violations: "ameaça" } }]);
+  assert.equal(single.detail, "ameaça");
+});

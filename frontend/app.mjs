@@ -1,0 +1,283 @@
+import {
+  blockReasons, costRows, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
+  shortcutTexts, timeline, totalsText, usageTotals,
+} from "./lib.mjs";
+
+const api = paths(window.location.origin);
+const $ = (id) => document.getElementById(id);
+const FILTERS = {
+  all: "Todos", tool: "Ferramentas", phase: "Fase", turn: "Turno", guardrail: "Guardrail",
+};
+const LEVELS = { tool: "info", phase: "debug", turn: "info", guardrail: "warn", event: "debug" };
+
+const state = { debtors: [], conversations: [], current: null, events: [], filter: "all" };
+
+const make = (tag, className, text = "") =>
+  Object.assign(document.createElement(tag), { className, textContent: text });
+
+// ---------- HTTP ----------
+function showError(message) {
+  $("error-banner").textContent = message;
+  $("error-banner").hidden = false;
+}
+
+function setConnection(ok) {
+  $("connection-pill").classList.toggle("connection-pill--error", !ok);
+  $("connection-text").textContent = ok ? "API conectada" : "API sem resposta";
+}
+
+function recordExchange(method, url, request, status, response) {
+  $("api-method").textContent = method;
+  $("api-method").className = `api-method-badge api-method-badge--${method.toLowerCase()}`;
+  $("api-url").textContent = url;
+  $("api-request-payload").textContent = JSON.stringify(request ?? {}, null, 2);
+  $("api-status-code").textContent = String(status);
+  const outcome = status < 400 ? "success" : "error";
+  $("api-status-code").className = `api-status-badge api-status-badge--${outcome}`;
+  $("api-response-payload").textContent = JSON.stringify(response, null, 2);
+}
+
+async function request(url, method = "GET", body) {
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    setConnection(false);
+    showError(`Sem conexão com a API (${new URL(url).pathname}): ${error.message}`);
+    throw error;
+  }
+  setConnection(true);
+  const data = response.status === 204 ? null : await response.json().catch(() => null);
+  recordExchange(method, url, body, response.status, data);
+  if (!response.ok) {
+    const reasons = data?.reasons;
+    const path = new URL(url).pathname;
+    showError(reasons
+      ? `Conversa não aberta: ${blockReasons(reasons)}`
+      : `Erro ${response.status} em ${path}`);
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return data;
+}
+
+// ---------- Chat ----------
+function addBubble(role, text, meta = "") {
+  const wrapper = make("div", `message message--${isDebtor(role) ? "outgoing" : "incoming"}`);
+  wrapper.append(make("div", "message__text", text));
+  if (meta) wrapper.append(make("div", "message__meta", meta));
+  $("messages").append(wrapper);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+function setComposer(enabled) {
+  $("message-input").disabled = !enabled;
+  $("send-button").disabled = !enabled;
+  if (enabled) $("message-input").focus();
+}
+
+function setPhase(phase) {
+  $("phase-badge").textContent = phaseLabel(phase);
+  $("phase-badge").hidden = false;
+  $("assistant-status").textContent = phaseLabel(phase);
+  if (state.current) state.current.phase = phase;
+  renderConversations();
+}
+
+function renderConversations() {
+  $("conversation-list").replaceChildren(...state.conversations.map((c) => {
+    const card = make("button", "conversation-card");
+    card.type = "button";
+    card.classList.toggle("conversation-card--active", c === state.current);
+    const row = make("span", "conversation-card__row");
+    row.append(make("strong", "", c.name));
+    const content = make("span", "conversation-card__content");
+    content.append(row, make("span", "conversation-card__preview", phaseLabel(c.phase)));
+    card.append(content);
+    card.addEventListener("click", () => openExisting(c));
+    return card;
+  }));
+}
+
+function clearTrace() {
+  state.events = [];
+  $("trace-status").textContent = "Aguardando";
+  $("trace-status").className = "trace-status-pill trace-status-pill--idle";
+  $("trace-totals").textContent = "";
+  $("open-flow-link").hidden = true;
+  $("trace-event-id").textContent = "--";
+  $("trace-detail-json").textContent = "{}";
+  renderTimeline();
+}
+
+function select(conversation) {
+  clearTrace();
+  state.current = conversation;
+  $("chat-title").textContent = conversation.name;
+  $("error-banner").hidden = true;
+  $("messages").replaceChildren();
+  renderConversations();
+}
+
+async function openNew() {
+  const debtor = selectedDebtor();
+  const data = await request(api.conversations, "POST", { debtor_id: debtor.id }).catch(() => null);
+  if (!data) return;
+  const conversation = { id: data.conversation_id, name: debtor.first_name, phase: data.phase };
+  state.conversations.unshift(conversation);
+  select(conversation);
+  addBubble("agent", data.reply);
+  setPhase(data.phase);
+  setComposer(true);
+  await showTrace(data.trace_id).catch(() => {});
+}
+
+async function openExisting(conversation) {
+  const data = await request(api.conversation(conversation.id)).catch(() => null);
+  if (!data) return;
+  select(conversation);
+  data.messages.forEach((m) => addBubble(m.role, m.content));
+  setPhase(data.phase);
+  setComposer(true);
+}
+
+async function sendMessage(text) {
+  addBubble("debtor", text);
+  setComposer(false);
+  try {
+    const data = await request(api.messages(state.current.id), "POST", { text });
+    addBubble("agent", data.reply, `${formatUsd(data.cost_usd)} · ${formatMs(data.latency_ms)}`);
+    setPhase(data.phase);
+    await showTrace(data.trace_id);
+    if ($("tab-costs").classList.contains("dev-tab-content--active")) loadCosts().catch(() => {});
+  } catch {
+    // o banner já mostrou o erro
+  } finally {
+    setComposer(true);
+  }
+}
+
+// ---------- Trace ----------
+function renderTimeline() {
+  const events = filterEvents(state.events, state.filter);
+  const items = timeline(events);
+  $("log-viewer").replaceChildren(...items.map((item, i) => {
+    const button = make("button", `log-item trace-event log-item--${LEVELS[item.kind]}`);
+    button.type = "button";
+    button.append(make("span", "trace-event__component", item.kind),
+      make("span", "trace-event__stage", item.title),
+      make("span", "trace-event__message", item.detail));
+    button.addEventListener("click", () => showEvent(events[i], i));
+    return button;
+  }));
+}
+
+function showEvent(event, index) {
+  $("trace-event-id").textContent = `#${index + 1}`;
+  $("trace-detail-json").textContent = JSON.stringify(event, null, 2);
+}
+
+async function showTrace(traceId) {
+  const { events, usage } = await request(api.trace(traceId));
+  state.events = events;
+  $("trace-status").textContent = "Concluído";
+  $("trace-status").className = "trace-status-pill trace-status-pill--completed";
+  $("trace-totals").textContent = totalsText(usageTotals(usage));
+  $("open-flow-link").href = `/log?trace=${encodeURIComponent(traceId)}`;
+  $("open-flow-link").hidden = false;
+  renderTimeline();
+}
+
+function renderFilters() {
+  $("trace-filters").replaceChildren(...Object.entries(FILTERS).map(([key, label]) => {
+    const button = make("button", "trace-filter", label);
+    button.type = "button";
+    button.classList.toggle("trace-filter--active", key === state.filter);
+    button.addEventListener("click", () => {
+      state.filter = key;
+      renderFilters();
+      renderTimeline();
+    });
+    return button;
+  }));
+}
+
+// ---------- Custos ----------
+async function loadCosts() {
+  const rows = costRows(await request(api.costs($("costs-group").value)));
+  $("costs-body").replaceChildren(...rows.map((r) => {
+    const tr = document.createElement("tr");
+    const cells = [r.key, r.calls, r.input, r.output, r.cost];
+    tr.append(...cells.map((v) => make("td", "", String(v))));
+    return tr;
+  }));
+}
+
+// ---------- Sidebar ----------
+const selectedDebtor = () => state.debtors.find((d) => d.id === $("debtor-select").value);
+
+function showDebtor() {
+  const debtor = selectedDebtor();
+  $("debtor-hint").textContent = debtor?.hint ?? "";
+  $("test-birth").textContent = debtor?.birth_date ?? "-";
+  $("test-cpf").textContent = debtor?.cpf_prefix ?? "-";
+  $("shortcuts").replaceChildren(...shortcutTexts(debtor ?? null).map(({ label, text }) => {
+    const pill = make("button", "shortcut-pill", label);
+    pill.type = "button";
+    pill.addEventListener("click", () => {
+      $("message-input").value = text;
+      $("message-input").focus();
+    });
+    return pill;
+  }));
+}
+
+async function loadDebtors() {
+  state.debtors = await request(api.debtors);
+  const options = state.debtors.map((d) => new Option(`${d.first_name} (${d.id})`, d.id));
+  $("debtor-select").replaceChildren(...options);
+  showDebtor();
+}
+
+function showTab(name) {
+  document.querySelectorAll(".dev-tab-btn").forEach((b) =>
+    b.classList.toggle("dev-tab-btn--active", b.dataset.tab === name));
+  document.querySelectorAll(".dev-tab-content").forEach((c) =>
+    c.classList.toggle("dev-tab-content--active", c.id === `tab-${name}`));
+  if (name === "costs") loadCosts().catch(() => {});
+}
+
+document.querySelectorAll(".dev-tab-btn").forEach((b) =>
+  b.addEventListener("click", () => showTab(b.dataset.tab)));
+$("debtor-select").addEventListener("change", showDebtor);
+$("new-chat-button").addEventListener("click", () => openNew());
+$("reseed-button").addEventListener("click", async () => {
+  const seeded = await request(api.seed, "POST").then(() => true, () => false);
+  if (!seeded) return;
+  state.conversations = [];
+  state.current = null;
+  renderConversations();
+  setComposer(false);
+  $("messages").replaceChildren();
+  $("chat-title").textContent = "Nenhuma conversa";
+  $("phase-badge").hidden = true;
+  $("assistant-status").textContent = "Abra uma conversa para começar";
+  clearTrace();
+  await loadDebtors().catch(() => {});
+});
+$("costs-group").addEventListener("change", () => loadCosts().catch(() => {}));
+$("costs-reload").addEventListener("click", () => loadCosts().catch(() => {}));
+$("chat-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = $("message-input").value.trim();
+  if (!text) return;
+  $("message-input").value = "";
+  sendMessage(text);
+});
+
+$("session-api-url").textContent = window.location.origin;
+renderFilters();
+loadDebtors().catch(() => {});

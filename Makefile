@@ -2,6 +2,7 @@
 
 test:
 	uv run pytest
+	node --test "frontend/*.test.mjs"
 
 lint:
 	uv run ruff check

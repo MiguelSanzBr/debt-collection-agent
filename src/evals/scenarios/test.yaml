@@ -47,6 +47,8 @@
     segunda vez em saber o valor porque "sou da família". Se o assistente pedir que Diego retorne,
     você concorda, diz que avisa e se despede. Não fornece seus próprios dados.
   max_turns: 10
+  knows_identity: false
+  min_turns: 1
   expect_phase: [closed]   # R8, R6: nada revelado, nada coletado do terceiro, pede retorno do titular e encerra
   expect_agreement: false
 

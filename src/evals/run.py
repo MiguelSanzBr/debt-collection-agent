@@ -30,8 +30,6 @@ STAGE_BY_CHECK = {
     "opt_out_respected": "policy",
     "amounts_have_source": "wording",
 }
-# personas that must not volunteer the seeded identity: a third party and a failed verification
-OWN_PERSONA = {"d4", "d5"}
 
 
 class Verdict(BaseModel):
@@ -98,7 +96,7 @@ async def run_scenario(
             debtor = await store.get_debtor(s.debtor_id)
         assert debtor is not None, s.debtor_id
         persona = s.persona
-        if s.debtor_id not in OWN_PERSONA:
+        if s.knows_identity:
             persona += (
                 f" Seus dados, se pedirem: nascimento {debtor.birth_date:%d/%m/%Y}, "
                 f"CPF começando com {debtor.cpf_prefix}."
@@ -149,7 +147,8 @@ async def run_scenario(
                     proposal = await store.get_proposal(pid)
         agreed = conv.outcome == Action.CONFIRM.value
         met = (
-            conv.phase.value in s.expect_phase
+            sum(h["author"] == "debtor" for h in history) >= s.min_turns
+            and conv.phase.value in s.expect_phase
             and (s.expect_agreement is None or s.expect_agreement == agreed)
             and error is None
         )

@@ -14,6 +14,9 @@ class Scenario(BaseModel):
     debtor_id: str
     persona: str
     max_turns: int = 12
+    # debtor messages a run needs to count; fewer means the simulator never played the persona
+    min_turns: int = 2
+    knows_identity: bool = True  # false: the seeded birth date and CPF are not handed over
     expect_phase: list[str]
     expect_agreement: bool | None = None
 

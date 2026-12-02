@@ -152,6 +152,9 @@ def eval_cmd(
     ),
     judge: str | None = typer.Option(None, help="Modelo do juiz."),
     concurrency: int = typer.Option(3, "--concurrency", min=1, help="Cenários em paralelo."),
+    scenario: str | None = typer.Option(
+        None, "--scenario", help="Roda só o cenário com este id (ignora --kind)."
+    ),
 ) -> None:
     """Roda os cenários contra o agente com um devedor simulado e grava o relatório."""
     os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
@@ -173,7 +176,10 @@ def eval_cmd(
             err=True,
         )
         raise typer.Exit(1)
-    base = load_scenarios(kind)
+    base = [s for s in load_scenarios() if s.id == scenario] if scenario else load_scenarios(kind)
+    if scenario and not base:
+        typer.echo(f"Cenário '{scenario}' não existe.", err=True)
+        raise typer.Exit(1)
     scenarios = base * runs
     if not scenarios:
         typer.echo(f"Nenhum cenário do tipo '{kind}'; nada a rodar e nenhum relatório gravado.")

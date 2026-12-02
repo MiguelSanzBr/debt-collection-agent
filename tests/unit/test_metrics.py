@@ -13,7 +13,8 @@ async def scrape() -> str:
 
 
 def value(text: str, prefix: str) -> float:
-    return sum(float(line.rsplit(" ", 1)[1]) for line in text.splitlines() if line.startswith(prefix))
+    lines = [x for x in text.splitlines() if x.startswith(prefix)]
+    return sum(float(x.rsplit(" ", 1)[1]) for x in lines)
 
 
 async def test_metrics_exposes_turn_latency_histogram(settings):  # noqa: F811

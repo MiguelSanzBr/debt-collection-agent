@@ -17,7 +17,7 @@ EXCEPTIONS = {
 def documented_rules() -> set[int]:
     text = (ROOT / "docs" / "DECISOES.md").read_text(encoding="utf-8")
     section = text.split("## Regras de negócio", 1)[-1]
-    return {int(n) for n in re.findall(r"^- \*\*R(\d+)[a-z]?\b", section, re.MULTILINE)}
+    return {int(n) for n in re.findall(r"^\| R(\d+)[a-z]? \|", section, re.MULTILINE)}
 
 
 def named_rule_tests() -> set[int]:

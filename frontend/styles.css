@@ -1198,3 +1198,49 @@ body {
   color: var(--text-muted);
   font-weight: 600;
 }
+
+.message__why {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--accent-cyan);
+  margin-top: 6px;
+}
+
+.log-item--decision {
+  border-color: var(--accent-indigo);
+  background: var(--bg-outgoing);
+}
+
+.decision-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.decision-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.decision-card__title {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.decision-card__meta {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+.decision-card pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}

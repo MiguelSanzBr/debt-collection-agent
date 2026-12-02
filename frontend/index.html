@@ -130,6 +130,7 @@
           <button class="dev-tab-btn dev-tab-btn--active" type="button" data-tab="trace">Trace</button>
           <button class="dev-tab-btn" type="button" data-tab="api">API</button>
           <button class="dev-tab-btn" type="button" data-tab="costs">Custos</button>
+          <button class="dev-tab-btn" type="button" data-tab="decisions">Decisões</button>
         </div>
       </header>
 
@@ -177,6 +178,14 @@
               <pre class="api-code-block"><code id="api-response-payload">{}</code></pre>
             </div>
           </div>
+        </div>
+
+        <div class="dev-tab-content" id="tab-decisions">
+          <div class="tab-toolbar">
+            <span class="toolbar-title">Decisões da conversa</span>
+            <button class="text-button text-button--accent" id="decisions-reload" type="button">Atualizar</button>
+          </div>
+          <div class="decision-list" id="decision-list"></div>
         </div>
 
         <div class="dev-tab-content" id="tab-costs">

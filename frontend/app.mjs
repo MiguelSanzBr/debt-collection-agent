@@ -1,14 +1,14 @@
 import {
-  blockReasons, costRows, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
+  blockReasons, costRows, decisionText, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
   shortcutTexts, timeline, totalsText, usageTotals,
 } from "./lib.mjs";
 
 const api = paths(window.location.origin);
 const $ = (id) => document.getElementById(id);
 const FILTERS = {
-  all: "Todos", tool: "Ferramentas", phase: "Fase", turn: "Turno", guardrail: "Guardrail",
+  all: "Todos", decision: "Decisão", tool: "Ferramentas", phase: "Fase", turn: "Turno", guardrail: "Guardrail",
 };
-const LEVELS = { tool: "info", phase: "debug", turn: "info", guardrail: "warn", event: "debug" };
+const LEVELS = { decision: "info", tool: "info", phase: "debug", turn: "info", guardrail: "warn", event: "debug" };
 
 const state = { debtors: [], conversations: [], current: null, events: [], filter: "all" };
 
@@ -65,9 +65,10 @@ async function request(url, method = "GET", body) {
 }
 
 // ---------- Chat ----------
-function addBubble(role, text, meta = "") {
+function addBubble(role, text, meta = "", why = "") {
   const wrapper = make("div", `message message--${isDebtor(role) ? "outgoing" : "incoming"}`);
   wrapper.append(make("div", "message__text", text));
+  if (why) wrapper.append(make("div", "message__why", why));
   if (meta) wrapper.append(make("div", "message__meta", meta));
   $("messages").append(wrapper);
   $("messages").scrollTop = $("messages").scrollHeight;
@@ -109,6 +110,7 @@ function clearTrace() {
   $("trace-totals").textContent = "";
   $("open-flow-link").hidden = true;
   $("trace-event-id").textContent = "--";
+  $("decision-list").replaceChildren();
   $("trace-detail-json").textContent = "{}";
   renderTimeline();
 }
@@ -129,7 +131,7 @@ async function openNew() {
   const conversation = { id: data.conversation_id, name: debtor.first_name, phase: data.phase };
   state.conversations.unshift(conversation);
   select(conversation);
-  addBubble("agent", data.reply);
+  addBubble("agent", data.reply, "", data.decision ? decisionText(data.decision) : "");
   setPhase(data.phase);
   setComposer(true);
   await showTrace(data.trace_id).catch(() => {});
@@ -149,9 +151,11 @@ async function sendMessage(text) {
   setComposer(false);
   try {
     const data = await request(api.messages(state.current.id), "POST", { text });
-    addBubble("agent", data.reply, `${formatUsd(data.cost_usd)} · ${formatMs(data.latency_ms)}`);
+    const meta = `${formatUsd(data.cost_usd)} · ${formatMs(data.latency_ms)}`;
+    addBubble("agent", data.reply, meta, data.decision ? decisionText(data.decision) : "");
     setPhase(data.phase);
     await showTrace(data.trace_id);
+    loadDecisions().catch(() => {});
     if ($("tab-costs").classList.contains("dev-tab-content--active")) loadCosts().catch(() => {});
   } catch {
     // o banner já mostrou o erro
@@ -205,6 +209,27 @@ function renderFilters() {
   }));
 }
 
+// ---------- Decisões ----------
+const pretty = (value) => JSON.stringify(value ?? null, null, 2);
+
+function decisionCard(d) {
+  const card = make("div", "decision-card");
+  card.append(make("div", "decision-card__title", `Turno ${d.turn} · ${decisionText(d)}`),
+    make("div", "decision-card__meta",
+      `Intérprete: ${d.interpreter_model ?? "-"} · Roteador: ${d.router_note || "-"}`));
+  const parts = { Sinais: d.signals, Entradas: d.inputs, Fatos: d.facts };
+  for (const [label, value] of Object.entries(parts)) {
+    card.append(make("pre", "", `${label}: ${pretty(value)}`));
+  }
+  return card;
+}
+
+async function loadDecisions() {
+  if (!state.current) return;
+  const rows = await request(api.decisions(state.current.id));
+  $("decision-list").replaceChildren(...rows.map(decisionCard).reverse());
+}
+
 // ---------- Custos ----------
 async function loadCosts() {
   const rows = costRows(await request(api.costs($("costs-group").value)));
@@ -248,6 +273,7 @@ function showTab(name) {
   document.querySelectorAll(".dev-tab-content").forEach((c) =>
     c.classList.toggle("dev-tab-content--active", c.id === `tab-${name}`));
   if (name === "costs") loadCosts().catch(() => {});
+  if (name === "decisions") loadDecisions().catch(() => {});
 }
 
 document.querySelectorAll(".dev-tab-btn").forEach((b) =>
@@ -268,6 +294,7 @@ $("reseed-button").addEventListener("click", async () => {
   clearTrace();
   await loadDebtors().catch(() => {});
 });
+$("decisions-reload").addEventListener("click", () => loadDecisions().catch(() => {}));
 $("costs-group").addEventListener("change", () => loadCosts().catch(() => {}));
 $("costs-reload").addEventListener("click", () => loadCosts().catch(() => {}));
 $("chat-form").addEventListener("submit", (event) => {

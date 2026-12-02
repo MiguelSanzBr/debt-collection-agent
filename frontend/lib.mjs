@@ -18,6 +18,7 @@ export function paths(base) {
     seed: `${base}/debug/seed`,
     traces: (limit) => `${base}/debug/traces?limit=${limit}`,
     trace: (id) => `${base}/debug/traces/${enc(id)}`,
+    decisions: (id) => `${base}/conversations/${enc(id)}/decisions`,
     conversation: (id) => `${base}/conversations/${enc(id)}`,
     costs: (groupBy) => `${base}/observability/costs?group_by=${enc(groupBy)}`,
   };
@@ -44,6 +45,23 @@ export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;
 export const formatMs = (ms) =>
   ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
+const ACTIONS = {
+  ask_identity: "Pedir identificação", identity_failed: "Identidade não confirmada",
+  identity_locked: "Identidade bloqueada", close_third_party: "Encerrar com terceiro",
+  present_offer: "Apresentar oferta", present_options: "Apresentar opções",
+  floor_reached: "Piso atingido", propose: "Propor acordo", confirm: "Confirmar acordo",
+  clarify: "Esclarecer", info: "Informar", handoff: "Passar para humano",
+  callback: "Agendar retorno", opt_out: "Encerrar a pedido",
+};
+
+export const actionLabel = (action) => ACTIONS[action] ?? action ?? "-";
+
+const rulesText = (d) => (d.rule_ids?.length ? d.rule_ids.join(", ") : "nenhuma");
+const whyText = (d) => d.explanation || "sem explicação";
+
+export const decisionText = (d) =>
+  `Ação: ${actionLabel(d.action)} · Regras: ${rulesText(d)} · Porque: ${whyText(d)}`;
+
 function toolDetail({ args, result } = {}) {
   const outcome = result?.ok
     ? `ok ${JSON.stringify(result.data ?? null)}`
@@ -69,6 +87,12 @@ function timelineItem({ kind, payload }) {
     const detail = [].concat(payload?.violations ?? []).join("; ");
     return { kind: "guardrail", title: "Guardrail bloqueou a resposta", detail };
   }
+  if (kind === "decision") {
+    const d = payload ?? {};
+    const detail = `Regras: ${rulesText(d)} · Porque: ${whyText(d)}` +
+      ` · Entradas: ${JSON.stringify(d.inputs ?? {})}`;
+    return { kind: "decision", title: `Decisão: ${actionLabel(d.action)}`, detail };
+  }
   return { kind: "event", title: kind, detail: JSON.stringify(payload ?? null) };
 }
 
@@ -86,7 +110,7 @@ export function usageTotals(usage) {
 }
 
 const CATEGORIES = {
-  phase_changed: "phase", turn_completed: "turn", guardrail_blocked: "guardrail",
+  decision: "decision", phase_changed: "phase", turn_completed: "turn", guardrail_blocked: "guardrail",
 };
 const eventCategory = (kind) => (kind.startsWith("tool:") ? "tool" : (CATEGORIES[kind] ?? "other"));
 

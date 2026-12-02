@@ -3,7 +3,7 @@ import { formatMs, formatUsd, paths, phaseLabel, timeline, traceSummary } from "
 const api = paths(window.location.origin);
 const $ = (id) => document.getElementById(id);
 const REFRESH_MS = 5000;
-const LEVELS = { tool: "ok", phase: "running", turn: "ok", guardrail: "warn", event: "running" };
+const LEVELS = { decision: "ok", tool: "ok", phase: "running", turn: "ok", guardrail: "warn", event: "running" };
 
 const state = { traces: [], selected: null, trace: null, timer: null };
 
@@ -51,6 +51,7 @@ function renderFlow() {
   const items = timeline(events).map((item, i) => {
     const step = make("li", "flow-step");
     const node = make("button", `flow-node flow-node--${LEVELS[item.kind]}`);
+    if (item.kind === "decision") node.classList.add("flow-node--decision");
     node.type = "button";
     node.append(make("span", "flow-node__chip flow-node__chip--component", item.kind),
       make("span", "flow-node__title", item.title));
@@ -69,6 +70,17 @@ function renderFlow() {
   $("flow-canvas").replaceChildren(pipeline);
 }
 
+// Decisions are not trace events: join this turn's row from /decisions as a synthetic event.
+async function addDecision(row) {
+  if (!row || state.trace.events.some((e) => e.kind === "decision")) return;
+  const rows = await getJson(api.decisions(row.conversation_id)).catch(() => []);
+  const d = rows.find((r) => r.turn === row.turn);
+  if (!d) return;
+  const payload = { action: d.action, rule_ids: d.rule_ids, explanation: d.explanation,
+    inputs: d.inputs };
+  state.trace.events.unshift({ kind: "decision", payload, created_at: d.created_at });
+}
+
 async function select(traceId) {
   state.selected = traceId;
   renderList();
@@ -82,6 +94,7 @@ async function select(traceId) {
     throw error;
   }
   const row = state.traces.find((t) => t.trace_id === traceId);
+  await addDecision(row);
   $("flow-head-title").textContent = row ? `${row.conversation_id} · turno ${row.turn}` : traceId;
   $("flow-head-sub").textContent = traceId;
   $("flow-detail-id").textContent = "--";

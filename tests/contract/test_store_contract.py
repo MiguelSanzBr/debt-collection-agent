@@ -1,3 +1,4 @@
+import dataclasses
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -108,6 +109,17 @@ async def test_list_debts_ordered_by_due_date_then_id(store):
     for id, due in [("b", date(2026, 2, 1)), ("c", date(2026, 1, 1)), ("a", date(2026, 2, 1))]:
         await store.save_debt(make_debt(id, due=due))
     assert [d.id for d in await store.list_debts("d1")] == ["c", "a", "b"]
+
+
+async def test_list_conversations_filters_by_outcome_and_orders(store):
+    await seed(store)
+    for id, outcome, at in [("b", "x", NOW), ("a", "x", NOW), ("c", "y", NOW - timedelta(days=1))]:
+        await store.save_conversation(
+            dataclasses.replace(make_conversation(id), outcome=outcome, created_at=at)
+        )
+    assert [c.id for c in await store.list_conversations()] == ["c", "a", "b"]
+    assert [c.id for c in await store.list_conversations(outcome="x")] == ["a", "b"]
+    assert await store.list_conversations(outcome="z") == []
 
 
 async def test_roundtrip_conversation_and_messages(store):

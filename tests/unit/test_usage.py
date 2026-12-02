@@ -8,6 +8,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.usage import RequestUsage
+from structlog.testing import capture_logs
 
 from collector.domain.models import Conversation, UsageRow
 from collector.domain.phases import Phase
@@ -51,6 +52,13 @@ def test_one_row_per_model_response() -> None:
     assert got[1].cost_micro_usd == 100 * 4 + 10 * 20
 
 
+def test_unmapped_model_name_warns_and_falls_back() -> None:
+    with capture_logs() as logs:
+        got = rows([response("modelo-desconhecido", 1, 1)], specs=[HAIKU, OPUS])
+    assert got[0].model_spec == OPUS
+    assert logs[0]["event"] == "usage_model_unmapped"
+
+
 def test_escalated_run_attributes_rows_by_model_name() -> None:
     messages: list[ModelMessage] = [
         response("claude-haiku-5-5", 1000, 10),
@@ -59,7 +67,7 @@ def test_escalated_run_attributes_rows_by_model_name() -> None:
     ]
     got = rows(messages, spec=OPUS, specs=[HAIKU, OPUS])
     assert [r.model_spec for r in got] == [HAIKU, OPUS, OPUS]
-    assert got[0].cost_micro_usd == 1000 * 0.10 + 10 * 0.50
+    assert got[0].cost_micro_usd == 105
 
 
 async def _store() -> InMemoryStore:
@@ -95,6 +103,7 @@ async def test_costs_group_by_prompt() -> None:
 
 async def test_costs_group_by_model_and_conversation() -> None:
     store = await _store()
+    assert [g["key"] for g in await costs(store, "model")] == [HAIKU, OPUS]
     assert {g["key"]: g["calls"] for g in await costs(store, "model")} == {OPUS: 3, HAIKU: 2}
     assert {g["key"]: g["cost_usd"] for g in await costs(store, "conversation")}["c1"] == "0.001200"
 
@@ -106,4 +115,14 @@ async def test_costs_group_by_outcome_groups_open_conversations() -> None:
 
 async def test_cost_per_agreement() -> None:
     assert await cost_per_agreement(await _store()) == "0.002100"
+
+
+async def test_cost_per_agreement_counts_agreements_without_usage_rows() -> None:
+    store = await _store()
+    await store.save_conversation(
+        Conversation(
+            "c9", "d1", Phase.CLOSED, 1, 0, 0, 1, (), False, "agreement_confirmed", NOW, NOW
+        )
+    )
+    assert await cost_per_agreement(store) == "0.001400"  # 4200 / 3
     assert await cost_per_agreement(InMemoryStore()) == "0.000000"

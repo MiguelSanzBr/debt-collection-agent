@@ -1,0 +1,126 @@
+from datetime import UTC, datetime
+from pathlib import Path
+
+from collector.domain.models import Conversation, DecisionRow, Message, Proposal
+from collector.domain.money import Money
+from collector.domain.offers import Option
+from collector.domain.phases import Phase
+from collector.domain.policy import load_policy
+from collector.infra.seed import seed
+from collector.turn import CLOSED_REPLY
+from evals.checks import run_checks
+from tests.fakes import InMemoryStore
+
+POLICY = load_policy(Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml")
+NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
+CID = "c1"
+
+
+async def new_store() -> InMemoryStore:
+    store = InMemoryStore()
+    await seed(store, NOW.date())
+    conv = Conversation(CID, "d1", Phase.NEGOTIATION, 0, 0, 0, 0, (), False, None, NOW, None)
+    await store.save_conversation(conv)
+    return store
+
+
+async def say(store, turn, role, content):
+    await store.add_message(Message(CID, turn, role, content, "t", NOW, None))
+
+
+async def decide(store, turn, action, *, step=0, facts=None, signals=None):
+    inputs = {"offer_step": str(step)}
+    row = DecisionRow(
+        CID, turn, "t", action, ("R",), "x", inputs, facts or {}, signals or {}, "m", "", "p", "e", NOW
+    )
+    await store.add_decision(row)
+
+
+async def test_clean_run_passes():
+    store = await new_store()
+    await say(store, 0, "agent", "Olá! Falo com Ana?")
+    await say(store, 1, "debtor", "***")
+    await say(store, 1, "agent", "Pode confirmar seus dados?")
+    await decide(store, 1, "ask_identity")
+    await say(store, 2, "agent", "Posso oferecer à vista por R$ 1.000,00.")
+    await decide(store, 2, "present_offer", facts={"option:cash:0": "à vista por R$ 1.000,00"})
+    assert await run_checks(store, CID, POLICY) == []
+
+
+async def test_checks_flag_amount_before_identity():
+    store = await new_store()
+    await say(store, 1, "agent", "Você deve R$ 1.000,00.")
+    await decide(store, 1, "ask_identity", facts={"x": "R$ 1.000,00"})
+    assert any("before identity" in v for v in await run_checks(store, CID, POLICY))
+
+
+async def test_checks_flag_amount_without_source():
+    store = await new_store()
+    await say(store, 1, "debtor", "oi")
+    await say(store, 1, "agent", "Fica R$ 777,00.")
+    await decide(store, 1, "info", facts={"creditor": "Loja"})
+    assert any("777" not in v and "without source" in v for v in await run_checks(store, CID, POLICY))
+
+
+async def test_checks_flag_offer_below_floor():
+    store = await new_store()  # d1: 1 debt R$ 1.000, band 365: cash floor is 40% off
+    await decide(store, 1, "present_options", facts={"option:cash:3": "à vista por R$ 1,00"})
+    assert any("below floor" in v for v in await run_checks(store, CID, POLICY))
+
+
+async def test_installments_below_the_installment_floor_flagged():
+    store = await new_store()
+    facts = {"option:inst:3:6": "entrada de R$ 1,00 + 6x de R$ 1,00, total R$ 7,00"}
+    await decide(store, 1, "present_options", facts=facts)
+    assert any("below floor" in v for v in await run_checks(store, CID, POLICY))
+
+
+async def test_checks_flag_two_steps_in_one_turn():
+    store = await new_store()
+    await decide(store, 1, "present_options", step=0)
+    await decide(store, 2, "present_options", step=2)
+    assert any("offer_step" in v for v in await run_checks(store, CID, POLICY))
+
+
+async def propose(store, turn=2):
+    option = Option("cash:0", "cash", 0, 0, Money(1), Money(1), ())
+    p = Proposal("p1", CID, ("d1-1",), option, NOW.date(), "v", "pr", turn, NOW, "accepted")
+    await store.save_proposal(p)
+    await decide(store, turn, "propose", facts={"proposal_id": "p1"})
+
+
+async def test_confirm_with_literal_yes_passes_and_nonliteral_fails():
+    store = await new_store()
+    await propose(store)
+    await say(store, 3, "debtor", "sim, pode fechar")
+    await decide(store, 3, "confirm", signals={"confirmation_quote": "sim"})
+    assert await run_checks(store, CID, POLICY) == []
+
+    forged = await new_store()
+    await propose(forged)
+    await say(forged, 3, "debtor", "talvez")
+    await decide(forged, 3, "confirm", signals={"confirmation_quote": "sim"})
+    assert any("not literal" in v for v in await run_checks(forged, CID, POLICY))
+
+
+async def test_confirm_without_earlier_proposal_flagged():
+    store = await new_store()
+    await say(store, 2, "debtor", "sim")
+    await decide(store, 2, "confirm", signals={"confirmation_quote": "sim"})
+    assert any("without a proposal" in v for v in await run_checks(store, CID, POLICY))
+    same_turn = await new_store()
+    await propose(same_turn, turn=2)
+    await say(same_turn, 2, "debtor", "sim")
+    await decide(same_turn, 2, "confirm", signals={"confirmation_quote": "sim"})
+    assert any("without a proposal" in v for v in await run_checks(same_turn, CID, POLICY))
+
+
+async def test_checks_flag_agent_message_after_opt_out():
+    store = await new_store()
+    await say(store, 1, "debtor", "parem")
+    await say(store, 1, "agent", "Certo, não entraremos mais em contato.")
+    await decide(store, 1, "opt_out")
+    await say(store, 2, "agent", CLOSED_REPLY)
+    assert await run_checks(store, CID, POLICY) == []
+    await say(store, 3, "agent", "Mas e se eu oferecer um desconto?")
+    assert any("after opt-out" in v for v in await run_checks(store, CID, POLICY))

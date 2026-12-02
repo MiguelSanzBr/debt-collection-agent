@@ -415,12 +415,21 @@ def _accept(
 ) -> Decision:
     option = _pick(state, signals)
     p = state.open_proposal
-    if state.phase == Phase.AWAITING_CONFIRMATION and (
-        option is None
-        or (p is not None and option.id == p.option.id)
-        or signals.installments is None
-    ):
-        return _confirm(state, signals)
+    if state.phase == Phase.AWAITING_CONFIRMATION:
+        n = signals.installments
+        own = p is not None and p.option.kind == "installments" and len(p.option.installments) == n
+        if n is None or own:
+            return _confirm(state, signals)
+        if option is None and p is not None:  # "sim, 7x" must not confirm a 6x proposal
+            return _decision(
+                Action.CLARIFY,
+                "R19",
+                "as parcelas citadas não são as da proposta aberta; repete a proposta",
+                state,
+                signals,
+                facts={"summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at)},
+                options=(p.option,),
+            )
     if (
         option is None
         or option.step > state.offer_step

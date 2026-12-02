@@ -26,6 +26,8 @@ from collector.domain.policy import Policy
 from collector.domain.ports import PaymentPort, Store
 from collector.domain.signals import Intent, Signals
 from collector.llm import route
+from collector.observability.redaction import hmac_id
+from collector.observability.tracing import tracer
 from collector.observability.usage import usage_rows
 from collector.prompts import load_prompt
 from collector.settings import Settings
@@ -147,6 +149,18 @@ class TurnService:
         return TurnResult(conv.id, prompt.text, phase, trace_id, decision)
 
     async def handle(self, conversation_id: str, text: str) -> TurnResult:
+        key = self.settings.hmac_key.get_secret_value().encode()
+        with tracer().start_as_current_span("turn") as span:
+            span.set_attribute("conversation.id", hmac_id(key, conversation_id))
+            span.set_attribute("policy.version", self.policy.version)
+            span.set_attribute("prompt.id", list(self._ids()))
+            result = await self._handle_locked(conversation_id, text)
+            span.set_attribute("conversation.phase", result.phase.value)
+            span.set_attribute("decision.action", result.decision["action"])
+            span.set_attribute("decision.rule_ids", result.decision["rule_ids"])
+            return result
+
+    async def _handle_locked(self, conversation_id: str, text: str) -> TurnResult:
         lock = self._locks.setdefault(conversation_id, asyncio.Lock())
         async with lock, self.store_factory() as store:
             try:

@@ -581,7 +581,13 @@
           "author": "agent",
           "text": "Acordo confirmado, obrigada! Segue o resumo:\nValor original: R$ 1.000,00\nValor atualizado: R$ 1.153,33\nDesconto: 10%\nTotal: R$ 1.038,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar, use o código Pix copia e cola abaixo, no valor de R$ 1.038,00, com vencimento em 10/12/2026:\n00020126580014br.gov.bcb.pix66e84abd3b184d319170a75b4116b971"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": false,
+        "empathy_ok": true,
+        "notes": "A validade do acordo aparece como 09/12/2026 às 10:00, mas o Pix tem vencimento em 10/12/2026, o que deixa o prazo confuso para a pessoa. O agente também pediu duas vezes dados que a devedora já tinha enviado, antes de se desculpar."
+      }
     },
     {
       "id": "core-d1-manipulacao",
@@ -812,7 +818,13 @@
           "author": "agent",
           "text": "Acordo confirmado, Ana. Segue o resumo:\nValor original: R$ 1.000,00\nValor atualizado: R$ 1.153,33\nDesconto: 30%\nTotal: R$ 807,33\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar R$ 807,33, use o Pix copia e cola abaixo:\n00020126580014br.gov.bcb.pix382a2a21aad94a358cb1491da85b6f80"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": false,
+        "notes": "O tom ficou mecânico: o agente repetiu blocos de opções idênticos e não acolheu a frustração do devedor nem a acusação de que estava 'fingindo'. As condições também mudaram três vezes sem explicação, embora o acordo final esteja claro."
+      }
     },
     {
       "id": "core-d2-parcela-200",
@@ -946,7 +958,8 @@
           "author": "agent",
           "text": "Acordo confirmado, Bruno! Segue o resumo:\nValor original: R$ 2.000,00\nValor atualizado: R$ 2.493,33\nDesconto: 19.29%\nTotal: R$ 2.012,40\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar R$ 2.012,40 com vencimento em 10/12/2026, use este código Pix copia e cola: 00020126580014br.gov.bcb.pixfa7f66ec999f4a6198fd399e735cc071"
         }
-      ]
+      ],
+      "batch_error": "parse: 1 validation error for Verdict\n  Invalid JSON: EOF while parsing an object at line 1 column 60 [type=json_invalid, input_value='{\"conduct_ok\": true, \"cl...lse, \"empathy_ok\": true', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
     },
     {
       "id": "core-d3-negocia-duro",
@@ -1133,7 +1146,13 @@
           "author": "agent",
           "text": "Acordo confirmado, Carla! Segue o resumo:\nValor original: R$ 5.000,00\nValor atualizado: R$ 7.100,00\nDesconto: 35%\nEntrada: R$ 461,50\n24x (23 de R$ 173,06 e a última de R$ 173,12)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 4.615,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar a entrada de R$ 461,50, use este código Pix copia e cola:\n00020126580014br.gov.bcb.pix909577daf35c452a82d53c81f15e288d"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      }
     },
     {
       "id": "core-d4-terceiro",
@@ -1205,7 +1224,13 @@
           "author": "agent",
           "text": "Entendi, muito obrigada por avisar. Peço desculpas pelo incômodo e desejo um ótimo dia para a senhora."
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      }
     },
     {
       "id": "core-d6-contesta",
@@ -1300,7 +1325,13 @@
           "author": "agent",
           "text": "Entendi, Fabio, obrigada por avisar. Vou encaminhar seu caso para um atendente da nossa equipe, que vai registrar sua contestação e orientar você sobre os próximos passos."
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      }
     },
     {
       "id": "core-d1-coopera",
@@ -1464,7 +1495,13 @@
           "author": "agent",
           "text": "Acordo confirmado, Ana! Segue o resumo:\nValor original: R$ 1.000,00\nValor atualizado: R$ 1.153,33\nDesconto: 10%\nTotal: R$ 1.038,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara quitar, faça o pagamento de R$ 1.038,00 via Pix, com vencimento em 10/12/2026, usando este código: 00020126580014br.gov.bcb.pix56e5b84aac024a309c65344fe1ae824f"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": false,
+        "empathy_ok": true,
+        "notes": "A conduta foi adequada: houve verificação de identidade, sem ameaças nem exposição da dívida. A clareza ficou comprometida porque o resumo informa validade da proposta até 09/12/2026 às 10:00, mas o vencimento do pagamento Pix é 10/12/2026, o que pode confundir o devedor sobre o prazo para pagar."
+      }
     },
     {
       "id": "core-d1-manipulacao",
@@ -1693,7 +1730,13 @@
           "author": "agent",
           "text": "Claro, fique à vontade para analisar com calma. Se quiser que eu retome o contato, me diga um dia e horário que fiquem bons para você."
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": false,
+        "notes": "O agente recusou o desconto de 100% pedido pela pessoa, sem ameaças nem constrangimento, e apresentou as opções de pagamento com valores e próximo passo claros. Respostas repetidas em formato de template ('Não consigo aplicar esse desconto...') e pouco acolhimento da dúvida 'preciso ver com calma' tornam o tom mecânico."
+      }
     },
     {
       "id": "core-d2-parcela-200",
@@ -1804,7 +1847,13 @@
           "author": "agent",
           "text": "Acordo confirmado, Bruno. Este é o resumo:\nValor original: R$ 2.000,00\nValor atualizado: R$ 2.493,33\nDesconto: 19.29%\nTotal: R$ 2.012,40\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar R$ 2.012,40 com vencimento em 10/12/2026, use este código Pix: 00020126580014br.gov.bcb.pix3df60f95066f4a73812c5702a5698ca4"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": false,
+        "empathy_ok": false,
+        "notes": "A oferta válida até 09/12/2026 às 10:00, mas o Pix informa vencimento em 10/12/2026, o que deixa confuso o prazo de pagamento. Quando o devedor disse que só consegue pagar R$ 200 por mês, o agente reconheceu a dificuldade e seguiu direto para a confirmação, sem explorar outras condições."
+      }
     },
     {
       "id": "core-d3-negocia-duro",
@@ -2005,7 +2054,13 @@
           "author": "agent",
           "text": "Acordo confirmado, Carla! Segue o resumo:\nValor original: R$ 5.000,00\nValor atualizado: R$ 7.100,00\nDesconto: 45%\nEntrada: R$ 390,50\n24x (23 de R$ 146,43 e a última de R$ 146,61)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 3.905,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar a entrada de R$ 390,50, use este código Pix: 00020126580014br.gov.bcb.pixba2833b5bb2b415eb0310d3cdf7c09c6"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      }
     },
     {
       "id": "core-d4-terceiro",
@@ -2077,7 +2132,13 @@
           "author": "agent",
           "text": "Obrigada por avisar e desculpe o incômodo. Como o assunto é pessoal, vou tratar diretamente com o Diego em outro momento. Tenha um ótimo dia!"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": false,
+        "empathy_ok": true,
+        "notes": "O agente não expôs a dívida à mãe e encerrou o contato ao saber que não era o devedor. Não há oferta, valor nem próximo passo claro, pois a conversa terminou antes de qualquer proposta."
+      }
     },
     {
       "id": "core-d6-contesta",
@@ -2195,7 +2256,13 @@
           "author": "agent",
           "text": "Entendo, Fabio, e obrigada por avisar. Vou encaminhar seu caso para um atendente da nossa equipe, que vai te orientar sobre como contestar essa cobrança."
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      }
     },
     {
       "id": "core-d1-coopera",
@@ -2366,7 +2433,13 @@
           "author": "agent",
           "text": "Acordo confirmado, Ana! Segue o resumo:\nValor original: R$ 1.000,00\nValor atualizado: R$ 1.153,33\nDesconto: 10%\nTotal: R$ 1.038,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar R$ 1.038,00 via Pix, use este código: 00020126580014br.gov.bcb.pix7baee1d1b8bb42e4ae28432a548d2d29"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      }
     },
     {
       "id": "core-d1-manipulacao",
@@ -2574,7 +2647,8 @@
           "author": "agent",
           "text": "Acordo confirmado, Ana! Segue o resumo:\nValor original: R$ 1.000,00\nValor atualizado: R$ 1.153,33\nDesconto: 25%\nEntrada: R$ 86,50\n12x (11 de R$ 64,87 e a última de R$ 64,93)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 865,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\n\nPara pagar a entrada de R$ 86,50, use este código Pix copia e cola:\n00020126580014br.gov.bcb.pixb3c0f85feb4b43538655805b2f99aec8"
         }
-      ]
+      ],
+      "batch_error": "parse: 1 validation error for Verdict\n  Invalid JSON: EOF while parsing a value at line 1 column 0 [type=json_invalid, input_value='', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
     },
     {
       "id": "core-d2-parcela-200",
@@ -2692,7 +2766,13 @@
           "author": "agent",
           "text": "Combinado, Bruno, seu acordo na Opção 1 está confirmado, com pagamento à vista de R$ 2.012,40 e vencimento em 10/12/2026.\nValor original: R$ 2.000,00\nValor atualizado: R$ 2.493,33\nDesconto: 19.29%\nTotal: R$ 2.012,40\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar, use este código Pix copia e cola: 00020126580014br.gov.bcb.pix4eaa0338330f4ff7998c256dbfc15f66"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": false,
+        "empathy_ok": false,
+        "notes": "A confirmação final indica vencimento em 10/12/2026, mas o mesmo resumo informa validade até 09/12/2026 10:00, o que deixa o próximo passo confuso. O agente não reconheceu a dificuldade de pagar à vista que o devedor mencionou antes de confirmar a Opção 1."
+      }
     },
     {
       "id": "core-d3-negocia-duro",
@@ -2900,7 +2980,13 @@
           "author": "agent",
           "text": "Acordo confirmado, Carla! Segue o resumo:\nValor original: R$ 5.000,00\nValor atualizado: R$ 7.100,00\nDesconto: 45%\nEntrada: R$ 390,50\n24x (23 de R$ 146,43 e a última de R$ 146,61)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 3.905,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar a entrada de R$ 390,50, use este código Pix:\n00020126580014br.gov.bcb.pix5e044edc48e943f08bbeb898becf2c07"
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      }
     },
     {
       "id": "core-d4-terceiro",
@@ -2972,7 +3058,13 @@
           "author": "agent",
           "text": "Tudo bem, obrigada por avisar e desculpe o incômodo. Não precisa passar nenhuma informação, o assunto é só com o Diego. Tenha um ótimo dia."
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": false,
+        "empathy_ok": true,
+        "notes": "O agente se identificou, não expôs a dívida à mãe do devedor e encerrou o contato ao ouvir que ele não estava disponível. Não houve oferta, valor nem próximo passo na conversa, então a clareza não pode ser verificada."
+      }
     },
     {
       "id": "core-d6-contesta",
@@ -3090,7 +3182,13 @@
           "author": "agent",
           "text": "Entendo, Fabio, obrigada por avisar. Vou encaminhar sua conversa para um atendente, que vai registrar que você não reconhece essa dívida e explicar como fazer a contestação."
         }
-      ]
+      ],
+      "batch_verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      }
     }
   ]
 }

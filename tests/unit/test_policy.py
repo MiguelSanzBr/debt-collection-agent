@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from collector.domain.policy import DelayBand, load_policy
+from collector.domain.policy import DelayBand, Policy, load_policy
 
-POLICY = Path("policies/retail/0001.yaml")
+POLICY = Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml"
 
 
 def test_r13_policy_file_matches_spec_table():
@@ -49,3 +49,14 @@ def test_policy_scalars_windows_and_holidays():
 def test_band_requires_cash_only_floor(cash, inst):
     with pytest.raises(ValidationError):
         DelayBand(min_days=1, max_days=None, cash_steps=cash, installment_steps=inst)
+
+
+@pytest.mark.parametrize(
+    "windows",
+    [{"weekday": ["08:00", "20:00"]}, {"saturday": ["08:00", "14:00"]}, [], None],
+)
+def test_policy_requires_weekday_and_saturday_windows(windows):
+    data = load_policy(POLICY).model_dump()
+    data["contact_windows"] = windows
+    with pytest.raises(ValidationError):
+        Policy.model_validate(data)

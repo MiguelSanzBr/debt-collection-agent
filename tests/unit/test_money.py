@@ -28,3 +28,7 @@ def test_money_add_sub_order():
 
 def test_split_puts_remainder_on_last():
     assert Money(10).split(3) == [Money(3), Money(3), Money(4)]
+
+
+def test_negative_money_format():
+    assert str(Money(-150)) == "R$ -1,50"

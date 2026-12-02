@@ -8,11 +8,14 @@ from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
+from collector.agent.demo import demo_model
 from collector.settings import Settings
 
 
 def create_model(spec: str, settings: Settings) -> Model | str:
     vendor, _, model_id = spec.partition(":")
+    if vendor == "demo":
+        return demo_model()
     if vendor == "anthropic" and settings.anthropic_api_key:
         key = settings.anthropic_api_key.get_secret_value()
         return AnthropicModel(model_id, provider=AnthropicProvider(api_key=key))

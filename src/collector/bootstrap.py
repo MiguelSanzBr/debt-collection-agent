@@ -36,8 +36,19 @@ log = structlog.get_logger(__name__)
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _demo_if_no_key(settings: Settings) -> Settings:
+    names = ("model_interpreter", "model_interpreter_strong", "model_writer")
+    if settings.anthropic_api_key or not any(
+        getattr(settings, n).startswith("anthropic:") for n in names
+    ):
+        return settings
+    log.warning("demo_mode_no_api_key", hint="sem ANTHROPIC_API_KEY; respostas de roteiro, sem LLM")
+    return settings.model_copy(update={n: "demo" for n in names})
+
+
 async def build(settings: Settings, models: dict[str, Model] | None = None) -> Container:
     configure_logging()
+    settings = _demo_if_no_key(settings)
     setup_tracing(settings)
     engine = make_engine(settings.database_url)
     await init_db(engine)

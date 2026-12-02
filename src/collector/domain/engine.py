@@ -23,13 +23,15 @@ from collector.domain.signals import Intent, Signals
 #   FLOOR_REACHED   option:<id> of the current (last) step only; offer_human, offer_callback
 #   PROPOSE         summary (multi-line proposal text, R18); expires_at "dd/mm/aaaa HH:MM"
 #   CONFIRM         down_payment, first_due, summary
-#   INFO            summary (open proposal) or option:<id> (presented options); with R12 in
+#   INFO            creditor, creditor_cnpj, debt:<id> (as PRESENT_OFFER) plus summary (open
+#                   proposal) or option:<id> (presented options); with R12 in
 #                   AWAITING_CONFIRMATION also offer_human, offer_callback
 #   CALLBACK        callback_date
 #   CLARIFY         reason in ambiguous_option | no_explicit_yes | first_due_out_of_range |
 #                   callback_date_invalid | installments_differ; option:<id> (ambiguous_option),
 #                   summary (installments_differ), first_due_out_of_range "até N dias de hoje"
-#   ASK_IDENTITY    attempts_left; IDENTITY_FAILED attempts_left; IDENTITY_LOCKED lock_hours
+#   ASK_IDENTITY    attempts_left, pedir; IDENTITY_FAILED attempts_left, pedir;
+#                   IDENTITY_LOCKED lock_hours
 #   CLOSE_THIRD_PARTY, OPT_OUT, HANDOFF: no facts
 # Decision.present is True only for PRESENT_OFFER, PRESENT_OPTIONS and FLOOR_REACHED: only then
 # the caller stores `options` as the presented options.
@@ -133,6 +135,9 @@ def normalize_cpf_prefix(text: str) -> str | None:
     return digits[:3] if len(digits) >= 3 else None
 
 
+ASK_FOR = "data de nascimento e os 3 primeiros dígitos do CPF"  # LGPD: minimum data, never full CPF
+
+
 def _decision(
     action: Action,
     rule: str,
@@ -196,13 +201,17 @@ def option_facts(options: tuple[Option, ...]) -> dict[str, str]:
     return facts
 
 
-def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Decision:
-    options, _ = build_options(list(state.quotes), 0, policy)
-    shown = tuple(options[:2])  # cash + first default installment count that fits the minimum
+def debt_facts(state: EngineState) -> dict[str, str]:
     facts = {"creditor": state.creditor, "creditor_cnpj": state.creditor_cnpj}
     for q in state.quotes:
         facts[f"debt:{q.debt_id}"] = f"valor original {q.principal}; valor atualizado {q.balance}"
-    facts |= option_facts(shown)
+    return facts
+
+
+def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Decision:
+    options, _ = build_options(list(state.quotes), 0, policy)
+    shown = tuple(options[:2])  # cash + first default installment count that fits the minimum
+    facts = debt_facts(state) | option_facts(shown)
     return _decision(
         Action.PRESENT_OFFER,
         "R7",
@@ -239,7 +248,7 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
             "sem identidade confirmada não há valores; pede data de nascimento e CPF",
             state,
             signals,
-            facts={"attempts_left": str(left)},
+            facts={"attempts_left": str(left), "pedir": ASK_FOR},
         )
     if left <= 1:
         return _decision(
@@ -257,7 +266,7 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
         "dado de verificação incorreto; consome uma tentativa",
         state,
         signals,
-        facts={"attempts_left": str(left - 1)},
+        facts={"attempts_left": str(left - 1), "pedir": ASK_FOR},
     )
 
 
@@ -570,7 +579,8 @@ def _info(state: EngineState, signals: Signals) -> Decision:
             "pedido de informação; repete a proposta aberta",
             state,
             signals,
-            facts={"summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at)},
+            facts=debt_facts(state)
+            | {"summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at)},
             options=(p.option,),
         )
     return _decision(
@@ -579,7 +589,7 @@ def _info(state: EngineState, signals: Signals) -> Decision:
         "pedido de informação; repete as opções apresentadas",
         state,
         signals,
-        facts=option_facts(state.presented_options),
+        facts=debt_facts(state) | option_facts(state.presented_options),
         options=state.presented_options,
     )
 

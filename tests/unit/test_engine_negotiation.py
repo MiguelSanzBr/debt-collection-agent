@@ -477,7 +477,8 @@ def test_no_decision_offers_above_current_step(sequence, vulnerable):
                 for ln in v.splitlines()
                 if not ln.startswith(("Valor original:", "Valor atualizado:"))
             )
-            for v in d.facts.values()
+            for k, v in d.facts.items()
+            if not k.startswith("debt:")  # balances are not offers
         ]
         bad = [(t, v) for v in shown for t in above - allowed if t in v]
         assert not bad, (bad, step, d.action)

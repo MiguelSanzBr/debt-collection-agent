@@ -94,9 +94,9 @@ def test_prompt_new_copies_latest(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     before = latest.read_bytes()
     result = runner.invoke(cli.app, ["prompt", "new", "writer", "Tom mais curto"])
     assert result.exit_code == 0, result.output
-    created = writer / "0004_tom_mais_curto.md"
+    created = writer / "0005_tom_mais_curto.md"
     text = created.read_text()
-    assert 'version: "0004"' in text and 'previous: "0003"' in text
+    assert 'version: "0005"' in text and 'previous: "0004"' in text
     assert 'reason: "Tom mais curto"' in text and f'created_at: "{NOW.date()}"' in text
     assert text.split("---\n", 2)[2] == before.decode().split("---\n", 2)[2]
     assert latest.read_bytes() == before

@@ -244,6 +244,5 @@ async def _event(ctx: TurnContext, now: datetime, kind: str, payload: dict[str, 
 def _redacted(signals: Signals) -> dict[str, Any]:
     out = signals.model_dump(mode="json")
     for key in ("birth_date", "cpf_prefix"):  # LGPD: keep the key, never the value
-        if out[key] is not None:
-            out[key] = "***"
+        out[key] = "***" if out[key] else None  # "" means the debtor sent nothing
     return out

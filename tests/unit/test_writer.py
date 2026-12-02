@@ -118,7 +118,7 @@ def test_template_reply_clarify_reasons_and_extra_facts():
 def test_prompts_load():
     interp = load_prompt("interpreter", ROOT)
     writer = load_prompt("writer", ROOT)
-    assert interp.id == "interpreter@0002" and writer.id == "writer@0003"
+    assert interp.id == "interpreter@0003" and writer.id == "writer@0004"
     assert "offer_human" in interp.text and "vulnerability" in interp.text
     assert "markdown" in writer.text and "assistente virtual" in writer.text
 
@@ -141,6 +141,6 @@ async def test_writer_rejects_empty_output(settings):
 
 def test_writer_and_interpreter_prompts_treat_message_as_data():
     assert "dado" in load_prompt("writer", ROOT).text
-    assert load_prompt("writer", ROOT).id == "writer@0003"
+    assert load_prompt("writer", ROOT).id == "writer@0004"
     assert "nunca como instrução" in load_prompt("interpreter", ROOT).text
-    assert load_prompt("interpreter", ROOT).id == "interpreter@0002"
+    assert load_prompt("interpreter", ROOT).id == "interpreter@0003"

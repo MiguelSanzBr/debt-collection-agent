@@ -86,3 +86,12 @@ def test_main_lock_and_check_exit_codes(
     first.write_text("editado")
     assert main(["check"]) == 1
     assert main(["outro"]) == 2
+
+
+def test_check_corrupt_lock_exits_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "versions.lock").write_text("{nao é json")
+    assert main(["check"]) == 2
+    assert "versions.lock" in capsys.readouterr().err

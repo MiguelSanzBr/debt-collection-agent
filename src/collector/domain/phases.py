@@ -36,6 +36,7 @@ TERMINAL = frozenset(
 
 _EXITS = {Trigger.HUMAN_REQUESTED: Phase.HUMAN_HANDOFF, Trigger.OPTED_OUT: Phase.CLOSED}
 _NEGOTIATING_EXITS = {
+    Trigger.THIRD_PARTY: Phase.CLOSED,
     Trigger.CALLBACK: Phase.CALLBACK_SCHEDULED,
     Trigger.DISPUTED: Phase.HUMAN_HANDOFF,
 }

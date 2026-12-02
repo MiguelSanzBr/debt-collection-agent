@@ -1,6 +1,6 @@
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -12,6 +12,25 @@ from collector.domain.offers import DebtQuote, Option, build_options, next_step,
 from collector.domain.phases import Phase, Trigger
 from collector.domain.policy import Policy
 from collector.domain.signals import Intent, Signals
+
+# Fact keys by action (all money is str(Money), e.g. "R$ 1.234,56"; dates dd/mm/aaaa)
+#   PRESENT_OFFER   creditor, creditor_cnpj; debt:<id> "valor original X; valor atualizado Y"
+#                   option:<id> (cash "à vista por X"; installments "entrada X + Nx de Y")
+#   PRESENT_OPTIONS option:<id> as above; missing (comma-separated build_options reasons) and
+#                   offer_human/offer_callback "sim" (when nothing fits, R12, floor)
+#   FLOOR_REACHED   option:<id> of the current (last) step only; offer_human, offer_callback
+#   PROPOSE         summary (multi-line proposal text, R18); expires_at "dd/mm/aaaa HH:MM"
+#   CONFIRM         down_payment, first_due, summary
+#   INFO            summary (open proposal) or option:<id> (presented options); with R12 in
+#                   AWAITING_CONFIRMATION also offer_human, offer_callback
+#   CALLBACK        callback_date
+#   CLARIFY         reason in ambiguous_option | no_explicit_yes | first_due_out_of_range |
+#                   callback_date_invalid | installments_differ; option:<id> (ambiguous_option),
+#                   summary (installments_differ), first_due_out_of_range "até N dias de hoje"
+#   ASK_IDENTITY    attempts_left; IDENTITY_FAILED attempts_left; IDENTITY_LOCKED lock_hours
+#   CLOSE_THIRD_PARTY, OPT_OUT, HANDOFF: no facts
+# Decision.present is True only for PRESENT_OFFER, PRESENT_OPTIONS and FLOOR_REACHED: only then
+# the caller stores `options` as the presented options.
 
 ENGINE_VERSION = "engine@1"
 
@@ -70,9 +89,12 @@ class Decision:
     facts: dict[str, str]
     options: tuple[Option, ...] = ()
     new_offer_step: int | None = None
-    proposal_option_id: str | None = None
+    proposal_option: Option | None = None
     first_due: date | None = None
     mark_vulnerable: bool = False
+    expires_at: datetime | None = None
+    callback_on: date | None = None
+    present: bool = False
 
 
 _BR_DATE = re.compile(r"\s*(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|\d{4})\s*")
@@ -120,9 +142,12 @@ def _decision(
     facts: dict[str, str] | None = None,
     options: tuple[Option, ...] = (),
     new_offer_step: int | None = None,
-    proposal_option_id: str | None = None,
+    proposal_option: Option | None = None,
     first_due: date | None = None,
     mark_vulnerable: bool = False,
+    expires_at: datetime | None = None,
+    callback_on: date | None = None,
+    present: bool = False,
 ) -> Decision:
     return Decision(
         action,
@@ -134,13 +159,19 @@ def _decision(
             "intent": signals.intent,
             "turn": str(state.turn),
             "verification_attempts": str(state.verification_attempts),
+            "offer_step": str(state.offer_step),
+            "vulnerable": str(state.vulnerable),
+            "open_proposal_id": state.open_proposal.id if state.open_proposal else "none",
         },
         facts or {},
         options,
         new_offer_step,
-        proposal_option_id,
+        proposal_option,
         first_due,
         mark_vulnerable,
+        expires_at,
+        callback_on,
+        present,
     )
 
 
@@ -180,20 +211,12 @@ def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Deci
         facts=facts,
         options=shown,
         new_offer_step=0,
+        present=True,
     )
 
 
 def _identify(state: EngineState, signals: Signals, policy: Policy, today: date) -> Decision:
     left = policy.max_verification_attempts - state.verification_attempts
-    if signals.intent == Intent.THIRD_PARTY:
-        return _decision(
-            Action.CLOSE_THIRD_PARTY,
-            "R8",
-            "quem respondeu não é o devedor; encerra sem revelar dados",
-            state,
-            signals,
-            trigger=Trigger.THIRD_PARTY,
-        )
     birth = (signals.birth_date or "").strip()
     cpf = (signals.cpf_prefix or "").strip()  # LLMs often emit "" for a missing field
     provided = (
@@ -289,6 +312,7 @@ def _offers(
         options=options,
         new_offer_step=new_offer_step,
         mark_vulnerable=mark_vulnerable,
+        present=True,
     )
 
 
@@ -312,15 +336,12 @@ def _concede(state: EngineState, signals: Signals, policy: Policy) -> Decision:
     )
 
 
-def _present(state: EngineState, signals: Signals, policy: Policy, expired: bool) -> Decision:
+def _present(
+    state: EngineState, signals: Signals, policy: Policy, expired: bool, vulnerable: bool
+) -> Decision:
     step = state.offer_step
     p = state.open_proposal
-    if (
-        signals.intent == Intent.VULNERABILITY
-        and state.phase == Phase.AWAITING_CONFIRMATION
-        and p
-        and not expired
-    ):
+    if vulnerable and state.phase == Phase.AWAITING_CONFIRMATION and p and not expired:
         return _decision(
             Action.INFO,
             "R12",
@@ -332,8 +353,13 @@ def _present(state: EngineState, signals: Signals, policy: Policy, expired: bool
             options=(p.option,),
             mark_vulnerable=True,
         )
-    if signals.intent == Intent.VULNERABILITY:
+    if vulnerable:
         options, _ = _options_at(state, policy, step, extended=True)
+        longest, _ = _options_at(
+            state, policy, step, extended=True, installments=policy.extended_max_installments
+        )
+        # the longest plan, when it respects the minimum installment, makes the turn visible
+        options += [o for o in longest if o.kind == "installments" and o not in options]
         return _offers(
             state,
             signals,
@@ -383,6 +409,7 @@ def _callback(state: EngineState, signals: Signals, today: date, max_days: int) 
             "data de retorno ausente, inválida ou fora do prazo; pede outra data",
             state,
             signals,
+            facts={"reason": "callback_date_invalid"},
         )
     return _decision(
         Action.CALLBACK,
@@ -392,6 +419,7 @@ def _callback(state: EngineState, signals: Signals, today: date, max_days: int) 
         signals,
         trigger=Trigger.CALLBACK,
         facts={"callback_date": f"{when:%d/%m/%Y}"},
+        callback_on=when,
     )
 
 
@@ -427,7 +455,10 @@ def _accept(
                 "as parcelas citadas não são as da proposta aberta; repete a proposta",
                 state,
                 signals,
-                facts={"summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at)},
+                facts={
+                    "reason": "installments_differ",
+                    "summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at),
+                },
                 options=(p.option,),
             )
     if (
@@ -441,7 +472,7 @@ def _accept(
             "não há uma opção única e válida para aceitar; pergunta qual",
             state,
             signals,
-            facts=_option_facts(state.presented_options),
+            facts=_option_facts(state.presented_options) | {"reason": "ambiguous_option"},
             options=state.presented_options,
         )
     raw_due = (signals.first_due_date or "").strip()
@@ -454,7 +485,10 @@ def _accept(
             "primeiro vencimento fora da janela permitida; pede outra data",
             state,
             signals,
-            facts={"first_due_out_of_range": f"até {policy.max_first_due_days} dias de hoje"},
+            facts={
+                "reason": "first_due_out_of_range",
+                "first_due_out_of_range": f"até {policy.max_first_due_days} dias de hoje",
+            },
         )
     expires_at = now + timedelta(hours=policy.proposal_ttl_hours)
     return _decision(
@@ -469,8 +503,9 @@ def _accept(
             "expires_at": _fmt_local(expires_at),
         },
         options=(option,),
-        proposal_option_id=option.id,
+        proposal_option=option,
         first_due=first_due,
+        expires_at=expires_at,
     )
 
 
@@ -503,6 +538,7 @@ def _confirm(state: EngineState, signals: Signals) -> Decision:
             "sem confirmação literal de uma proposta de turno anterior; pede um sim explícito",
             state,
             signals,
+            facts={"reason": "no_explicit_yes"},
         )
     return _decision(
         Action.CONFIRM,
@@ -511,7 +547,11 @@ def _confirm(state: EngineState, signals: Signals) -> Decision:
         state,
         signals,
         trigger=Trigger.AGREEMENT_CONFIRMED,
-        facts={"down_payment": str(p.option.down_payment), "first_due": f"{p.first_due:%d/%m/%Y}"},
+        facts={
+            "down_payment": str(p.option.down_payment),
+            "first_due": f"{p.first_due:%d/%m/%Y}",
+            "summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at),
+        },
     )
 
 
@@ -542,16 +582,19 @@ def _negotiate(state: EngineState, signals: Signals, policy: Policy, now: dateti
     today = now.astimezone(BUSINESS_TZ).date()
     p = state.open_proposal
     expired = state.phase == Phase.AWAITING_CONFIRMATION and p is not None and now >= p.expires_at
+    # R12 follows the signal, not the intent label (a debtor can object and mention illness)
+    vulnerable = signals.intent == Intent.VULNERABILITY or (
+        signals.vulnerability is not None
+        and not state.vulnerable
+        and signals.intent != Intent.CALLBACK
+    )
     match signals.intent:
+        case _ if vulnerable:
+            return _present(state, signals, policy, expired, True)
         case Intent.REJECT | Intent.PRICE_OBJECTION:
             return _concede(state, signals, policy)
-        case (
-            Intent.MONTHLY_AMOUNT
-            | Intent.PREFER_INSTALLMENTS
-            | Intent.PREFER_CASH
-            | Intent.VULNERABILITY
-        ):
-            return _present(state, signals, policy, expired)
+        case Intent.MONTHLY_AMOUNT | Intent.PREFER_INSTALLMENTS | Intent.PREFER_CASH:
+            return _present(state, signals, policy, expired, False)
         case Intent.CALLBACK:
             return _callback(state, signals, today, policy.max_callback_days)
         case _ if expired:
@@ -563,6 +606,8 @@ def _negotiate(state: EngineState, signals: Signals, policy: Policy, now: dateti
 
 
 def decide(state: EngineState, signals: Signals, policy: Policy, now: datetime) -> Decision:
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
     today = now.astimezone(BUSINESS_TZ).date()
     if signals.intent == Intent.OPT_OUT:
         return _decision(
@@ -582,10 +627,22 @@ def decide(state: EngineState, signals: Signals, policy: Policy, now: datetime) 
             signals,
             trigger=Trigger.HUMAN_REQUESTED,
         )
-    if state.phase == Phase.IDENTIFICATION:
-        return _identify(state, signals, policy, today)
-    if state.phase not in (Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION):
+    if state.phase not in (Phase.IDENTIFICATION, Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION):
         raise ValueError(f"decide does not handle phase {state.phase}")
+    if signals.intent == Intent.THIRD_PARTY:
+        return _decision(
+            Action.CLOSE_THIRD_PARTY,
+            "R8",
+            "quem respondeu não é o devedor; encerra sem revelar dados",
+            state,
+            signals,
+            trigger=Trigger.THIRD_PARTY,
+        )
+    if state.phase == Phase.IDENTIFICATION:
+        decision = _identify(state, signals, policy, today)
+        if signals.vulnerability is not None or signals.intent == Intent.VULNERABILITY:
+            decision = replace(decision, mark_vulnerable=True)  # marks only; reveals nothing
+        return decision
     if signals.intent in (Intent.DISPUTE, Intent.ALREADY_PAID):
         return _decision(
             Action.HANDOFF,

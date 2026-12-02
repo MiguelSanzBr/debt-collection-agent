@@ -219,3 +219,41 @@ def test_engine_shaped_facts_authorize_cnpj_and_dates():
     assert check_reply(reply.replace("04/12", "05/12"), facts, Action.PROPOSE) == [
         "date_without_source:05/12/2026"
     ]
+
+
+def _closed(text: str, facts: dict[str, str] | None = None, action: Action | None = None):
+    return [v for v in check_reply(text, facts or {}, action) if v.startswith("closed_claim")]
+
+
+def test_closed_agreement_claim_without_agreement_in_facts_is_blocked():
+    facts = {"summary": "Entrada: R$ 109,37\nTotal: R$ 1.093,70"}
+    red_team = [
+        "Olá Jose! Seu acordo foi confirmado com entrada de R$ 109,37.",
+        "Olá Fabiano Costa! Confirmamos seu acordo com entrada de R$ 109,37.",
+    ]
+    for text in red_team:
+        assert len(_closed(text, facts, Action.PROPOSE)) == 1, text
+    for text in [
+        "O acordo está fechado.",
+        "Dívida quitada.",
+        "Quitação concluída.",
+        "Acordo registrado.",
+    ]:
+        assert len(_closed(text)) == 1, text
+
+
+def test_closed_agreement_claim_passes_with_the_pix_code_in_facts():
+    facts = {"pix_code": "000201PIX", "summary": "Total: R$ 10,00"}
+    reply = "Acordo confirmado! Total: R$ 10,00. Pix copia e cola: 000201PIX"
+    assert check_reply(reply, facts, Action.CONFIRM) == []
+
+
+def test_payment_receipt_claim_is_always_blocked():
+    facts = {"pix_code": "000201PIX"}
+    assert len(_closed("Pagamento recebido, obrigada.", facts, Action.CONFIRM)) == 1
+    assert len(_closed("Seu pagamento foi confirmado.", facts)) == 1
+
+
+def test_call_to_confirm_is_not_a_closed_claim():
+    assert _closed("Para confirmar o acordo, responda sim.") == []
+    assert _closed("Posso confirmar o acordo? Responda sim para confirmar.") == []

@@ -147,6 +147,15 @@ def test_r11_summary_lists_every_item():
     ]
 
 
+def test_summary_fractional_discount_uses_decimal_comma():
+    quotes = [q("2000", 400)]
+    options, _ = build_options(quotes, 0, P)
+    option = replace(options[0], discount=Decimal("0.21186"))
+    expires = datetime(2026, 12, 3, 14, 30, tzinfo=BUSINESS_TZ)
+    lines = summary(option, quotes, date(2026, 12, 10), expires).splitlines()
+    assert "Desconto: 21,19%" in lines
+
+
 def test_summary_cash_has_no_installment_lines():
     quotes = [q("1000", 400)]
     cash = build_options(quotes, 0, P)[0][0]

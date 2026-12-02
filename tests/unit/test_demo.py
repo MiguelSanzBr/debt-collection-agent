@@ -96,3 +96,30 @@ def test_demo_human_and_opt_out_beat_identity_and_amounts_are_not_identity():
     assert _signals("12/03/1985 012 quero um humano")["intent"] == "human"
     assert _signals("12/03/1985 012 não me procure mais")["intent"] == "opt_out"
     assert _signals("pago 150 reais em 12/03/2027, 3x")["intent"] != "provide_identity"
+
+
+@pytest.mark.parametrize(
+    ("text", "amount"),
+    [
+        ("Consigo pagar 200 por mês", "200"),
+        ("posso 150 reais ao mês", "150"),
+        ("R$ 1.200,50 por mês", "1200.50"),
+        ("dá pra fazer 90/mês?", "90"),
+    ],
+)
+def test_demo_reads_monthly_amount(text, amount):
+    assert _signals(text) == {"intent": "monthly_amount", "monthly_amount": amount}
+
+
+def test_demo_negated_monthly_amount_is_reject():
+    assert _signals("não consigo 200 por mês")["intent"] == "reject"
+
+
+async def test_demo_monthly_amount_drives_the_options(settings):
+    service, _ = await make(settings, MODELS)
+    cid = await opened(service)
+    await service.handle(cid, "12/03/1985 012")
+    result = await service.handle(cid, "Consigo pagar 200 por mês")
+    assert isinstance(result, TurnResult)
+    assert result.decision["action"] == "present_options"
+    assert "R11" not in result.decision["rule_ids"]

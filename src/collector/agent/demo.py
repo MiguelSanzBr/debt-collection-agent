@@ -16,6 +16,7 @@ RULES: list[tuple[str, str]] = [
     ("opt_out", r"não me procure|nao me procure|\bpare\b"),
     ("human", r"\bhumano\b|\batendente\b"),
     ("accept", r"op[cç][aã]o\s*\d+"),
+    ("monthly_amount", r"(\d[\d.]*(?:,\d{1,2})?)\s*(?:reais\s*)?(?:por|ao|/)\s*m[eê]s"),
     ("prefer_installments", r"(\d+)\s*(?:vezes|x)\b"),
     ("prefer_cash", r"à vista|a vista"),
     ("price_objection", r"\bcaro\b|não tenho|nao tenho"),
@@ -41,6 +42,8 @@ def _signals(text: str) -> dict[str, Any]:
                 extra = {"option_number": int(n[0])}
             elif intent == "accept":
                 extra = {"confirmation_quote": m[0]}
+            elif intent == "monthly_amount":  # "1.200,50" -> "1200.50"
+                extra = {"monthly_amount": m[1].replace(".", "").replace(",", ".")}
             elif intent == "prefer_installments":
                 extra = {"installments": int(m[1])}
             return {"intent": intent, **extra}

@@ -51,7 +51,9 @@ sequenceDiagram
 1. **Trava e transação.** Um `asyncio.Lock` por conversa e uma transação no banco: duas abas não
    processam o mesmo turno ao mesmo tempo.
 2. **Conversa encerrada.** Se a fase é terminal (acordo fechado, retorno agendado, humano,
-   encerrada), a mensagem é gravada para um humano ver e a resposta é fixa. Nenhum LLM roda.
+   encerrada), a mensagem é gravada para um humano ver e a resposta é fixa. Nenhum LLM roda. A
+   exceção é o acordo fechado no modo conversado (D17): a assistente segue tirando dúvidas com os
+   dados do acordo, sem ferramentas que mudem algo.
 3. **Limites (R25).** Passou do teto de turnos ou de custo (`targets.yaml`): encaminha para humano.
 4. **Intérprete** (`agent/interpreter.py`). O modelo barato transforma a mensagem em `Signals`. Se a
    saída for inválida ou a intenção for `other`, escala para o modelo forte. Se o forte também

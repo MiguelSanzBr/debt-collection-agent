@@ -145,6 +145,9 @@ def _negotiate(messages: list[ModelMessage]) -> ModelResponse:
     if not returns:  # first request of the turn: one tool for what the message asks
         prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))
         payload = json.loads(str(prompt.content))
+        if payload["fase"] == "agreement_closed":  # nothing to decide: the agreement as confirmed
+            done = Decision(Action.CONFIRM, (), None, "", {}, payload["contexto"])
+            return ModelResponse(parts=[TextPart(template_reply(done, {}))])
         name, args = _tool_call(_signals(payload["mensagem"], payload["fase"]), payload["fase"])
         return ModelResponse(parts=[ToolCallPart(name, args)])
     result: dict[str, Any] = dict(returns[-1]) if isinstance(returns[-1], dict) else {}

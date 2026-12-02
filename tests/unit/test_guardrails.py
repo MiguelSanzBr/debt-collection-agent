@@ -337,3 +337,42 @@ def test_first_offer_must_name_the_creditor_and_the_debt_values():
 def test_model_control_tokens_never_reach_the_debtor():
     text = "<|channel|>commentary to=functions?Você tem 10% de desconto à vista."
     assert "model_control_token" in check_reply(text, {"d": "10%"})
+
+
+def _claims(text: str, done: set[Action]) -> list[str]:
+    return [v for v in check_reply(text, {}, None, done) if v.startswith("action_without_decision")]
+
+
+def test_claimed_actions_need_the_decision_that_did_them():
+    # a weak model wrote this to "já paguei" without calling any tool
+    paid = "Registramos que você já pagou. Vou encaminhar para a equipe; entraremos em contato."
+    assert _claims(paid, set()) == [
+        "action_without_decision:vou encaminhar",
+        "action_without_decision:entraremos em contato",
+        "action_without_decision:registramos",
+    ]
+    assert _claims(paid, {Action.HANDOFF}) == []
+    assert _claims("Agendado! Entraremos em contato em 10/12/2026.", {Action.CALLBACK}) == []
+    assert _claims("Sua proposta foi registrada para a equipe.", {Action.COUNTEROFFER}) == []
+    assert _claims("Sua conversa já foi encaminhada.", {Action.CALLBACK}) == [
+        "action_without_decision:encaminhada"
+    ]
+    assert [v for v in check_reply(paid, {}) if v.startswith("action")] == []  # not asked
+
+
+def test_offering_an_action_is_not_claiming_it():
+    for offer in (
+        "Posso te encaminhar para alguém da equipe, se preferir.",
+        "Quer que eu agende um retorno?",
+        "Entendido, não vamos mais entrar em contato por aqui.",
+        "Se quiser, posso transferir você para um atendente.",
+    ):
+        assert _claims(offer, set()) == [], offer
+
+
+def test_a_reply_stuck_in_a_loop_is_rejected():
+    loop = "Entendido, a equipe vai verificar. " + "(fim da conversa) (stop) " * 3
+    assert "degenerate_repetition" in check_reply(loop, {})
+    # the same discount on three options is a normal reply, not a loop
+    three = "À vista (15% de desconto), em 6x (15% de desconto) ou em 12x (15% de desconto)."
+    assert check_reply(three, {"d": "15%"}) == []

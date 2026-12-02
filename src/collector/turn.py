@@ -15,13 +15,13 @@ from sqlalchemy.exc import IntegrityError
 
 from collector.agent.guardrails import check_reply
 from collector.agent.interpreter import InterpretError, InterpretResult, interpret
-from collector.agent.negotiator import negotiate
+from collector.agent.negotiator import negotiate, tidy
 from collector.agent.replies import template_reply
 from collector.agent.writer import HISTORY_BUDGET_TOKENS, WriteResult, write_reply
 from collector.application.actions import TurnContext, apply, build_state
 from collector.domain.clock import Clock, local_now
 from collector.domain.eligibility import opening_reasons
-from collector.domain.engine import Action, Decision, decide, option_facts
+from collector.domain.engine import Action, Decision, debt_facts, decide, option_facts
 from collector.domain.models import AuditEvent, Conversation, Message, UsageRow
 from collector.domain.offers import summary
 from collector.domain.phases import PAUSED, TERMINAL, Phase, Trigger, transition
@@ -54,6 +54,12 @@ CLOSED_REPLIES = {  # after the end, a fixed reply that fits how it ended (pipel
     "por aqui.",
     Phase.AGREEMENT_CLOSED: "Seu acordo já está fechado. Se precisar de algo mais, entre em "
     "contato conosco.",
+}
+# what was already done when the turn began: the assistant may say so ("já foi encaminhada")
+DONE_BEFORE = {
+    Phase.HUMAN_HANDOFF: Action.HANDOFF,
+    Phase.CALLBACK_SCHEDULED: Action.CALLBACK,
+    Phase.AGREEMENT_CLOSED: Action.CONFIRM,
 }
 log = structlog.get_logger(__name__)
 
@@ -319,7 +325,9 @@ class TurnService:
                 write = None
         facts = {**decision.facts, **extra}
         reply = write.text if write else ""
-        violations = [] if fixed_text else check_reply(reply, facts, decision.action)
+        violations = (
+            [] if fixed_text else check_reply(reply, facts, decision.action, {decision.action})
+        )
         if not write or violations:
             try:
                 reply = template_reply(decision, extra)
@@ -411,16 +419,20 @@ class TurnService:
             rows = await store.list_decisions(conv.id)
             return next((dict(d.facts) for d in reversed(rows) if d.action == "confirm"), {})
         facts = option_facts(conv.presented_options)
-        if conv.phase in PAUSED:  # why it paused, in plain words (no rule ids)
+        p = await store.open_proposal(conv.id)
+        if conv.phase not in PAUSED and not p:
+            return facts
+        debts = await store.list_debts(conv.debtor_id)
+        today = local_now(self.clock).date()
+        state = build_state(conv, await self._debtor(store, conv), debts, p, self.policy,
+                            today, "")  # fmt: skip
+        if conv.phase in PAUSED:  # why it paused, in plain words (no rule ids), and the debt
             rows = await store.list_decisions(conv.id)
             ended = (conv.outcome or "").split(":")[0]  # "callback:2026-12-10" -> "callback"
             why = next((d.explanation for d in reversed(rows) if d.action == ended), "")
             facts["situacao"] = why.split(": ", 1)[-1]
-        if p := await store.open_proposal(conv.id):
-            debts = await store.list_debts(conv.debtor_id)
-            today = local_now(self.clock).date()
-            state = build_state(conv, await self._debtor(store, conv), debts, p, self.policy,
-                                today, "")  # fmt: skip
+            facts |= {k: v for k, v in debt_facts(state).items() if v}  # none once disputed
+        if p:
             facts["proposta_aberta"] = summary(p.option, list(state.quotes), p.first_due,
                                                p.expires_at)  # fmt: skip
         return facts
@@ -497,7 +509,7 @@ class TurnService:
                     history_budget_tokens=rt.get("history_budget_tokens", HISTORY_BUDGET_TOKENS),
                     model=self.models.get("negotiator"), sink=sink,
                 )  # fmt: skip
-            written = result.text.replace("**", "")  # plain text: WhatsApp-style, no markdown
+            written = tidy(result.text, text)
         except Exception as exc:  # noqa: BLE001 - see below: R25 or the engine's own text
             if broken or not decisions:  # a failed decision, or nothing decided: hand off
                 log.exception("negotiation_failed", trace_id=trace_id, conversation_id=conv.id)
@@ -518,7 +530,7 @@ class TurnService:
         if (
             not decisions
             and conv.phase in CONVERSING  # after the agreement there is nothing to decide
-            and (written is None or check_reply(written, context, None))
+            and (written is None or check_reply(written, context, None, ()))
         ):
             # the assistant answered without asking the engine and the guardrail rejected it (a
             # weak model guessing): the engine reads the message itself, as in the pipeline
@@ -554,7 +566,10 @@ class TurnService:
             reply = template_reply(*proposal)
         else:
             if written is not None:
-                violations = check_reply(written, facts, last[0].action if last else None)
+                done = {d.action for d, _ in decisions} | (
+                    {DONE_BEFORE[before[0].phase]} if before[0].phase in DONE_BEFORE else set()
+                )
+                violations = check_reply(written, facts, last[0].action if last else None, done)
             if written is not None and not violations:
                 reply = written
             elif not last and conv.phase in PAUSED:  # nothing decided: the pause, as before

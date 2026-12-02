@@ -71,7 +71,8 @@ sequenceDiagram
    abertura, e diz exatamente o que falta ("falta a data de nascimento completa… assim: “Nasci em
    DD/MM/AAAA”") ou traz o resumo inteiro com "responda “sim” que eu confirmo".
 8. **Guardrail** (`agent/guardrails.py` → `check_reply()`). Confere o texto contra os fatos: valor,
-   percentual, data, canal de pagamento, link e afirmação de acordo sem origem nos fatos reprovam;
+   percentual, data, canal de pagamento, link e afirmação de acordo sem origem nos fatos reprovam,
+   assim como texto em laço;
    a oferta precisa citar um valor das opções (a primeira, também o credor e os valores original e
    atualizado da dívida, R11), a confirmação o Pix; há um
    léxico de pressão proibido
@@ -93,9 +94,11 @@ conversa com ferramentas (`agent/negotiator.py`, `turn.py` → `_negotiate()`):
 3. Cada ferramenta vira `Signals` para `decide()` e `apply()`: o motor confere a identidade,
    decide, grava a decisão e devolve os fatos. Depois de um encaminhamento ou encerramento, as
    ferramentas recusam.
-4. A resposta da assistente passa pelo guardrail contra os fatos das ferramentas e as condições na
-   mesa; reprovada, vale o texto padrão da última decisão (ou o pedido de identidade). A proposta
-   sai com o resumo fixo (R18).
+4. A resposta da assistente sai em texto simples (`tidy()`: sem lista, crase nem cumprimento
+   repetido) e passa pelo guardrail contra os fatos das ferramentas e as condições na mesa; dizer
+   que encaminhou, agendou ou registrou exige a decisão que fez isso. Reprovada sem nenhuma decisão,
+   o motor lê a mensagem sozinho; com decisão, vale o texto padrão da última (ou o pedido de
+   identidade). A proposta sai com o resumo fixo (R18).
 5. Falha do modelo antes de qualquer decisão vira encaminhamento a humano (R25).
 
 ## 3. Fases da conversa

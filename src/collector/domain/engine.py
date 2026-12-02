@@ -160,8 +160,17 @@ def normalize_birth_date(text: str, today: date) -> date | None:
     return _parse_date(text, lambda y: y + (1900 if y > today.year % 100 else 2000))
 
 
-def normalize_future_date(text: str) -> date | None:
-    return _parse_date(text, lambda y: 2000 + y)
+def normalize_future_date(text: str, today: date) -> date | None:
+    def parse(t: str) -> date | None:
+        return _parse_date(t, lambda y: 2000 + y)
+
+    if (when := parse(text)) is not None:
+        return when
+    # no year ("10/12", "dia 10 de dezembro"): the next time that day comes
+    this_year = parse(f"{text} {today.year}")
+    if this_year is None or this_year >= today:
+        return this_year
+    return parse(f"{text} {today.year + 1}")
 
 
 def normalize_cpf_prefix(text: str) -> str | None:
@@ -497,7 +506,7 @@ def _present(
 
 
 def _callback(state: EngineState, signals: Signals, today: date, max_days: int) -> Decision:
-    when = normalize_future_date((signals.callback_date or "").strip())
+    when = normalize_future_date((signals.callback_date or "").strip(), today)
     if when is None or not today < when <= today + timedelta(days=max_days):
         return _decision(
             Action.CLARIFY,
@@ -580,7 +589,9 @@ def _accept(
             "condições recalculadas; apresenta as opções válidas agora",
         )
     raw_due = (signals.first_due_date or "").strip()
-    first_due = normalize_future_date(raw_due) if raw_due else _default_first_due(policy, today)
+    first_due = (
+        normalize_future_date(raw_due, today) if raw_due else _default_first_due(policy, today)
+    )
     limit = today + timedelta(days=policy.max_first_due_days)
     if first_due is None or not today <= first_due <= limit:
         return _decision(

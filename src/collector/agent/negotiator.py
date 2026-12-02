@@ -3,6 +3,7 @@ request to the engine, which decides and validates (D1). Amounts reach the debto
 tool results and the context, and the guardrail checks the reply against them."""
 
 import json
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -200,6 +201,25 @@ def build_agent(model: Model | str, instructions: str, settings: Any) -> Agent[D
         return await _call(ctx, Intent.OPT_OUT)
 
     return agent
+
+
+_GREETING = re.compile(
+    r"^\s*(?i:ol[áa]|oi|bom dia|boa tarde|boa noite)\b(?:,?\s+[A-ZÁÉÍÓÚÂÊÔ][a-záéíóúâêôãõç]+)?"
+    r"\s*[!.,]\s*(?:(?i:tudo bem)\s*\?\s*)?"
+)
+_GREETS = re.compile(r"(?i)^\s*(?:ol[áa]|oi|opa|bom dia|boa tarde|boa noite)\b")
+_BULLET = re.compile(r"(?m)^[ \t]*(?:[-–•*]|\d+[.)])[ \t]+")
+
+
+def tidy(reply: str, debtor_message: str) -> str:
+    """WhatsApp-style plain text: no markdown, bullets or code marks; a greeting only back to
+    one (the opening already greeted)."""
+    text = _BULLET.sub("", reply.replace("**", "").replace("`", ""))
+    text = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", text)).strip()
+    if not _GREETS.match(debtor_message):
+        text = _GREETING.sub("", text, count=1)
+        text = text[:1].upper() + text[1:]
+    return text
 
 
 async def negotiate(

@@ -12,7 +12,8 @@ redator → guardrail**. O LLM interpreta e escreve; quem decide é código.
 - **Motor de decisão** (`domain/engine.py`): código puro e determinístico; decide ação, regras e fatos.
 - **Redator** (`agent/writer.py`): LLM principal que escreve a resposta usando só os fatos liberados.
 - **Guardrail** (`agent/guardrails.py`): confere contra os fatos valores, percentuais, datas, canais e
-  links e afirmação de acordo; exige o total na proposta e o Pix na confirmação; barra o léxico de R10.
+  links e afirmação de acordo; exige o total na proposta e o Pix na confirmação; barra o léxico de R10,
+  a ação dita como feita (encaminhar, agendar, registrar) sem a decisão que a fez e o texto em laço.
 - **Política** (`policies/`): YAML versionado com os números de negócio; o motor só lê dele.
 
 ## Regras de negócio
@@ -391,8 +392,15 @@ termina com uma pergunta que já prepara a proposta; urgência inventada ("só h
 consigo esse valor") continua barrada pelo R10, porque a condição vale até a proposta expirar. Uma
 condição que saiu da mesa (o à vista depois de um ajuste de entrada) volta pela ferramenta, na
 condição atual. Com a conversa passada à equipe ou com retorno agendado, a assistente também segue
-respondendo com o que estava na mesa e, se a pessoa pedir com as próprias palavras, retoma a
-negociação (R29).
+respondendo com o que estava na mesa (e a dívida) e, se a pessoa pedir com as próprias palavras,
+retoma a negociação (R29). Uma bateria de conversas completas contra o servidor
+(`scripts/e2e_conversations.py`, do jeito de quem testa e do jeito de quem escreve "qro pagar
+avista") achou o que os testes por regra não pegavam, e virou quatro ajustes: o guardrail recusa a
+ação dita sem a decisão ("registramos e vou encaminhar" para "já paguei", sem chamar ferramenta; o
+motor então lê a mensagem sozinho e encaminha de verdade) e o texto em laço; data sem ano ("me
+chama dia 10/12") vale a próxima vez que o dia chega; o texto sai limpo em código, sem lista, crase
+nem cumprimento repetido; e o prompt 0006 acolhe a desconfiança ("isso é golpe?"), trata "não
+lembro dessa loja" como dúvida e não como contestação e registra a contraproposta insistida.
 
 **Alternativas.** Manter intérprete → motor → redator e só soltar o redator (menos livre: a
 conversa continua presa a uma ação por turno); deixar o LLM negociar com a tabela de descontos no

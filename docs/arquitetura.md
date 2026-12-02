@@ -110,7 +110,7 @@ testado sem banco, sem rede e sem LLM, com cobertura de 100% (linhas e ramos).
 - `interpreter.py`: modelo barato; escala para o forte se a saída for inválida ou `other`.
 - `writer.py`: escreve só com os fatos liberados pela decisão.
 - `guardrails.py`: valores, percentuais, datas, canais de pagamento, links e afirmação de acordo
-  conferidos contra os fatos; léxico de pressão (R10).
+  conferidos contra os fatos; léxico de pressão (R10); ação dita sem a decisão e texto em laço.
 - `negotiator.py`: a assistente da negociação e suas ferramentas; cada uma vira `Signals` para o
   motor (D17).
 - `replies.py`: texto padrão por ação. `demo.py`: modelo por palavras-chave, sem rede (também

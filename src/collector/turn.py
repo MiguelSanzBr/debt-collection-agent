@@ -34,8 +34,8 @@ SAFE_REPLY = (
     "Desculpe, tive um problema para montar a resposta. Vou te passar para uma pessoa da equipe."
 )
 REDACTED = "[dados de identificação omitidos]"
-log = structlog.get_logger(__name__)
 CLOSED_REPLY = "Esta conversa foi encerrada. Se precisar de algo mais, entre em contato conosco."
+log = structlog.get_logger(__name__)
 
 
 def identity_verified(conv: Conversation) -> bool:

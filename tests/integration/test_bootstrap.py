@@ -6,6 +6,7 @@ from structlog.testing import capture_logs
 
 from collector.bootstrap import ROOT, build
 from collector.domain.clock import ShiftedClock, SystemClock
+from collector.observability.logging import configure_logging
 from collector.settings import Settings
 
 
@@ -34,6 +35,7 @@ async def test_env_example_copied_as_is_builds(
 
 async def test_clock_offset_warns_at_startup(tmp_path: Path) -> None:
     url = f"sqlite+aiosqlite:///{tmp_path / 't.db'}"
+    configure_logging()  # build() configures once; capture_logs must wrap the already-set config
     with capture_logs() as logs:
         container = await build(Settings(database_url=url, clock_offset_hours=-12))
     await container.engine.dispose()

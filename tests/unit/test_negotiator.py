@@ -371,3 +371,89 @@ async def test_cash_chosen_after_it_left_the_table_is_brought_back_and_proposed(
     assert proposal.option.kind == "cash"
     rules = [(d.action, d.rule_ids) for d in await store.list_decisions(cid)][-2:]
     assert rules == [("present_options", ("R15",)), ("propose", ("R18",))]
+
+
+# R29: after a handoff the assistant keeps talking and, if the debtor asks, negotiates again.
+async def disputed(settings, *after):
+    negotiator = agent(
+        [("contestar_divida", {"motivo": "não reconheço"})],
+        lambda rs: "Entendo, vou passar para a equipe analisar.",
+        *after,
+    )
+    service, store, cid = await identified(settings, negotiator)
+    r = await service.handle(cid, "Não reconheço essa dívida")
+    assert r.phase == Phase.HUMAN_HANDOFF
+    return service, store, cid
+
+
+async def _debts(store, cid):
+    return await store.list_debts(store.conversations[cid].debtor_id)
+
+
+async def test_after_a_handoff_the_assistant_answers_and_resumes_on_request(settings):
+    def answers(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        payload = _payload(messages)
+        on_table = payload["contexto"]
+        assert payload["fase"] == "human_handoff" and "contesta" in on_table["situacao"]
+        cash = next(k for k in on_table if k.startswith("option:cash:"))
+        pct = on_table["desconto:" + cash.removeprefix("option:")]
+        text = f"Se quiser pagar, dá {on_table[cash]}, com {pct} de desconto. Quer retomar?"
+        return ModelResponse(parts=[TextPart(text)])
+
+    service, store, cid = await disputed(
+        settings,
+        FunctionModel(answers),
+        [("voltar_a_negociar", {"trecho": "quero pagar"})],
+        lambda rs: f"Combinado, vamos lá: {first_option(rs)}. Posso preparar?",
+    )
+    assert {d.status for d in await _debts(store, cid)} == {"disputed"}
+    asked = await service.handle(cid, "mas se quiser pagar quanto tenho de desconto?")
+    assert asked.phase == Phase.HUMAN_HANDOFF and asked.reply.startswith("Se quiser pagar, dá à")
+    r = await service.handle(cid, "quero pagar sim")
+    assert r.phase == Phase.NEGOTIATION and r.reply.startswith("Combinado, vamos lá:")
+    rules = [(d.action, d.rule_ids) for d in await store.list_decisions(cid)][-2:]
+    assert rules == [("resume", ("R29",)), ("info", ("R11",))]
+    assert {d.status for d in await _debts(store, cid)} == {"open"}  # the debtor withdrew it
+    assert store.conversations[cid].outcome is None
+
+
+async def test_a_handoff_is_not_undone_in_the_same_turn(settings):
+    negotiator = agent(
+        [("falar_com_atendente", {}), ("voltar_a_negociar", {"trecho": "quero"})],
+        lambda rs: "Vou te passar para uma pessoa da equipe.",
+    )
+    service, store, cid = await identified(settings, negotiator)
+    r = await service.handle(cid, "quero falar com alguém")
+    assert r.phase == Phase.HUMAN_HANDOFF
+    assert [d.action for d in await store.list_decisions(cid)][-1] == "handoff"
+
+
+async def test_opting_out_still_works_after_a_handoff(settings):
+    service, store, cid = await disputed(
+        settings, [("parar_contato", {})], lambda rs: "Tudo bem, não vamos mais contatar você."
+    )
+    r = await service.handle(cid, "não me procure mais")
+    assert r.phase == Phase.CLOSED and store.debtors[store.conversations[cid].debtor_id].opted_out
+
+
+async def test_a_failing_assistant_after_a_handoff_keeps_the_fixed_reply(settings):
+    def boom(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        raise RuntimeError("provedor fora do ar")
+
+    service, store, cid = await disputed(settings, FunctionModel(boom))
+    r = await service.handle(cid, "e agora?")  # R25 cannot hand off twice: no crash
+    assert r.phase == Phase.HUMAN_HANDOFF and "equipe" in r.reply
+    kinds = [e.kind for e in await store.list_events(trace_id=r.trace_id)]
+    assert "message_after_close" in kinds  # still kept for the team
+
+
+async def test_a_yes_without_an_open_proposal_is_sent_back_to_prepare_one(settings):
+    negotiator = agent(
+        [("confirmar_acordo", {"trecho": "sim"})],  # "sim" to "posso preparar à vista?": retry
+        [("escolher_opcao", {"forma": "a_vista"})],
+        lambda rs: "resumo",
+    )
+    service, store, cid = await identified(settings, negotiator)
+    r = await service.handle(cid, "sim")
+    assert r.decision["action"] == "propose" and r.phase == Phase.AWAITING_CONFIRMATION
+    assert "clarify" not in [d.action for d in await store.list_decisions(cid)]

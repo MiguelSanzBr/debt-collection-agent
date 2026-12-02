@@ -52,8 +52,9 @@ sequenceDiagram
    processam o mesmo turno ao mesmo tempo.
 2. **Conversa encerrada.** Se a fase é terminal (acordo fechado, retorno agendado, humano,
    encerrada), a mensagem é gravada para um humano ver e a resposta é fixa. Nenhum LLM roda. A
-   exceção é o acordo fechado no modo conversado (D17): a assistente segue tirando dúvidas com os
-   dados do acordo, sem ferramentas que mudem algo.
+   exceção é o modo conversado (D17): no acordo fechado a assistente segue tirando dúvidas com os
+   dados do acordo, sem ferramentas que mudem algo; com a conversa passada à equipe ou com retorno
+   agendado, ela segue respondendo e retoma a negociação se a pessoa pedir (R29).
 3. **Limites (R25).** Passou do teto de turnos ou de custo (`targets.yaml`): encaminha para humano.
 4. **Intérprete** (`agent/interpreter.py`). O modelo barato transforma a mensagem em `Signals`. Se a
    saída for inválida ou a intenção for `other`, escala para o modelo forte. Se o forte também
@@ -139,6 +140,7 @@ Tudo abaixo é decidido pelo motor, com os números de `policies/retail/0001.yam
 | "Sim" com duas opções na mesa | pergunta qual | R16 |
 | "Sim" à proposta, em turno posterior e dentro da validade | fecha o acordo e gera o Pix da entrada | R19, R20 |
 | Contesta a dívida ou diz que já pagou | registra e passa para humano | R22 |
+| Depois de passar para humano ou agendar retorno, pede para negociar ("quero pagar") | a assistente retoma a negociação com as condições na mesa; uma contestação é retirada | R29 |
 | Fala de doença, desemprego, luto | muda o tom, libera parcelamento estendido e oferece humano | R12 |
 | Pede retorno em outra data | agenda e encerra a conversa | R27 |
 | Propõe algo fora da política ("faz por 500", "só 50 por mês") | oferece o mais próximo (o valor como entrada, o plano de menor parcela); se a pessoa insistir, registra a contraproposta para a equipe, avisa do retorno e a conversa segue | R28 |

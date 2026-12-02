@@ -104,7 +104,7 @@ def build_state(
 
 
 async def _set_status(
-    store: Store, debts: list[Debt], status: Literal["disputed", "in_agreement"]
+    store: Store, debts: list[Debt], status: Literal["open", "disputed", "in_agreement"]
 ) -> None:
     for d in debts:
         await store.save_debt(replace(d, status=status))
@@ -143,6 +143,8 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
         conv.vulnerable = True
     if trigger == Trigger.OPTED_OUT:
         debtor.opted_out = True
+    if trigger == Trigger.DEBTOR_RESUMED:  # open again: no longer closed, no outcome yet
+        conv.closed_at, conv.outcome = None, None
     if old_phase != conv.phase and conv.phase in TERMINAL:
         conv.closed_at = now
         conv.outcome = (
@@ -179,6 +181,11 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
         await _reject(store, open_proposal)
     if trigger == Trigger.DISPUTED:
         await _set_status(store, eligible, "disputed")
+    if trigger == Trigger.DEBTOR_RESUMED:  # the debtor withdrew the dispute by coming back (R29)
+        # shortcut: reopens every disputed debt of the debtor; link a dispute to its debts if
+        # one debtor ever disputes in two conversations
+        debts = await store.list_debts(debtor.id)
+        await _set_status(store, [d for d in debts if d.status == "disputed"], "open")
     if decision.action == Action.CONFIRM:
         if open_proposal is None:
             raise ValueError("CONFIRM without an open proposal")

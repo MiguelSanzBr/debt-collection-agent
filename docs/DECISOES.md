@@ -52,6 +52,7 @@ explicada. Valores de negócio vivem em `policies/retail/0001.yaml`.
 | R26 | Sobre negativação, só a baixa em até 5 dias úteis (Súmula 548/STJ); acordo é reconhecimento de dívida (CC art. 202, VI). | texto do resumo em `offers.py` | `unit/test_offers.py::test_r11_summary_lists_every_item` (exceção em `test_docs.py`) |
 | R27 | Retorno agendado: data futura, dentro do limite, encerra na fase de retorno. | motor | `unit/test_engine_negotiation.py::test_r27_callback_valid_and_invalid` |
 | R28 | Contraproposta do devedor: o que cabe na política é oferecido na hora; o que não cabe (total proposto, parcela abaixo do mínimo, prazo além do limite) recebe primeiro o mais próximo e, se a pessoa insistir, é registrado para a equipe responder, com aviso de retorno; a conversa segue com a assistente. Nada é precificado pelo devedor. | motor | `unit/test_engine_negotiation.py::test_r28_counteroffer_that_fits_is_offered_now`, `test_r28_counteroffer_outside_the_policy_is_saved_for_a_person` |
+| R29 | Depois de passar à equipe ou de agendar retorno, a assistente segue respondendo; se a pessoa pedir, com as próprias palavras, a negociação é retomada (uma contestação é retirada e a dívida volta a ficar aberta). Parar o contato continua valendo. | motor + `turn.py` | `unit/test_engine_negotiation.py::test_r29_debtor_resumes_negotiating_in_their_own_words`, `unit/test_negotiator.py::test_after_a_handoff_the_assistant_answers_and_resumes_on_request` |
 
 **R1, fronteira.** O enunciado diz "mais de 1 ano". Foi adotado hoje ≥ vencimento + 1 ano de
 calendário, então no aniversário exato a dívida já é elegível: uma diferença de um dia, decisão
@@ -389,7 +390,9 @@ pessoa disse, cita o desconto real de cada opção (o motor passa a expor `desco
 termina com uma pergunta que já prepara a proposta; urgência inventada ("só hoje", "se fechar hoje
 consigo esse valor") continua barrada pelo R10, porque a condição vale até a proposta expirar. Uma
 condição que saiu da mesa (o à vista depois de um ajuste de entrada) volta pela ferramenta, na
-condição atual.
+condição atual. Com a conversa passada à equipe ou com retorno agendado, a assistente também segue
+respondendo com o que estava na mesa e, se a pessoa pedir com as próprias palavras, retoma a
+negociação (R29).
 
 **Alternativas.** Manter intérprete → motor → redator e só soltar o redator (menos livre: a
 conversa continua presa a uma ação por turno); deixar o LLM negociar com a tabela de descontos no

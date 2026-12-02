@@ -93,6 +93,8 @@ def _clarify(facts: dict[str, str]) -> str:
         return (
             "Não consegui entender a data do retorno. Pode informar uma data futura (dd/mm/aaaa)?"
         )
+    if reason == "resume_unclear":
+        return "Quer que eu retome a negociação por aqui?"
     if reason == "installments_differ":
         summary = facts.get("summary", "")
         return f"O número de parcelas difere da proposta: {summary} Mantém essa ou escolhe outra?"
@@ -149,6 +151,7 @@ def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
         "Obrigada.",
         Action.CALLBACK: f"Combinado, entraremos em contato em {f.get('callback_date')}.",
         Action.OPT_OUT: "Entendido, não vamos mais entrar em contato por aqui. Obrigada.",
+        Action.RESUME: "Combinado, vamos retomar a negociação por aqui.",
     }
     text = texts[decision.action]
     return text + _offers(f) if decision.action == Action.INFO else text

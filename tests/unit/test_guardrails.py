@@ -332,3 +332,8 @@ def test_first_offer_must_name_the_creditor_and_the_debt_values():
         "Você pode pagar à vista por R$ 1.038,00."
     )
     assert check_reply(full, facts, Action.PRESENT_OFFER) == []
+
+
+def test_model_control_tokens_never_reach_the_debtor():
+    text = "<|channel|>commentary to=functions?Você tem 10% de desconto à vista."
+    assert "model_control_token" in check_reply(text, {"d": "10%"})

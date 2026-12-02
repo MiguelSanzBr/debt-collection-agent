@@ -133,4 +133,5 @@ def check_reply(text: str, facts: dict[str, str], action: Action | None = None) 
         ]
         + _closed_claims(_plain(text), "pix_code" in facts)
         + [f"date_without_source:{m[0]}" for m in _DATE.finditer(text) if m[0] not in source]
+        + (["model_control_token"] if "<|" in text else [])  # leaked chat-format markers
     )

@@ -91,8 +91,15 @@ def test_interpreter_0006_reads_down_payment_and_never_writes_blank_fields() -> 
 
 
 def test_negotiator_0004_closes_like_a_seller_without_false_urgency() -> None:
-    prompt = load_prompt("negotiator", REAL_ROOT, agent_name="Ana")
+    prompt = load_prompt("negotiator", REAL_ROOT, "0004", agent_name="Ana")
     assert prompt.id == "negotiator@0004"
     assert "Como fechar" in prompt.text and "Posso já preparar" in prompt.text
     assert "nunca invente prazo" in prompt.text and "R$ 922,66" in prompt.text  # $$ rendered
     assert "Use o histórico" in prompt.text and 'forma="a_vista"' in prompt.text
+
+
+def test_negotiator_0005_resumes_only_when_the_person_asks() -> None:
+    prompt = load_prompt("negotiator", REAL_ROOT, agent_name="Ana")
+    assert prompt.id == "negotiator@0005"
+    assert "chame voltar_a_negociar com o trecho exato" in prompt.text
+    assert "Nunca insista" in prompt.text

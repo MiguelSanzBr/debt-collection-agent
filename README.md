@@ -2,7 +2,7 @@
 
 Agente de IA que conversa com devedores de dívidas **vencidas há 1 ano ou mais**, negocia desconto
 e parcelamento dentro de uma política e fecha acordo com consentimento explícito. Dados e pagamento
-são simulados. Regras de negócio R1–R28, política (fictícia) e decisões D1–D17 (13; D11–D14 fundidos):
+são simulados. Regras de negócio R1–R29, política (fictícia) e decisões D1–D17 (13; D11–D14 fundidos):
 [`docs/DECISOES.md`](docs/DECISOES.md#regras-de-negócio). Onde fica cada coisa:
 [`docs/arquitetura.md`](docs/arquitetura.md); o caminho de um turno, da mensagem à resposta:
 [`docs/fluxo.md`](docs/fluxo.md).
@@ -160,7 +160,7 @@ memória, identidade por proxy, feriados, revisão jurídica):
 
 | Simulado | Fictício | Real e verificado |
 |---|---|---|
-| Pix e webhook de pagamento, devedores, CNPJ, devedor dos evals (LLM) | faixas de atraso, escada de descontos, juros e multa, feriados até 2027, nomes e valores | as regras R1–R28 e seus testes, a auditoria por turno, o guardrail, os evals e as evidências |
+| Pix e webhook de pagamento, devedores, CNPJ, devedor dos evals (LLM) | faixas de atraso, escada de descontos, juros e multa, feriados até 2027, nomes e valores | as regras R1–R29 e seus testes, a auditoria por turno, o guardrail, os evals e as evidências |
 
 As citações legais (CC, CDC, Súmula 548/STJ) são referências reais, não revisadas por advogado.
 
@@ -192,7 +192,7 @@ uv run collector eval --kind core --runs 1 --simulator anthropic:claude-haiku-5-
 
 Os testes não fazem chamadas de rede; o LLM é substituído por modelos de teste. O motor tem testes
 de propriedade (entrada + parcelas sempre soma o total) e `tests/test_docs.py` falha se uma regra
-R1–R28 ficar sem teste. Os evals decidem o resultado por checagens determinísticas sobre o banco,
+R1–R29 ficar sem teste. Os evals decidem o resultado por checagens determinísticas sobre o banco,
 conferidas por um oráculo reimplementado à parte (`src/evals/oracle.py`, mesmo autor); o juiz LLM só observa e nunca reprova
 sozinho. Conjunto cego (`test`): escrito só a partir da especificação e pré-registrado (os campos técnicos
 `knows_identity` e `min_turns` entraram depois; persona e expectativas ficaram intactas, detalhes no

@@ -13,6 +13,7 @@
   "prompts/negotiator/0002_atende_na_identificacao_e_segue_apos_contraproposta.md": "11a4a3f3feae6a6fa2dc0c5f28f4badbee930dcea45f6c13d0853d8bcb59f822",
   "prompts/negotiator/0003_segue_conversando_apos_o_acordo.md": "a4dc16be6fe78b44a87cd07c916cee6a1be4939cd43bb1ec47eecbef5b5aa171",
   "prompts/negotiator/0004_fecha_como_vendedora_sem_urgencia_falsa.md": "329a85cae7264945f6ae85a9f23fe0a3b2c62a8fb90930bfc6545ded3d2d1e49",
+  "prompts/negotiator/0005_retoma_a_negociacao_se_a_pessoa_pedir.md": "5a77efcfbb1a271dfcc814ed78386a8a992174c85084105c79255130575ba32b",
   "prompts/opening/0001_initial.md": "2be52fc2c0f7dcfff427582ee5fa3231de84e09d218efb990d1b0484df093d9d",
   "prompts/writer/0001_initial.md": "49c95e3603c13462db2d256cb512fa442d5ab78364d2c4b44f303776267f015b",
   "prompts/writer/0002_sem_explicacao_e_valores_inteiros.md": "80ec2247da54dc268c561653c98bb48cb6da692986151668684da9220f94d508",

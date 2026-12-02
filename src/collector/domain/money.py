@@ -24,5 +24,6 @@ class Money:
         return [Money(base)] * (n - 1) + [Money(base + rest)]
 
     def __str__(self) -> str:
-        reais, cents = divmod(self.cents, 100)
-        return f"R$ {reais:,}".replace(",", ".") + f",{cents:02d}"
+        reais, cents = divmod(abs(self.cents), 100)
+        sign = "-" if self.cents < 0 else ""
+        return f"R$ {sign}{reais:,}".replace(",", ".") + f",{cents:02d}"

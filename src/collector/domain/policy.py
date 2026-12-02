@@ -47,7 +47,9 @@ class Policy(BaseModel):
 
     @field_validator("contact_windows", mode="before")
     @classmethod
-    def _parse_windows(cls, v: dict[str, Any]) -> dict[str, Any]:
+    def _parse_windows(cls, v: Any) -> dict[str, Any]:
+        if not isinstance(v, dict) or not {"weekday", "saturday"} <= v.keys():
+            raise ValueError("contact_windows needs weekday and saturday")
         return {k: tuple(time.fromisoformat(t) for t in pair) for k, pair in v.items()}
 
 

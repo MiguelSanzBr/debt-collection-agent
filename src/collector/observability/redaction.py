@@ -33,4 +33,5 @@ def _redact(value: Any) -> Any:
 def redact_processor(
     logger: Any, method: str, event_dict: MutableMapping[str, Any]
 ) -> Mapping[str, Any]:
-    return _redact(event_dict)
+    redacted: Mapping[str, Any] = _redact(event_dict)
+    return redacted

@@ -7,8 +7,7 @@ test:
 lint:
 	uv run ruff check
 	uv run ruff format --check
-	uv run mypy --strict src/collector/domain
-	uv run mypy src/collector
+	uv run mypy --strict src/collector
 
 check: lint test
 

@@ -31,4 +31,5 @@ class Settings(BaseSettings):
 
 
 def load_targets(path: Path = Path("targets.yaml")) -> dict[str, Any]:
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+    targets: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return targets

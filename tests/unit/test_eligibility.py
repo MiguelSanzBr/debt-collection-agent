@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pytest
@@ -68,3 +69,13 @@ def test_r3_contact_window_in_business_tz(day, hm, expected):
 
 def test_r4_opt_out_blocks():
     assert contact_reasons(at("2026-12-04", "10:00"), True, POLICY) == ["opt_out"]
+
+
+def test_updated_balance_rounds_once():
+    # R$ 1,01 por 44 dias: 101 + 2,02 + 1,4813... = 104,5013... centavos -> 105.
+    # Arredondar multa (2) e juros (1) separadamente daria 104.
+    exact = Decimal(101) * (1 + Decimal("0.02") + Decimal("0.01") * 44 / 30)
+    assert updated_balance(Money.of("1.01"), 44, POLICY) == Money(
+        int(exact.to_integral_value(ROUND_HALF_UP))
+    )
+    assert updated_balance(Money.of("1.01"), 44, POLICY) == Money(105)

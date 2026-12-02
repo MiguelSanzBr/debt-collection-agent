@@ -4,7 +4,9 @@ import pytest
 from structlog.testing import capture_logs
 
 from collector.agent.demo import _signals, demo_model
+from collector.agent.replies import template_reply
 from collector.bootstrap import build
+from collector.domain.engine import MISSING, Action, Decision
 from collector.domain.phases import Phase
 from collector.observability.logging import configure_logging
 from collector.settings import Settings
@@ -131,8 +133,13 @@ async def test_demo_monthly_amount_drives_the_options(settings):
         ("1913 e 143", "1913", "143"),
         ("nasci em 1978 e meu digitos são 234", "1978", "234"),
         ("25/7/78 cpf 234", "25/7/78", "234"),
-        ("234 25-07-1978", "25-07-1978", "234"),
-        ("meu cpf é 234.567.890-00 nasci 25 07 1978", "25 07 1978", "234.567.890-00"),
+        ("234 25-07-1978", "25/07/1978", "234"),
+        ("meu cpf é 234.567.890-00 nasci 25 07 1978", "25/07/1978", "234.567.890-00"),
+        ("12 03 e 1985", "12/03/1985", None),
+        ("meu digitos são 012", None, "012"),
+        ("12 de março de 1985, cpf 012", "12/03/1985", "012"),
+        ("cpf começa 0123", None, "0123"),
+        ("dia 12 mes 3 ano 85 e 012", "12/3/85", "012"),
         ("25071978 234", "25071978", "234"),
         ("1978-07-25 e 234", "1978-07-25", "234"),
         ("so lembro 234", None, "234"),
@@ -156,3 +163,28 @@ async def test_demo_sloppy_identity_says_what_is_missing(settings):
     assert isinstance(result, TurnResult)
     assert result.decision["action"] == "ask_identity"
     assert "data de nascimento completa" in result.reply and "DD/MM/AAAA" in result.reply
+
+
+async def test_demo_identity_split_across_messages(settings):
+    service, _ = await make(settings, MODELS)
+    cid = await opened(service)  # d1: 12/03/1985, CPF 012
+    first = await service.handle(cid, "meu digitos são 012")
+    assert isinstance(first, TurnResult) and "data de nascimento completa" in first.reply
+    assert "CPF" not in first.reply.split("assim")[0]  # does not ask for the CPF again
+    second = await service.handle(cid, "12 03 e 1985")
+    assert isinstance(second, TurnResult) and second.decision["action"] == "present_offer"
+
+
+@pytest.mark.parametrize(
+    ("faltou", "text"),
+    [
+        (MISSING[0], "falta a data de nascimento completa (dia, mês e ano). Pode mandar assim: "
+         "“Nasci em DD/MM/AAAA”."),
+        (MISSING[1], "faltam os 3 primeiros dígitos do CPF. Pode mandar assim: "
+         "“Meu CPF começa com XXX”."),
+        (" e ".join(MISSING), "faltam a data de nascimento completa (dia, mês e ano) e os 3"),
+    ],
+)  # fmt: skip
+def test_identity_reply_asks_only_for_what_is_missing(faltou, text):
+    decision = Decision(Action.ASK_IDENTITY, ("R6",), None, "", {}, {"faltou": faltou})
+    assert text in template_reply(decision, {})

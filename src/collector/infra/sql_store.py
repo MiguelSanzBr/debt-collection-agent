@@ -19,6 +19,7 @@ from sqlalchemy import (
     Table,
     TypeDecorator,
     event,
+    false,
     select,
     text,
 )
@@ -178,6 +179,8 @@ conversations = Table(
     Column("outcome", String),
     Column("created_at", UtcDateTime, nullable=False),
     Column("closed_at", UtcDateTime),
+    Column("birth_confirmed", Boolean, nullable=False, server_default=false()),
+    Column("cpf_confirmed", Boolean, nullable=False, server_default=false()),
 )
 # one active conversation per debtor, enforced by the database: the check in TurnService.open
 # reads before it writes, so two concurrent opens on Postgres could both pass it

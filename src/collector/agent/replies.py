@@ -1,4 +1,4 @@
-from collector.domain.engine import Action, Decision
+from collector.domain.engine import MISSING, Action, Decision
 
 
 def _listed(facts: dict[str, str], prefix: str) -> str:
@@ -43,17 +43,17 @@ def _payment(facts: dict[str, str]) -> str:
 
 
 EXAMPLE = "“Nasci em DD/MM/AAAA e meu CPF começa com XXX”"
+ONLY_EXAMPLE = {MISSING[0]: "“Nasci em DD/MM/AAAA”", MISSING[1]: "“Meu CPF começa com XXX”"}
 
 
 def _ask_identity(facts: dict[str, str]) -> str:
     if faltou := facts.get("faltou"):
-        return (
-            f"Ainda não consegui confirmar: faltou {faltou}. Envie tudo na mesma mensagem, "
-            f"assim: {EXAMPLE}."
-        )
+        example = ONLY_EXAMPLE.get(faltou, EXAMPLE)
+        verb = "falta" if faltou == MISSING[0] else "faltam"  # "os 3 dígitos" is plural
+        return f"Ainda não consegui confirmar: {verb} {faltou}. Pode mandar assim: {example}."
     return (
-        "Para continuar, preciso confirmar sua identidade. Envie, na mesma mensagem, sua "
-        f"data de nascimento completa e os 3 primeiros dígitos do CPF, assim: {EXAMPLE}."
+        "Para continuar, preciso confirmar sua identidade. Envie sua data de nascimento "
+        f"completa e os 3 primeiros dígitos do CPF, assim: {EXAMPLE}."
     )
 
 

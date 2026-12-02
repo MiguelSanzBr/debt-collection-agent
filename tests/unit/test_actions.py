@@ -190,6 +190,13 @@ async def test_apply_locked_sets_locked_until():
     assert conv.verification_attempts == 1 and conv.phase == Phase.CLOSED
 
 
+async def test_apply_remembers_which_identity_pieces_matched():
+    store, ctx = await make(Phase.IDENTIFICATION)
+    await apply(decision(Action.ASK_IDENTITY, identity_known=(False, True)), ctx)
+    conv = await store.get_conversation("c1")
+    assert (conv.birth_confirmed, conv.cpf_confirmed) == (False, True)
+
+
 async def test_apply_identity_failed_counts_attempt_and_keeps_phase():
     store, ctx = await make(Phase.IDENTIFICATION)
     await apply(decision(Action.IDENTITY_FAILED), ctx)

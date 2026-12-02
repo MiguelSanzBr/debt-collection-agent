@@ -1,5 +1,5 @@
 import {
-  OPENING_WHY, authorLabel, blockReasons, brDate, costRows, filled, decisionText, filterEvents, formatMs, formatUsd, isDebtor,
+  OPENING_WHY, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs, formatUsd, isDebtor,
   paths, phaseLabel, shortcutTexts, timeline, totalsText, usageTotals,
 } from "./lib.mjs";
 
@@ -322,6 +322,62 @@ $("chat-form").addEventListener("submit", (event) => {
   $("message-input").value = "";
   sendMessage(text);
 });
+
+// ---------- Painéis redimensionáveis ----------
+const shell = document.querySelector(".app-shell");
+const PANELS = {
+  sidebar: { cssVar: "--sidebar-w", el: document.querySelector(".sidebar"), other: "dev" },
+  dev: { cssVar: "--dev-w", el: $("dev-panel"), other: "sidebar" },
+};
+const store = {  // per-viewer convenience: the page works the same without it
+  get: (key) => { try { return localStorage.getItem(key); } catch { return null; } },
+  set: (key, value) => { try { localStorage.setItem(key, value); } catch { /* sem storage */ } },
+  drop: (key) => { try { localStorage.removeItem(key); } catch { /* sem storage */ } },
+};
+
+function resizeTo(panel, pointerX) {
+  const { cssVar, other } = PANELS[panel];
+  const otherWidth = PANELS[other].el.getBoundingClientRect().width;
+  const px = panelWidth(panel, pointerX, shell.getBoundingClientRect(), otherWidth);
+  shell.style.setProperty(cssVar, `${px}px`);
+  store.set(`panel:${panel}`, String(px));
+}
+
+// pointer position that would give `panel` this width
+const edgeAt = (panel, width) => {
+  const r = shell.getBoundingClientRect();
+  return panel === "sidebar" ? r.left + width : r.right - width;
+};
+
+document.querySelectorAll(".resizer").forEach((handle) => {
+  const panel = handle.dataset.panel;
+  const done = () => document.body.classList.remove("resizing");
+  handle.addEventListener("pointerdown", (e) => {
+    handle.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (handle.hasPointerCapture(e.pointerId)) resizeTo(panel, e.clientX);
+  });
+  handle.addEventListener("pointerup", done);
+  handle.addEventListener("lostpointercapture", done);
+  handle.addEventListener("dblclick", () => {  // back to the default width
+    shell.style.removeProperty(PANELS[panel].cssVar);
+    store.drop(`panel:${panel}`);
+  });
+  handle.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 24, ArrowLeft: -24 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const width = PANELS[panel].el.getBoundingClientRect().width;
+    resizeTo(panel, edgeAt(panel, width + (panel === "sidebar" ? step : -step)));
+  });
+});
+
+for (const panel of Object.keys(PANELS)) {
+  const saved = Number(store.get(`panel:${panel}`));
+  if (saved) resizeTo(panel, edgeAt(panel, saved));  // clamped to this window
+}
 
 $("session-api-url").textContent = window.location.origin;
 renderFilters();

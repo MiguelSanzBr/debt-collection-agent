@@ -103,7 +103,7 @@ def test_r15_monthly_amount_fit():
     d = run(Intent.MONTHLY_AMOUNT, monthly_amount=Decimal("200"), down_payment=Decimal("300"))
     assert d.action == Action.PRESENT_OPTIONS and "R15" in d.rule_ids and d.trigger is None
     inst = [o for o in d.options if o.kind == "installments"]
-    assert [o.id for o in d.options][0] == "cash:0" and len(inst) == 1
+    assert len(d.options) == len(inst) == 1  # the plan that fits, not "option 1 or 2" again
     assert max(inst[0].installments) <= Money.of("200")
     assert inst[0].down_payment == Money.of("300")
     assert "missing" not in d.facts
@@ -297,11 +297,9 @@ def test_r19_confirm_requires_literal_quote():
 def test_accept_keeps_customized_down_payment():
     custom = _opts(monthly_amount=Money.of("300"), down_payment=Money.of("600"))
     shown = run(Intent.MONTHLY_AMOUNT, monthly_amount=Decimal("300"), down_payment=Decimal("600"))
-    assert shown.options == custom and custom[1].down_payment == Money.of("600")
+    assert shown.options == custom[1:] and custom[1].down_payment == Money.of("600")
     state = replace(NEG, presented_options=shown.options)
-    d = run(Intent.ACCEPT, state)  # cash + one installment: ambiguous
-    assert d.action == Action.CLARIFY
-    d = run(Intent.ACCEPT, state, installments=len(custom[1].installments))
+    d = run(Intent.ACCEPT, state)  # one plan on the table: "sim" proposes it
     assert d.action == Action.PROPOSE and d.options == (custom[1],)
     assert "Entrada: R$ 600,00" in d.facts["summary"]
     state = replace(AWAIT, last_debtor_message="sim")
@@ -316,7 +314,7 @@ def test_r27_callback_transition_from_awaiting():
 
 
 def test_clarify_lists_presented_options_no_trap():
-    shown = run(Intent.MONTHLY_AMOUNT, monthly_amount=Decimal("300"), down_payment=Decimal("600"))
+    shown = run(Intent.PREFER_INSTALLMENTS)  # 6x, 12x and 24x
     state = replace(NEG, presented_options=shown.options)
     clarify = run(Intent.ACCEPT, state)
     assert clarify.action == Action.CLARIFY and clarify.options == shown.options
@@ -709,3 +707,14 @@ def test_r16_options_from_yesterday_are_recalculated_not_clarified():
         "condições recalculadas; apresenta as opções válidas agora" in d.explanation and d.present
     )
     assert d.facts["option:inst:0:6"] != option_facts(NEG.presented_options)["option:inst:0:6"]
+
+
+def test_r15_asking_to_split_shows_only_installment_plans():
+    d = run(Intent.PREFER_INSTALLMENTS)  # "prefiro parcelar"
+    assert [len(o.installments) for o in d.options] == list(P.default_installment_counts)
+    assert all(o.kind == "installments" for o in d.options)
+    d = run(Intent.PREFER_INSTALLMENTS, down_payment=Decimal("680"))  # "680 e parcelo o resto"
+    assert d.options and all(
+        o.kind == "installments" and o.down_payment == Money.of("680") for o in d.options
+    )
+    assert d.facts["debtor_down_payment"] == "R$ 680,00"

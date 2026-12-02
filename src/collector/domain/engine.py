@@ -464,6 +464,8 @@ def _present(
             for o in options
             if o.kind == "installments" and len(o.installments) == signals.installments
         ] or options
+    # the debtor asked to split: the plans that fit, not the cash option again ("1 or 2?")
+    options = [o for o in options if o.kind == "installments"] or options
     extra = {"missing": ",".join(missing)} | _EXITS if missing else {}
     if signals.monthly_amount is not None:
         extra["debtor_monthly_amount"] = str(Money.of(signals.monthly_amount))

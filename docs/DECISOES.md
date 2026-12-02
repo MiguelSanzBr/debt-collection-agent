@@ -246,7 +246,10 @@ vai em cada chamada registrada e em cada acordo, e os evals comparam versões.
 `scripts/negotiation_battery.py` (35 frases de negociação): 0005 e 0006 empatam no total (99 de 105
 em três rodadas cada), mas o 0006 lê a entrada em todas as rodadas e o 0005 em nenhuma. Nas duas
 versões o modelo pequeno às vezes marca vulnerabilidade sem motivo. As rodadas oficiais com Claude
-são do 0005; `PROMPT_INTERPRETER_VERSION=0005` volta a ele.
+são do 0005; `PROMPT_INTERPRETER_VERSION=0005` volta a ele. Na mesma data, o redator 0005 troca o
+menu "Opção 1 / Opção 2" por frases de atendente e passa a responder primeiro ao valor que a pessoa
+propôs; também só foi visto no modelo local, e `PROMPT_WRITER_VERSION=0004` volta ao das rodadas
+oficiais.
 
 ## D9. Custo e roteamento de modelos (inclui o antigo D13)
 

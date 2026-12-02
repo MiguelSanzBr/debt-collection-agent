@@ -168,7 +168,8 @@ async def test_happy_path_cash_agreement(settings):
     assert {u.component for u in usage} == {"interpreter", "writer"}
     for r in results:
         rows = await store.list_usage(trace_id=r.trace_id)
-        assert {u.component for u in rows} == {"interpreter", "writer"}
+        fixed = r.decision["action"] == "propose"  # the proposal summary is fixed text (R18)
+        assert {u.component for u in rows} == {"interpreter"} | (set() if fixed else {"writer"})
         assert all(u.policy_version == P.version for u in rows)
     events = await store.list_events(trace_id=last.trace_id)
     assert {"phase_changed", "decision", "turn_completed"} <= {e.kind for e in events}
@@ -454,7 +455,9 @@ async def test_guardrail_replaces_invented_amount_with_template(settings):
     ]
     assert blocked and blocked[0].payload["violations"] == [
         "amount_without_source:123",
-        "missing_required:option",  # and it quoted none of the offered amounts
+        "missing_required:option",  # and it quoted none of the offered amounts,
+        "missing_required:creditor",  # nor the creditor and the debt values (R11)
+        "missing_required:debt",
     ]
 
 
@@ -489,11 +492,16 @@ async def test_writer_omitting_total_and_pix_falls_back_to_template(settings):
     assert [propose.decision["action"], confirm.decision["action"]] == ["propose", "confirm"]
     assert "Total: R$" in propose.reply and "conferir" not in propose.reply
     assert "PIX-" in confirm.reply and "conferir" not in confirm.reply
-    for r, key in [(propose, "summary"), (confirm, "pix_code")]:
-        events = [
-            e for e in await store.list_events(trace_id=r.trace_id) if e.kind == "guardrail_blocked"
+    blocked = {
+        r.decision["action"]: [
+            e.payload["violations"]
+            for e in await store.list_events(trace_id=r.trace_id)
+            if e.kind == "guardrail_blocked"
         ]
-        assert events[0].payload["violations"] == [f"missing_required:{key}"]
+        for r in (propose, confirm)
+    }
+    # the proposal is fixed text (no writer to block); the confirmation still goes through it
+    assert blocked == {"propose": [], "confirm": [["missing_required:pix_code"]]}
 
 
 CASH_DEAL = (
@@ -600,3 +608,19 @@ async def test_identity_turns_use_the_fixed_text_without_the_writer(settings):
     assert [u.component for u in rows] == ["interpreter"]
     kinds = [e.kind for e in await store.list_events(trace_id=r.trace_id)]
     assert "guardrail_blocked" not in kinds
+
+
+async def test_proposal_is_the_fixed_summary_with_a_clear_yes(settings):
+    # a weak writer dropped the first due date and the "reply yes" question from the summary
+    models = {
+        "interpreter": interpreter(IDENTITY, {"intent": "prefer_cash"}, {"intent": "accept"}),
+        "writer": writer(invent="Opção 1: total R$ 1.038,00."),
+    }
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    for text in ("12/03/1985 e 012", "quero à vista"):
+        await service.handle(cid, text)
+    r = await service.handle(cid, "pode ser")
+    assert r.decision["action"] == "propose"
+    assert r.reply.startswith("Perfeito! Confira o resumo do acordo:\nValor original:")
+    assert r.reply.endswith("responda “sim” que eu confirmo.")

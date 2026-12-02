@@ -62,12 +62,15 @@ sequenceDiagram
 6. **Aplicação** (`application/actions.py` → `apply()`). Executa a decisão: muda a fase, conta
    tentativas de identificação, cria ou rejeita proposta, fecha acordo, gera o Pix e grava a
    decisão auditável. Se algo falhar, desfaz o que gravou e encaminha para humano.
-7. **Redator** (`agent/writer.py`). Escreve a resposta só com os fatos da decisão. Nos turnos de
-   identificação (pedir, errou, bloqueou; R6/R7) não há LLM: o texto é o padrão, como a abertura, e
-   diz exatamente o que falta ("falta a data de nascimento completa… assim: “Nasci em DD/MM/AAAA”").
+7. **Redator** (`agent/writer.py`). Escreve a resposta só com os fatos da decisão, em tom de
+   atendente: opções em frase corrida, sem menu numerado. Nos turnos de identificação (pedir, errou,
+   bloqueou; R6/R7) e na proposta (resumo completo, R18) não há LLM: o texto é o padrão, como a
+   abertura, e diz exatamente o que falta ("falta a data de nascimento completa… assim: “Nasci em
+   DD/MM/AAAA”") ou traz o resumo inteiro com "responda “sim” que eu confirmo".
 8. **Guardrail** (`agent/guardrails.py` → `check_reply()`). Confere o texto contra os fatos: valor,
    percentual, data, canal de pagamento, link e afirmação de acordo sem origem nos fatos reprovam;
-   a oferta precisa citar um valor das opções, a proposta o total e a confirmação o Pix; há um
+   a oferta precisa citar um valor das opções (a primeira, também o credor e os valores original e
+   atualizado da dívida, R11), a confirmação o Pix; há um
    léxico de pressão proibido
    (R10). Reprovado → texto padrão da ação (`replies.py`), que passa pelo mesmo guardrail; se até o
    padrão falhar, sai `SAFE_REPLY`.
@@ -111,7 +114,7 @@ Tudo abaixo é decidido pelo motor, com os números de `policies/retail/0001.yam
 | Mandou só parte ("012", depois "12 03 e 1985") ou algo ilegível ("1985") | guarda só "data conferiu" / "CPF conferiu" (nunca o dado) e pede o que falta, sem gastar tentativa | R6, R7 |
 | Errou os dados | gasta uma de 3 tentativas; na terceira, bloqueia por 24 h | R7 |
 | "Tá caro", "não consigo" | desce um degrau de desconto por objeção; o último degrau é só à vista e nunca é anunciado | R14 |
-| "Consigo pagar 200 por mês", "em 12x", "à vista", "dou 800 de entrada e parcelo o resto" | refaz as opções para caber no pedido, dentro da política; entrada grande ganha o maior número de parcelas que respeita o mínimo | R15 |
+| "Consigo pagar 200 por mês", "em 12x", "à vista", "dou 800 de entrada e parcelo o resto" | refaz as opções para caber no pedido, dentro da política; entrada grande ganha o maior número de parcelas que respeita o mínimo; quem pede para parcelar vê só os parcelamentos que cabem, sem repetir o à vista | R15 |
 | Escolhe uma opção válida | cria a proposta com resumo completo e validade de 48 h | R11, R16, R18 |
 | "Sim" com duas opções na mesa | pergunta qual | R16 |
 | "Sim" à proposta, em turno posterior e dentro da validade | fecha o acordo e gera o Pix da entrada | R19, R20 |

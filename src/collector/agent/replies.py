@@ -1,10 +1,37 @@
 from collector.domain.engine import MISSING, Action, Decision
 
 
-def _listed(facts: dict[str, str], prefix: str) -> str:
-    label = "Opção" if prefix == "option:" else "Dívida"  # numbered as the interpreter context does
-    items = [v for k, v in facts.items() if k.startswith(prefix)]
-    return "; ".join(f"{label} {i}: {v}" for i, v in enumerate(items, 1))
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else "; ".join(items[:-1]) + " ou " + items[-1]
+
+
+def _options(facts: dict[str, str]) -> list[tuple[str, str]]:
+    # keys "option:cash:0" / "option:inst:0:6", in the order the interpreter numbers them
+    return [(k.split(":")[1], v) for k, v in facts.items() if k.startswith("option:")]
+
+
+def _choices(facts: dict[str, str]) -> str:
+    """Options as a sentence a person would say, not an "Opção 1 / Opção 2" menu."""
+    options = _options(facts)
+    if not options:
+        return ""
+    if all(kind == "inst" for kind, _ in options):
+        return "parcelar assim: " + _join([text for _, text in options])
+    return _join([("pagar " if kind == "cash" else "parcelar com ") + t for kind, t in options])
+
+
+def _question(facts: dict[str, str]) -> str:
+    return (
+        "Posso preparar a proposta?" if len(_options(facts)) == 1 else "Qual fica melhor para você?"
+    )
+
+
+def _debts(facts: dict[str, str]) -> str:
+    debts = [v for k, v in facts.items() if k.startswith("debt:")]
+    if len(debts) == 1:
+        return f"A dívida está assim: {debts[0]}."
+    listed = "; ".join(f"a {i}ª com {v}" for i, v in enumerate(debts, 1))
+    return f"São {len(debts)} dívidas: {listed}."
 
 
 def _offers(facts: dict[str, str]) -> str:
@@ -16,22 +43,25 @@ def _offers(facts: dict[str, str]) -> str:
     return f" Se preferir, posso também {' ou '.join(asks)}." if asks else ""
 
 
-def _options_lead(facts: dict[str, str]) -> str:
+def _present_options(facts: dict[str, str]) -> str:
     if down := facts.get("debtor_down_payment"):
         asked = f"entrada de {down}"
     elif monthly := facts.get("debtor_monthly_amount"):
         asked = f"{monthly} por mês"
     else:
-        return "Posso oferecer: "
+        return f"Você pode {_choices(facts)}. {_question(facts)}{_offers(facts)}"
     if "missing" in facts:
-        return f"Com {asked} não consigo montar um parcelamento. O que posso oferecer: "
-    return f"Com {asked}, consigo assim: "
+        return (
+            f"Com {asked} não consigo montar um parcelamento, mas você pode {_choices(facts)}. "
+            f"{_question(facts)}{_offers(facts)}"
+        )
+    return f"Dá sim! Com {asked}, você pode {_choices(facts)}. {_question(facts)}{_offers(facts)}"
 
 
 def _clarify(facts: dict[str, str]) -> str:
     reason = facts.get("reason", "")
     if reason == "ambiguous_option":
-        return f"Não ficou claro qual opção você quer. Temos {_listed(facts, 'option:')}. Qual?"
+        return f"Só para eu não errar: você prefere {_choices(facts)}?"
     if reason == "no_explicit_yes":
         return "Para fechar o acordo preciso de um sim claro. Posso confirmar?"
     if reason == "first_due_out_of_range":
@@ -79,19 +109,18 @@ def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
         f"aqui. Por segurança, você poderá tentar de novo em {f.get('lock_hours')} horas.",
         Action.CLOSE_THIRD_PARTY: "Entendi, obrigada. Peço que o titular entre em contato "
         "conosco. Até logo.",
-        Action.PRESENT_OFFER: f"Identidade confirmada, obrigada. Falo em nome de "
-        f"{f.get('creditor')} (CNPJ {f.get('creditor_cnpj')}). {_listed(f, 'debt:')}. "
-        f"Posso oferecer: {_listed(f, 'option:')}. Qual você prefere?",
-        Action.PRESENT_OPTIONS: f"{_options_lead(f)}{_listed(f, 'option:')}. Qual você "
-        f"prefere?{_offers(f)}",
-        Action.FLOOR_REACHED: f"Esta é a condição que tenho disponível: {_listed(f, 'option:')}."
+        Action.PRESENT_OFFER: "Obrigada, identidade confirmada! Falo em nome de "
+        f"{f.get('creditor')} (CNPJ {f.get('creditor_cnpj')}). {_debts(f)} Para resolver, você "
+        f"pode {_choices(f)}. {_question(f)}",
+        Action.PRESENT_OPTIONS: _present_options(f),
+        Action.FLOOR_REACHED: f"A condição que tenho para você é {_choices(f)}. {_question(f)}"
         f"{_offers(f)}",
-        Action.PROPOSE: f"{f.get('summary')}\n"
-        "Posso confirmar o acordo? Responda sim para confirmar.",
-        Action.CONFIRM: f"Acordo confirmado! {f.get('summary')}\n{_payment(f)}\n"
-        f"Pix copia e cola: {f.get('pix_code')}",
+        Action.PROPOSE: f"Perfeito! Confira o resumo do acordo:\n{f.get('summary')}\n"
+        "Se estiver tudo certo, responda “sim” que eu confirmo.",
+        Action.CONFIRM: f"Pronto, acordo confirmado! {f.get('summary')}\n{_payment(f)}\n"
+        f"Para pagar, use o Pix copia e cola: {f.get('pix_code')}",
         Action.CLARIFY: _clarify(f),
-        Action.INFO: f"{f['summary']}" if "summary" in f else _listed(f, "option:"),
+        Action.INFO: f"{f['summary']}" if "summary" in f else f"Você pode {_choices(f)}.",
         Action.HANDOFF: "Vou encaminhar sua conversa para um atendente, que continuará daqui. "
         "Obrigada.",
         Action.CALLBACK: f"Combinado, entraremos em contato em {f.get('callback_date')}.",

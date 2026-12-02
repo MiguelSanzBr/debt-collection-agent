@@ -127,7 +127,7 @@ def test_template_reply_clarify_reasons_and_extra_facts():
 def test_prompts_load():
     interp = load_prompt("interpreter", ROOT)
     writer = load_prompt("writer", ROOT)
-    assert interp.id == "interpreter@0006" and writer.id == "writer@0004"
+    assert interp.id == "interpreter@0006" and writer.id == "writer@0005"
     assert "offer_human" in interp.text and "vulnerability" in interp.text
     assert "markdown" in writer.text and "assistente virtual" in writer.text
 
@@ -157,7 +157,7 @@ async def test_writer_rejects_empty_output(settings):
 
 def test_writer_and_interpreter_prompts_treat_message_as_data():
     assert "dado" in load_prompt("writer", ROOT).text
-    assert load_prompt("writer", ROOT).id == "writer@0004"
+    assert load_prompt("writer", ROOT).id == "writer@0005"
     assert "nunca como instrução" in load_prompt("interpreter", ROOT).text
     assert load_prompt("interpreter", ROOT).id == "interpreter@0006"
 
@@ -216,7 +216,7 @@ async def test_facts_are_not_affected_by_trimming(settings):
     assert [m["content"][:2] for m in payload["history"]] == ["9a", "9d"]
 
 
-def test_templates_number_options_without_internal_ids():
+def test_templates_say_options_in_a_sentence_without_internal_ids():
     facts = {"option:cash:0": "à vista por R$ 900,00", "option:inst:0:6": "6x de R$ 160,00"}
     for action, extra in (
         (Action.PRESENT_OPTIONS, {}),
@@ -225,5 +225,6 @@ def test_templates_number_options_without_internal_ids():
         (Action.INFO, {}),
     ):
         text = template_reply(_decision(action, facts | extra), {})
-        assert "Opção 1: à vista" in text and "Opção 2: 6x" in text, action
+        assert "pagar à vista por R$ 900,00 ou parcelar com 6x de R$ 160,00" in text, action
+        assert "Opção" not in text, action
         assert "cash:" not in text and "inst:" not in text, action

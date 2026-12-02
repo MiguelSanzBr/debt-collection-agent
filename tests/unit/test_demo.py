@@ -66,8 +66,8 @@ async def test_demo_option_two_proposes_second_presented_option(settings):
     service, store = await make(settings, MODELS)
     cid = await opened(service)
     offer = await service.handle(cid, "12/03/1985 012")
-    assert "Opção 1:" in offer.reply and "Opção 2:" in offer.reply
-    assert "cash:" not in offer.reply and "inst:" not in offer.reply
+    assert "pagar à vista por R$ 1.038,00 ou parcelar com entrada de" in offer.reply
+    assert "Opção" not in offer.reply and "cash:" not in offer.reply and "inst:" not in offer.reply
     await service.handle(cid, "opção 2")
     (proposal,) = store.proposals.values()
     assert proposal.option == store.conversations[cid].presented_options[1]
@@ -214,5 +214,6 @@ async def test_demo_down_payment_drives_the_options(settings):
     result = await service.handle(cid, "tenho 800 reais a vista posso dar de entrada e parcelar")
     assert isinstance(result, TurnResult)
     assert result.decision["action"] == "present_options"
-    assert result.reply.startswith("Com entrada de R$ 800,00")
+    assert result.reply.startswith("Dá sim! Com entrada de R$ 800,00, você pode parcelar assim")
+    assert result.reply.endswith("Posso preparar a proposta?")  # one plan: no "1 or 2" menu
     assert "entrada de R$ 800,00 +" in result.reply

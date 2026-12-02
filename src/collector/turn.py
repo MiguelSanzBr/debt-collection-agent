@@ -34,7 +34,9 @@ from collector.observability.usage import usage_rows
 from collector.prompts import load_prompt
 from collector.settings import Settings
 
-FIXED_TEXT = frozenset({Action.ASK_IDENTITY, Action.IDENTITY_FAILED, Action.IDENTITY_LOCKED})
+FIXED_TEXT = frozenset(
+    {Action.ASK_IDENTITY, Action.IDENTITY_FAILED, Action.IDENTITY_LOCKED, Action.PROPOSE}
+)
 SAFE_REPLY = (
     "Desculpe, tive um problema para montar a resposta. Vou te passar para uma pessoa da equipe."
 )
@@ -281,8 +283,8 @@ class TurnService:
         await store.add_message(Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None))
 
         write: WriteResult | None = None
-        # the identity request has a fixed format (R6/R7), like the opening: the template says
-        # exactly what is missing, where a weak writer just asked for everything again
+        # fixed text, like the opening: the identity request says exactly what is missing (R6/R7)
+        # and the proposal carries the whole summary (R18); a weak writer cut both
         fixed_text = decision.action in FIXED_TEXT
         if result and not fixed_text:
             attempts = result.attempts

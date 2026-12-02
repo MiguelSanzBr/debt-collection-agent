@@ -92,7 +92,14 @@ _OFFERS = {Action.PRESENT_OFFER, Action.PRESENT_OPTIONS, Action.FLOOR_REACHED}
 def _missing(text: str, facts: dict[str, str], action: Action | None) -> list[str]:
     if action in _OFFERS:  # an offer turn must show at least one offered amount
         offered = {a for k, v in facts.items() if k.startswith("option:") for a in amounts_in(v)}
-        return [] if not offered or amounts_in(text) & offered else ["missing_required:option"]
+        missing = [] if not offered or amounts_in(text) & offered else ["missing_required:option"]
+        if action == Action.PRESENT_OFFER:  # R11: who is charging, and the original/updated debt
+            if facts.get("creditor") and facts["creditor"] not in text:
+                missing.append("missing_required:creditor")
+            owed = {a for k, v in facts.items() if k.startswith("debt:") for a in amounts_in(v)}
+            if not owed <= amounts_in(text):
+                missing.append("missing_required:debt")
+        return missing
     if action not in _REQUIRED:
         return []
     key, pattern = _REQUIRED[action]

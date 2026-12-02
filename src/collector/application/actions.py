@@ -191,7 +191,7 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
             decision.explanation,
             decision.inputs,
             {**decision.facts, **extra},
-            _redacted(ctx.signals),
+            _redacted(ctx.signals, old_phase),
             ctx.interpreter_model,
             ctx.router_note,
             ctx.policy.version,
@@ -243,8 +243,10 @@ async def _event(ctx: TurnContext, now: datetime, kind: str, payload: dict[str, 
     await ctx.store.add_event(AuditEvent(c.id, ctx.trace_id, c.turn, kind, payload, now))
 
 
-def _redacted(signals: Signals) -> dict[str, Any]:
+def _redacted(signals: Signals, phase: Phase) -> dict[str, Any]:
     out = signals.model_dump(mode="json")
     for key in ("birth_date", "cpf_prefix"):  # LGPD: keep the key, never the value
         out[key] = "***" if out[key] else None  # "" means the debtor sent nothing
+    if phase == Phase.IDENTIFICATION:  # R9: free text may quote the identity data
+        out["reason"] = out["confirmation_quote"] = None
     return out

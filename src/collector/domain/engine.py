@@ -399,6 +399,12 @@ def _present(
         monthly_amount=signals.monthly_amount,
         down_payment=signals.down_payment,
     )
+    if signals.installments is not None:  # the debtor named a plan: present just that one
+        options = [
+            o
+            for o in options
+            if o.kind == "installments" and len(o.installments) == signals.installments
+        ] or options
     extra = {"missing": ",".join(missing)} | _EXITS if missing else {}
     if signals.monthly_amount is not None:
         extra["debtor_monthly_amount"] = str(Money.of(signals.monthly_amount))
@@ -586,7 +592,9 @@ def _info(state: EngineState, signals: Signals) -> Decision:
     return _decision(
         Action.INFO,
         "R11",
-        "pedido de informação; repete as opções apresentadas",
+        "mensagem sem pedido reconhecido; repete as opções"
+        if signals.intent == Intent.OTHER
+        else "pedido de informação; repete as opções apresentadas",
         state,
         signals,
         facts=debt_facts(state) | option_facts(state.presented_options),

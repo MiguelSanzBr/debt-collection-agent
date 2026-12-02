@@ -3,6 +3,7 @@
   "prompts/interpreter/0001_initial.md": "3a7497f8ef819a0130f33be543f06db60c309f11a480610bf7c6aa8a7e9c142b",
   "prompts/interpreter/0002_dado_nao_instrucao.md": "72506bc5528cb736c354403c4b73789c39fd977c84bd90e8a1b8785c2ae4e8ff",
   "prompts/interpreter/0003_confirmar_ser_o_titular_na_identificacao.md": "2ba497a35de74122af99fceee681b398af7af4041340f4d7ebdd6dd48e9e444e",
+  "prompts/interpreter/0004_aceite_sem_proposta_aberta_e_accept_o_mo.md": "86ed9758ae3c36fa62fad8805869c7fd2f471a0c1ed4ce490cf1e71358ae6969",
   "prompts/opening/0001_initial.md": "2be52fc2c0f7dcfff427582ee5fa3231de84e09d218efb990d1b0484df093d9d",
   "prompts/writer/0001_initial.md": "49c95e3603c13462db2d256cb512fa442d5ab78364d2c4b44f303776267f015b",
   "prompts/writer/0002_sem_explicacao_e_valores_inteiros.md": "80ec2247da54dc268c561653c98bb48cb6da692986151668684da9220f94d508",

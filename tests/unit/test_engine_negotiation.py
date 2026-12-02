@@ -126,7 +126,7 @@ def test_r15_too_low_offers_alternatives():
 def test_r15_prefer_installments_with_count_and_counteroffer_from_awaiting():
     d = run(Intent.PREFER_INSTALLMENTS, AWAIT, installments=12)
     assert d.action == Action.PRESENT_OPTIONS and d.trigger == Trigger.PROPOSAL_REJECTED
-    assert [o.id for o in d.options] == ["cash:0", "inst:0:12"]
+    assert [o.id for o in d.options] == ["inst:0:12"]
 
 
 def test_r15_prefer_cash_only_cash():
@@ -147,7 +147,7 @@ def test_r12_vulnerability_extends_and_offers_human():
     assert d.mark_vulnerable and d.facts["offer_human"] and "R12" in d.rule_ids
     assert d.action == Action.PRESENT_OPTIONS
     d2 = run(Intent.PREFER_INSTALLMENTS, replace(NEG, vulnerable=True), installments=30)
-    assert [o.id for o in d2.options] == ["cash:0", "inst:0:30"]
+    assert [o.id for o in d2.options] == ["inst:0:30"]
     d3 = run(Intent.PREFER_INSTALLMENTS, NEG, installments=30)
     assert d3.facts["missing"] == "installments_out_of_range"
     d4 = run(Intent.VULNERABILITY, vulnerability="illness", installments=None)
@@ -600,8 +600,8 @@ def test_prefer_installments_with_matching_count_presents_only_that_option():
     d = run(Intent.PREFER_INSTALLMENTS, installments=12)
     assert d.action == Action.PRESENT_OPTIONS and "R15" in d.rule_ids
     assert [o.id for o in d.options] == ["inst:0:12"]
-    d = run(Intent.PREFER_INSTALLMENTS, installments=7)  # no match: today's behaviour
-    assert d.options and "cash:0" in [o.id for o in d.options]
+    d = run(Intent.PREFER_INSTALLMENTS, installments=30)  # no match: today's behaviour
+    assert d.facts["missing"] == "installments_out_of_range" and d.options
 
 
 def test_accept_after_single_installment_option_proposes_it():

@@ -99,7 +99,16 @@ def test_negotiator_0004_closes_like_a_seller_without_false_urgency() -> None:
 
 
 def test_negotiator_0005_resumes_only_when_the_person_asks() -> None:
-    prompt = load_prompt("negotiator", REAL_ROOT, agent_name="Ana")
+    prompt = load_prompt("negotiator", REAL_ROOT, "0005", agent_name="Ana")
     assert prompt.id == "negotiator@0005"
     assert "chame voltar_a_negociar com o trecho exato" in prompt.text
     assert "Nunca insista" in prompt.text
+
+
+def test_negotiator_0006_reassures_and_tells_doubt_from_dispute() -> None:
+    prompt = load_prompt("negotiator", REAL_ROOT, agent_name="Ana")
+    assert prompt.id == "negotiator@0006"
+    assert "isso é golpe?" in prompt.text and "nunca pede senha" in prompt.text
+    assert "não lembro dessa loja" in prompt.text and "é dúvida, não contestação" in prompt.text
+    assert "chame salvar_contraproposta de novo" in prompt.text
+    assert "Nunca repita a mensagem anterior" in prompt.text

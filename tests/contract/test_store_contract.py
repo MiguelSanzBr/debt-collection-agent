@@ -80,7 +80,8 @@ def make_option():
 
 
 def make_conversation(id="c1", debtor_id="d1"):
-    return Conversation(id, debtor_id, Phase.NEGOTIATION, 2, 1, 1, 1, (make_option(),),
+    # closed: many per debtor are allowed; the SQL stores keep one active conversation per debtor
+    return Conversation(id, debtor_id, Phase.CLOSED, 2, 1, 1, 1, (make_option(),),
                         True, "agreement", NOW, NOW + timedelta(hours=1))  # fmt: skip
 
 
@@ -195,10 +196,10 @@ async def test_debtor_and_conversation_are_not_aliased(store):
 
     await store.save_conversation(make_conversation())
     conversation = await store.get_conversation("c1")
-    conversation.phase = Phase.CLOSED
+    conversation.phase = Phase.HUMAN_HANDOFF
     assert await store.get_conversation("c1") == make_conversation()
     await store.save_conversation(conversation)
-    assert (await store.get_conversation("c1")).phase is Phase.CLOSED
+    assert (await store.get_conversation("c1")).phase is Phase.HUMAN_HANDOFF
 
 
 async def test_debt_proposal_agreement_are_not_aliased(store):
@@ -463,3 +464,27 @@ async def test_agreement_for_proposal(store):
     await store.create_agreement(make_agreement("a1", "p1"))
     assert (await store.agreement_for_proposal("p1")).id == "a1"
     assert await store.agreement_for_proposal("p2") is None
+
+
+async def test_sql_keeps_one_active_conversation_per_debtor(store):
+    from sqlalchemy.exc import IntegrityError
+
+    if isinstance(store, InMemoryStore):
+        pytest.skip("guarda do banco (índice único parcial); o fake não tem")
+    await seed(store, "c1", "c2")  # closed ones never conflict
+    await store.save_debtor(make_debtor("d2"))
+    active = dataclasses.replace(
+        make_conversation("a1"), phase=Phase.NEGOTIATION, outcome=None, closed_at=None
+    )
+    await store.save_conversation(active)
+    await store.save_conversation(dataclasses.replace(active, turn=3))  # same row updates
+    await store.save_conversation(dataclasses.replace(active, id="b1", debtor_id="d2"))
+    with pytest.raises(IntegrityError):
+        await store.save_conversation(dataclasses.replace(active, id="a2"))
+
+
+async def test_list_debts_for_update_reads_the_same_rows(store):
+    await seed(store)
+    await store.save_debt(make_debt("x1"))
+    await store.save_debt(make_debt("x2", due=date(2026, 2, 1)))
+    assert await store.list_debts("d1", for_update=True) == await store.list_debts("d1")

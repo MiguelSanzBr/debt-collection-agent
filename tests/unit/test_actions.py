@@ -167,6 +167,20 @@ async def test_confirm_with_a_debt_no_longer_open_raises():
         await apply(_confirm(), ctx)
 
 
+async def test_confirm_locks_the_debts_it_checks():
+    store, ctx = await make(Phase.AWAITING_CONFIRMATION, open_proposal=proposal())
+    locked: list[bool] = []
+    real = store.list_debts
+
+    async def spy(debtor_id, for_update=False):
+        locked.append(for_update)
+        return await real(debtor_id)
+
+    store.list_debts = spy  # type: ignore[method-assign]
+    await apply(_confirm(), ctx)
+    assert locked[-1] is True  # the read that decides "still open" holds the row lock
+
+
 async def test_apply_locked_sets_locked_until():
     store, ctx = await make(Phase.IDENTIFICATION)
     await apply(decision(Action.IDENTITY_LOCKED, Trigger.VERIFICATION_LOCKED), ctx)

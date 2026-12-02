@@ -142,3 +142,15 @@ def test_seed_uses_the_container_clock() -> None:
             return str(row.scalar_one())
 
     assert asyncio.run(due()) == str(NOW.date() - timedelta(days=400))
+
+
+NIGHT = datetime(2026, 12, 2, 2, 0, tzinfo=UTC)  # terça 23:00 em São Paulo
+
+
+def test_offset_moves_turn_into_contact_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("collector.bootstrap.SystemClock", lambda: FixedClock(NIGHT))
+    runner.invoke(cli.app, ["seed"])
+    blocked = chat("d1", [])
+    assert blocked.exit_code != 0 and "outside_contact_window" in blocked.output
+    monkeypatch.setenv("CLOCK_OFFSET_HOURS", "-12")
+    assert chat("d1", ["sair"]).exit_code == 0

@@ -1,7 +1,13 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from collector.domain.clock import BUSINESS_TZ, SystemClock, local_now, local_today
+from collector.domain.clock import (
+    BUSINESS_TZ,
+    ShiftedClock,
+    SystemClock,
+    local_now,
+    local_today,
+)
 from tests.fakes import FixedClock
 
 
@@ -33,3 +39,9 @@ def test_fixed_clock_advances():
     clock = FixedClock(datetime(2026, 12, 5, tzinfo=UTC))
     clock.advance(hours=2, minutes=30)
     assert clock.now() == datetime(2026, 12, 5, 2, 30, tzinfo=UTC)
+
+
+def test_shifted_clock_adds_offset():
+    base = FixedClock(datetime(2026, 12, 5, 2, 0, tzinfo=UTC))
+    shifted = ShiftedClock(base, timedelta(hours=-12))
+    assert shifted.now() == datetime(2026, 12, 4, 14, 0, tzinfo=UTC)

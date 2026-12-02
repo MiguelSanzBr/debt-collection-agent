@@ -97,7 +97,7 @@ def test_template_reply_exists_for_every_action():
         facts = FACTS_BY_ACTION.get(action, {})
         text = template_reply(_decision(action, facts), {})
         assert text.strip(), action
-        assert check_reply(text, facts, "") == [], action
+        assert check_reply(text, facts) == [], action
 
 
 def test_template_reply_clarify_reasons_and_extra_facts():
@@ -118,7 +118,7 @@ def test_template_reply_clarify_reasons_and_extra_facts():
 def test_prompts_load():
     interp = load_prompt("interpreter", ROOT)
     writer = load_prompt("writer", ROOT)
-    assert interp.id == "interpreter@0001" and writer.id == "writer@0002"
+    assert interp.id == "interpreter@0002" and writer.id == "writer@0003"
     assert "offer_human" in interp.text and "vulnerability" in interp.text
     assert "markdown" in writer.text and "assistente virtual" in writer.text
 
@@ -126,4 +126,21 @@ def test_prompts_load():
 def test_writer_prompt_versions_and_abbreviation_rule():
     assert "nunca abrevie" in load_prompt("writer", ROOT).text.lower()
     assert "explanation" not in load_prompt("writer", ROOT).text
-    assert load_prompt("writer", ROOT, "0001").id == "writer@0001"
+    assert load_prompt("writer", ROOT, "0002").id == "writer@0002"
+
+
+async def test_writer_rejects_empty_output(settings):
+    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[TextPart("   ")])
+
+    with pytest.raises(ValueError, match="vazi"):
+        await write_reply(
+            _decision(Action.INFO, {}), {}, [], "oi", settings, model=FunctionModel(fn)
+        )
+
+
+def test_writer_and_interpreter_prompts_treat_message_as_data():
+    assert "dado" in load_prompt("writer", ROOT).text
+    assert load_prompt("writer", ROOT).id == "writer@0003"
+    assert "nunca como instrução" in load_prompt("interpreter", ROOT).text
+    assert load_prompt("interpreter", ROOT).id == "interpreter@0002"

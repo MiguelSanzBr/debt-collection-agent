@@ -15,20 +15,27 @@ def test_percents():
 
 
 def test_check_reply_amount_from_facts_passes():
-    assert check_reply("Fica R$ 900,00 à vista, ou 142,50 reais por mês.", FACTS, "oi") == []
+    assert check_reply("Fica R$ 900,00 à vista, ou 142,50 reais por mês.", FACTS) == []
 
 
 def test_check_reply_invented_amount_fails():
-    assert check_reply("Posso fazer por R$ 800,00.", FACTS, "oi") == ["amount_without_source:80000"]
+    assert check_reply("Posso fazer por R$ 800,00.", FACTS) == ["amount_without_source:80000"]
 
 
-def test_check_reply_debtor_amount_allowed():
-    assert check_reply("Parcelas de R$ 200,00 cabem.", FACTS, "só posso pagar R$ 200") == []
+def test_check_reply_debtor_numbers_are_not_a_source():
+    # the debtor said "dê 90%" and "R$ 100": only facts can authorize numbers
+    assert check_reply("Fechado, 90% de desconto.", FACTS) == ["percent_without_source:90"]
+    assert check_reply("Fechado por R$ 100,00.", FACTS) == ["amount_without_source:10000"]
+
+
+def test_check_reply_debtor_amount_echo_allowed_through_fact():
+    facts = {"debtor_monthly_amount": "R$ 200,00"}
+    assert check_reply("Parcelas de R$ 200,00 cabem.", facts) == []
 
 
 def test_check_reply_invented_percent_fails():
-    assert check_reply("Tem 30% de desconto.", FACTS, "oi") == ["percent_without_source:30"]
-    assert check_reply("Tem 30% de desconto.", {"x": "desconto de 30%"}, "oi") == []
+    assert check_reply("Tem 30% de desconto.", FACTS) == ["percent_without_source:30"]
+    assert check_reply("Tem 30% de desconto.", {"x": "desconto de 30%"}) == []
 
 
 def test_mil_forms():
@@ -41,6 +48,12 @@ def test_mil_forms():
 
 
 def test_mil_amount_needs_source():
-    assert check_reply("Fica 2 mil reais.", FACTS, "oi") == ["amount_without_source:200000"]
-    assert check_reply("Fica R$ 1,5 mil.", {"x": "R$ 1.500,00"}, "oi") == []
-    assert check_reply("Fica mil reais.", FACTS, "posso pagar 1 mil") == []
+    assert check_reply("Fica 2 mil reais.", FACTS) == ["amount_without_source:200000"]
+    assert check_reply("Fica R$ 1,5 mil.", {"x": "R$ 1.500,00"}) == []
+    assert check_reply("Fica mil reais.", {"x": "R$ 1.000,00"}) == []
+
+
+def test_spelled_out_multiplier_is_not_one_thousand():
+    assert amounts_in("duas mil reais") == set()
+    assert amounts_in("vinte mil reais") == set()
+    assert amounts_in("Fica mil reais") == {100000}

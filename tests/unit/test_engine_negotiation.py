@@ -107,6 +107,14 @@ def test_r15_monthly_amount_fit():
     assert "missing" not in d.facts
 
 
+def test_r15_debtor_numbers_become_facts():
+    d = run(Intent.MONTHLY_AMOUNT, monthly_amount=Decimal("200"), down_payment=Decimal("300"))
+    assert d.facts["debtor_monthly_amount"] == "R$ 200,00"
+    assert d.facts["debtor_down_payment"] == "R$ 300,00"
+    d = run(Intent.PREFER_INSTALLMENTS, installments=6)
+    assert not {"debtor_monthly_amount", "debtor_down_payment"} & d.facts.keys()
+
+
 def test_r15_too_low_offers_alternatives():
     d = run(Intent.MONTHLY_AMOUNT, monthly_amount=Decimal("10"))
     assert d.action == Action.PRESENT_OPTIONS

@@ -4,7 +4,7 @@ import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from collector.agent.interpreter import interpret
+from collector.agent.interpreter import InterpretError, interpret
 from collector.domain.phases import Phase
 from collector.domain.signals import Intent
 from collector.settings import Settings
@@ -68,3 +68,11 @@ async def test_interpreter_other_in_terminal_phase_does_not_escalate(settings):
     r = await interpret("ok", Phase.CLOSED, "", settings, model=_model([{"intent": "other"}]))
     assert r.signals.intent == Intent.OTHER
     assert not r.escalated
+
+
+async def test_interpreter_strong_failure_keeps_cost_data(settings):
+    model = _model([{"intent": "x"}] * 4)
+    with pytest.raises(InterpretError) as err:
+        await interpret("oi", Phase.NEGOTIATION, "", settings, model=model)
+    assert err.value.attempts == [settings.model_interpreter, settings.model_interpreter_strong]
+    assert len([m for m in err.value.messages if isinstance(m, ModelResponse)]) == 4

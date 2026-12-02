@@ -104,7 +104,7 @@ def test_dates_times_codes_and_counts_are_not_amounts():
     assert amounts_in("1,50 mil") == {150000}
 
 
-def test_live_transcript_replies_pass_with_their_own_amounts_as_facts():
+def test_live_transcript_replies_have_no_false_positives_given_their_own_literals_as_facts():
     # every amount the live writer used came with R$, so anything else found is a false positive
     transcripts = sorted((Path(__file__).parents[2] / "docs" / "transcripts").glob("*.md"))
     assert transcripts
@@ -197,3 +197,25 @@ def test_date_without_source_is_blocked():
         )
         == []
     )
+
+
+def test_channel_exemption_is_whole_word_and_hyphens_are_normalized():
+    facts = {"pix_code": "000201pixtedxyz", "other": "ted12"}
+    assert _flagged("Pague por TED.", facts) == ["channel_without_source:ted"]
+    assert _flagged("Nosso CNPJ 98.765.432/0001\u201110.") == [
+        "channel_without_source:98.765.432/0001-10"
+    ]
+    assert _flagged("CNPJ 12.345.678/0001\u201190", {"c": "12.345.678/0001-90"}) == []
+
+
+def test_engine_shaped_facts_authorize_cnpj_and_dates():
+    facts = {
+        "creditor": "Loja Exemplo",
+        "creditor_cnpj": "12.345.678/0001-90",
+        "summary": "Total: R$ 1.650,00\nVálida até: 04/12/2026 11:04",
+    }
+    reply = "Loja Exemplo (CNPJ 12.345.678/0001-90): Total: R$ 1.650,00, válida até 04/12/2026."
+    assert check_reply(reply, facts, Action.PROPOSE) == []
+    assert check_reply(reply.replace("04/12", "05/12"), facts, Action.PROPOSE) == [
+        "date_without_source:05/12/2026"
+    ]

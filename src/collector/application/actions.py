@@ -1,9 +1,9 @@
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
-from typing import Any
+from datetime import date, datetime, timedelta
+from typing import Any, Literal
 from uuid import uuid4
 
-from collector.domain.clock import Clock, local_today
+from collector.domain.clock import BUSINESS_TZ, Clock
 from collector.domain.dates import days_late
 from collector.domain.eligibility import debt_reasons, updated_balance
 from collector.domain.engine import (
@@ -102,9 +102,11 @@ def build_state(
     )
 
 
-async def _set_status(store: Store, debts: list[Debt], status: str) -> None:
+async def _set_status(
+    store: Store, debts: list[Debt], status: Literal["disputed", "in_agreement"]
+) -> None:
     for d in debts:
-        await store.save_debt(replace(d, status=status))  # type: ignore[arg-type]
+        await store.save_debt(replace(d, status=status))
 
 
 async def _reject(store: Store, proposal: Proposal | None) -> None:
@@ -116,7 +118,9 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
     store, conv, debtor = ctx.store, ctx.conversation, ctx.debtor
     now = ctx.clock.now()
     extra: dict[str, str] = {}
-    eligible = _eligible(await store.list_debts(debtor.id), local_today(ctx.clock), ctx.policy)
+    eligible = _eligible(
+        await store.list_debts(debtor.id), now.astimezone(BUSINESS_TZ).date(), ctx.policy
+    )
     open_proposal = ctx.open_proposal
     old_phase = conv.phase
     trigger = decision.trigger
@@ -136,7 +140,7 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
         conv.vulnerable = True
     if trigger == Trigger.OPTED_OUT:
         debtor.opted_out = True
-    if conv.phase in TERMINAL:
+    if old_phase != conv.phase and conv.phase in TERMINAL:
         conv.closed_at = now
         conv.outcome = (
             f"callback:{decision.callback_on.isoformat()}"  # shortcut: no callback column
@@ -149,10 +153,11 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
 
     if old_phase != conv.phase:
         payload = {"from": old_phase.value, "to": conv.phase.value}
-        await _event(ctx, "phase_changed", payload)
+        await _event(ctx, now, "phase_changed", payload)
     if decision.action == Action.PROPOSE:
         await _reject(store, open_proposal)
-        assert decision.proposal_option and decision.first_due and decision.expires_at
+        if not (decision.proposal_option and decision.first_due and decision.expires_at):
+            raise ValueError("PROPOSE without option, first_due or expires_at")
         new = Proposal(
             uuid4().hex,
             conv.id,
@@ -172,8 +177,9 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
     if trigger == Trigger.DISPUTED:
         await _set_status(store, eligible, "disputed")
     if decision.action == Action.CONFIRM:
-        assert open_proposal
-        extra["pix_code"] = await _confirm(ctx, open_proposal)
+        if open_proposal is None:
+            raise ValueError("CONFIRM without an open proposal")
+        extra["pix_code"] = await _confirm(ctx, open_proposal, now)
 
     await store.add_decision(
         DecisionRow(
@@ -185,7 +191,7 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
             decision.explanation,
             decision.inputs,
             {**decision.facts, **extra},
-            ctx.signals.model_dump(mode="json"),
+            _redacted(ctx.signals),
             ctx.interpreter_model,
             ctx.router_note,
             ctx.policy.version,
@@ -195,6 +201,7 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
     )
     await _event(
         ctx,
+        now,
         "decision",
         {
             "action": decision.action.value,
@@ -206,7 +213,7 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
     return extra
 
 
-async def _confirm(ctx: TurnContext, proposal: Proposal) -> str:
+async def _confirm(ctx: TurnContext, proposal: Proposal, now: datetime) -> str:
     store = ctx.store
     mine = Agreement(
         uuid4().hex,
@@ -214,7 +221,7 @@ async def _confirm(ctx: TurnContext, proposal: Proposal) -> str:
         "awaiting_down_payment",
         "",
         proposal.first_due,
-        ctx.clock.now(),
+        now,
     )
     agreement = await store.create_agreement(mine)
     if agreement.id == mine.id:  # new: the charge is created once per proposal
@@ -229,8 +236,14 @@ async def _confirm(ctx: TurnContext, proposal: Proposal) -> str:
     return agreement.pix_code
 
 
-async def _event(ctx: TurnContext, kind: str, payload: dict[str, Any]) -> None:
+async def _event(ctx: TurnContext, now: datetime, kind: str, payload: dict[str, Any]) -> None:
     c = ctx.conversation
-    await ctx.store.add_event(
-        AuditEvent(c.id, ctx.trace_id, c.turn, kind, payload, ctx.clock.now())
-    )
+    await ctx.store.add_event(AuditEvent(c.id, ctx.trace_id, c.turn, kind, payload, now))
+
+
+def _redacted(signals: Signals) -> dict[str, Any]:
+    out = signals.model_dump(mode="json")
+    for key in ("birth_date", "cpf_prefix"):  # LGPD: keep the key, never the value
+        if out[key] is not None:
+            out[key] = "***"
+    return out

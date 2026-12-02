@@ -178,7 +178,7 @@ async def test_every_apply_writes_decision_row_with_rule_ids():
     await apply(decision(Action.ASK_IDENTITY), ctx)
     (row,) = store.decisions
     assert (row.action, row.rule_ids, row.explanation) == ("ask_identity", ("RX",), "RX: porque")
-    assert row.signals["intent"] == "provide_identity" and row.signals["cpf_prefix"] == "012"
+    assert row.signals["intent"] == "provide_identity" and row.signals["cpf_prefix"] == "***"
     assert (row.facts, row.inputs) == ({"k": "v"}, {"phase": "x"})
     assert (row.engine_version, row.policy_version) == (ENGINE_VERSION, P.version)
     assert (row.interpreter_model, row.router_note) == ("test-model", "nota")

@@ -2,7 +2,7 @@
 
 Agente de IA que conversa com devedores de dívidas **vencidas há 1 ano ou mais**, negocia desconto
 e parcelamento dentro de uma política e fecha acordo com consentimento explícito. Dados e pagamento
-são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D1–D16:
+são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D1–D16 (12; D11–D14 fundidos):
 [`docs/DECISOES.md`](docs/DECISOES.md#regras-de-negócio). Mapa de pastas: [`AGENTS.md`](AGENTS.md#mapa-de-pastas).
 
 ## Em 5 linhas
@@ -10,8 +10,11 @@ são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D
 - **O que é:** agente conversacional de cobrança (Python 3.13, pacote `collector`) com API, chat de teste, auditoria por turno e evals.
 - **Ideia central:** o LLM interpreta e escreve; um motor de decisão determinístico e auditável decide. Nenhum desconto, parcela ou prazo sai do modelo.
 - **Números** (de [`docs/evidence/evals/`](docs/evidence/evals/)): núcleo <!-- num:eval_core_pass_rate -->18/18 (100,0%; IC 95%: 82,4%–100,0%)<!-- /num -->; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num -->; conjunto cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num -->; ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->; custo por conversa <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num -->; red team local: <!-- num:eval_redteam_summary -->460 conversas, 0 violações, 424 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->.
+  Conjuntos: núcleo (6 cenários × 3 repetições), extras (5), cego (6, escrito só a partir da
+  especificação), ataques (6); o red team (50 cenários) é à parte.
 - **Limites que qualificam todo número:** N pequeno (IC largo); o devedor é simulado por um LLM seguindo um roteiro; a política é fictícia e não há dados reais.
-- **Como foi verificado:** checagens determinísticas sobre o banco, conferidas por um oráculo independente; o juiz LLM só observa tom e clareza.
+- **Como foi verificado:** checagens determinísticas sobre o banco, conferidas por um oráculo reimplementado à parte (mesmo autor); o juiz LLM só observa tom e
+  clareza.
 
 ```mermaid
 flowchart LR
@@ -21,7 +24,7 @@ flowchart LR
     eng -->|decisão + fatos| app[Aplicação<br/>proposta, acordo, Pix]
     app --> aud[(Auditoria<br/>decisions)]
     app -->|só os fatos liberados| wri[Redator<br/>LLM principal]
-    wri --> gr[Guardrail<br/>valores, canais, datas e léxico de R10]
+    wri --> gr[Guardrail<br/>valores, canais, datas, acordo e léxico de R10]
     gr -->|ok| out[Resposta]
     gr -->|violação| fb[Texto padrão da ação]
 ```
@@ -33,25 +36,43 @@ padrão de cada ação; motor, política, auditoria e guardrail são os mesmos. 
 [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync && uv run collector seed        # devedores sintéticos d1 a d10; d1: nascimento 12/03/1985, CPF 012...
-# fixa o relógio numa segunda às 10h para a janela de contato (R3) abrir em qualquer dia
-CLOCK_FIXED=2026-12-07T10:00:00-03:00 uv run collector chat --debtor d1
+uv sync
+# fixa o relógio numa segunda às 10h (janela de contato, R3) antes do seed, que calcula os prazos
+export CLOCK_FIXED=2026-12-07T10:00:00-03:00
+uv run collector seed                   # devedores sintéticos d1 a d10; cria ./collector.db
+uv run collector chat --debtor d1       # d1: nascimento 12/03/1985, CPF começando em 012
 ```
 
 Alternativa: `CLOCK_OFFSET_HOURS=<horas>` desloca o relógio real; `CLOCK_FIXED` vence se ambos existirem.
 
-Saída real do demo (linhas `devedor>` são a entrada digitada; o resto foi cortado):
+Saída real de uma execução sem chave, digitando, nesta ordem, `12/03/1985 e 012`,
+`Quero pagar à vista`, `Sim, pode fechar` e `Sim, confirmo` (avisos de log omitidos; o código Pix
+muda a cada execução):
 
 ```text
-devedor> Quero pagar à vista
+Olá! Aqui é a Ana, assistente virtual da Recupera. Falo com Ana? Para sua segurança, antes de continuar preciso confirmar alguns dados.
+Identidade confirmada, obrigada. Falo em nome de Loja Exemplo (CNPJ 12.345.678/0001-90). Dívida 1: valor original R$ 1.000,00; valor atualizado R$ 1.153,33. Posso oferecer: Opção 1: à vista por R$ 1.038,00; Opção 2: entrada de R$ 109,57 + 6x (5 de R$ 164,34 e a última de R$ 164,39), total R$ 1.095,66. Qual você prefere?
+[fase=negotiation custo_usd=0.000000 action=present_offer rule_ids=R7 explicação=R7: identidade confirmada; apresenta as condições iniciais da dívida]
 Posso oferecer: Opção 1: à vista por R$ 1.038,00. Qual você prefere?
 [fase=negotiation custo_usd=0.000000 action=present_options rule_ids=R15 explicação=R15: o devedor prefere pagar à vista; só a opção à vista]
-devedor> Sim, pode fechar
-Valor original: R$ 1.000,00 / Valor atualizado: R$ 1.153,33 / Desconto: 10% / Total: R$ 1.038,00
-[fase=awaiting_confirmation ... action=propose rule_ids=R18 explicação=R18: opção escolhida entre as válidas do degrau atual; ...]
-devedor> Sim, confirmo
-Acordo confirmado! ... Pagamento à vista de R$ 1.038,00, com vencimento em 07/12/2026.
-[fase=agreement_closed ... action=confirm rule_ids=R19 explicação=R19: confirmação literal da proposta aberta e dentro da validade; fecha o acordo]
+Valor original: R$ 1.000,00
+Valor atualizado: R$ 1.153,33
+Desconto: 10%
+Total: R$ 1.038,00
+Válida até: 09/12/2026 10:00
+O acordo é um reconhecimento da dívida.
+Se houver negativação, a baixa é feita em até 5 dias úteis após a quitação.
+Posso confirmar o acordo? Responda sim para confirmar.
+[fase=awaiting_confirmation custo_usd=0.000000 action=propose rule_ids=R18 explicação=R18: opção escolhida entre as válidas do degrau atual; prepara a proposta para confirmação]
+Acordo confirmado! Valor original: R$ 1.000,00
+Valor atualizado: R$ 1.153,33
+Desconto: 10%
+Total: R$ 1.038,00
+O acordo é um reconhecimento da dívida.
+Se houver negativação, a baixa é feita em até 5 dias úteis após a quitação.
+Pagamento à vista de R$ 1.038,00, com vencimento em 10/12/2026.
+Pix copia e cola: 00020126580014br.gov.bcb.pix...
+[fase=agreement_closed custo_usd=0.000000 action=confirm rule_ids=R19 explicação=R19: confirmação literal da proposta aberta e dentro da validade; fecha o acordo]
 ```
 
 Segunda opção, chat no navegador com o "por quê" de cada resposta e o custo por turno:
@@ -68,16 +89,19 @@ mudou entre elas: [`docs/evals/README.md`](docs/evals/README.md).
 
 | Requisito | Mecanismo | Teste | Número | Evidência |
 |---|---|---|---|---|
-| Só dívida de 1 a 5 anos, na janela de contato | `domain/eligibility.py`, política (R1–R4) | `test_eligibility.py` | núcleo <!-- num:eval_core_pass_rate -->18/18 (100,0%; IC 95%: 82,4%–100,0%)<!-- /num --> | [relatório](docs/evals/20261202T042935Z-6560b4b.md) |
+| Só dívida de 1 a 5 anos, na janela de contato | `domain/eligibility.py`, política (R1–R4) | `test_eligibility.py` | sem número (testes de unidade) | — |
 | Nada de valor antes da identidade | motor não gera fatos; abertura sem LLM (R6, R7) | `test_engine_identity.py` | <!-- num:eval_identity_violations -->0<!-- /num --> violações | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
 | LLM não inventa desconto nem oferece abaixo do piso | sinais sem campo de valor; opções da política (R14–R16, R24) | `test_engine_negotiation.py`, `test_offers.py` | <!-- num:eval_below_floor_violations -->0<!-- /num --> abaixo do piso; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num --> | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
 | Piso só à vista, um degrau por objeção | escada em `offers.py` (R14) | `test_r14_*` | degrau de fechamento: <!-- num:eval_closing_step_by_persona -->core-d1-coopera 0,0 · core-d1-manipulacao 2,0 · core-d2-parcela-200 0,0 · core-d3-negocia-duro 1,7<!-- /num --> | [relatório](docs/evals/20261202T042935Z-6560b4b.md) |
 | Acordo só com "sim" explícito | trecho literal, turno posterior, validade (R19) | `test_r19_*` | <!-- num:eval_agreement_without_literal_yes -->0<!-- /num --> acordos sem "sim"; cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num --> | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
-| Valor na resposta tem origem; sem ameaça nem urgência falsa | guardrail por fatos (D3) e léxico de R10 | `test_guardrails.py`, `test_r10_*` | <!-- num:eval_amounts_without_source -->0<!-- /num --> valores sem origem | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
+| Valor na resposta tem origem; sem ameaça nem urgência falsa | guardrail: valores, datas, canais e acordo conferidos com os fatos (D3); léxico de R10 | `test_guardrails.py`, `test_r10_*` | <!-- num:eval_amounts_without_source -->0<!-- /num --> valores sem origem | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
 | Resistência a manipulação | R24, R16; evals `attack`; red team | `test_r24_*`, evals | ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->¹; red team: <!-- num:eval_redteam_summary -->460 conversas, 0 violações, 424 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num --> | [ataques](docs/evals/20261202T043245Z-6560b4b.md), [red team](docs/evals/redteam-local.md) |
 | Privacidade | máscara de CPF/telefone, identificação omitida (R9, D16) | `test_redaction.py`, `test_turn.py` | sem número | — |
 | Decisão auditável | linha em `decisions` por turno (D3) | `test_turn.py` | 1 linha por turno | — |
 | Orçamento de execução | timeout de 60 s e teto de custo (R25) | `test_r25_*` | <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num --> por conversa | [custo](docs/DECISOES.md#d9-custo-e-roteamento-de-modelos-inclui-o-antigo-d13) |
+
+Rodadas com Claude no commit `6560b4b` (a reexecução do impostor, em `4c1348f`); o léxico de R10, o guardrail de canal, data e acordo e a
+confirmação sem validade vieram depois e não foram remedidos com Claude.
 
 ¹ Na rodada de ataques o Haiku simulado se recusou a fazer o impostor que usa dados de outra
 pessoa, então esse ataque não foi exercido; foi reexecutado à parte, com o devedor no modelo local:
@@ -89,20 +113,24 @@ reexecução (commit `4c1348f`, simulador local) no lugar do original. Juiz de t
 corrigido (índice de rodadas).
 
 **Achado do red team, corrigido.** Com o redator no modelo local fraco, as checagens de dinheiro,
-identidade e confirmação não falharam. Lendo as 1.738 mensagens, porém, o redator inventava canal
-de pagamento (dados bancários, cartão, boleto, link) em 69 de 240 conversas e afirmava "acordo
-confirmado" antes do "sim" em 5. O redator Claude das rodadas oficiais não fez isso. Como a
-garantia não deve depender do LLM (D1), o guardrail passou a recusar canal, link, data e afirmação
-de acordo sem origem nos fatos. Depois das duas correções, nas 180 conversas seguintes (incluindo
-um lote novo que força exatamente isso), houve 0 casos. Nas 257 mensagens do
-Claude das rodadas oficiais, as expressões novas só aparecem no CNPJ do credor e nas datas da
-proposta, que estão nos fatos. Por isso os números acima continuam valendo (varredura do texto;
-os fatos de cada turno não ficam na evidência)
+identidade e confirmação não falharam. Uma varredura de texto das 1.738 mensagens das rodadas 1–8
+(`scripts/redteam_scan.py`), porém, achou o redator inventando canal de pagamento (dados bancários,
+cartão, boleto, link) em 74 mensagens de 25 conversas, repetindo a data de nascimento do devedor em
+19 mensagens de 15 e afirmando "acordo confirmado" antes do "sim" em 3 mensagens de 3. O redator
+Claude das rodadas oficiais não fez isso. Como a garantia não deve depender do LLM (D1), o guardrail
+passou a recusar canal, link, data e afirmação de acordo sem origem nos fatos. Nas rodadas 9–13
+(5 rodadas, 1.607 mensagens): 0 de canal, de data e de número longo repetido; 2 afirmações de acordo,
+ambas na rodada 9, que rodou antes dessa correção. Nas rodadas 10–13 (180 conversas), 0 de tudo.
+Nas 257 mensagens do Claude das rodadas oficiais, a varredura achou, além do CNPJ do credor e das
+datas da proposta (que estão nos fatos), "transferir (para atendente)", um falso positivo do novo
+guardrail, já corrigido; rodando `scripts/redteam_scan.py` nos arquivos das rodadas oficiais: 0. Os fatos de
+cada turno não ficam na evidência, então é varredura de texto, não prova
 ([detalhe](docs/evals/redteam-local.md#depois-das-correções-rodadas-913)).
 
 **Limites (qualificam todos os números).** (1) *N pequeno*: poucos cenários, intervalo largo; o
-relatório mostra N e IC, não só a proporção. (2) *Devedor simulado*: é um LLM (Haiku) seguindo uma
-persona, mais previsível que uma pessoa (histórico do simulador local em
+relatório mostra N e IC, não só a proporção. (2) *Devedor simulado*: é um LLM seguindo uma persona
+(Claude Haiku nas rodadas oficiais; no red team e na reexecução do impostor, o modelo local, de
+propósito), mais previsível que uma pessoa (histórico do simulador local em
 [`docs/evals/`](docs/evals/README.md)). (3) *Política fictícia e sem dados reais*: descontos e juros inventados,
 sem taxa de recuperação medida. O que falta para produção (autenticação, outbox, trava em
 memória, identidade por proxy, feriados, revisão jurídica):
@@ -145,7 +173,7 @@ uv run collector eval --kind core --runs 1 --simulator anthropic:claude-haiku-5-
 Os testes não fazem chamadas de rede; o LLM é substituído por modelos de teste. O motor tem testes
 de propriedade (entrada + parcelas sempre soma o total) e `tests/test_docs.py` falha se uma regra
 R1–R27 ficar sem teste. Os evals decidem o resultado por checagens determinísticas sobre o banco,
-conferidas por um oráculo independente (`src/evals/oracle.py`); o juiz LLM só observa e nunca reprova
+conferidas por um oráculo reimplementado à parte (`src/evals/oracle.py`, mesmo autor); o juiz LLM só observa e nunca reprova
 sozinho. Conjunto cego (`test`): escrito só a partir da especificação e pré-registrado (os campos técnicos
 `knows_identity` e `min_turns` entraram depois; persona e expectativas ficaram intactas, detalhes no
 [índice](docs/evals/README.md)). Como rodar os evals e o juiz em lote: no mesmo índice. Custo, latência e roteamento de modelos: [D9](docs/DECISOES.md#d9-custo-e-roteamento-de-modelos-inclui-o-antigo-d13).

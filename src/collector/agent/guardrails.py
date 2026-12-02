@@ -55,7 +55,7 @@ _PRESSURE = re.compile(
 _CHANNEL = re.compile(
     r"https?://\S+|\bwww\.\S+|\S+@\S+\.\w+|\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}"
     r"|\b(?:link|clique|cartao|boleto|conta bancaria|conta corrente|agencia|deposito"
-    r"|transferencia|transferir|ted|doc|senha|cvv|codigo de seguranca)\b"
+    r"|transferencia|ted|doc|senha|cvv|codigo de seguranca)\b"
 )
 _DATE = re.compile(r"(?<![\d/])\d{2}/\d{2}/(?:\d{4}|\d{2})(?!\d)")
 

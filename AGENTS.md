@@ -4,10 +4,10 @@ Pacote Python `collector` (`src/collector/`), Python 3.13, gerenciado com `uv`.
 
 ## Comandos
 
-- `make test`: pytest (padrão `-m "not live"`, sem rede).
+- `make test`: pytest (padrão `-m "not live"`, sem rede) e testes do frontend (`node --test`).
 - `make lint`: `ruff check`, `ruff format --check`, `mypy --strict src/collector` e
   `mypy src/evals`.
-- `make check`: lint + test. Rodar antes de todo commit.
+- `make check`: lint + test + `scripts/render_docs.py --check`. Rodar antes de todo commit.
 - `make cov`: testes com cobertura (linhas e ramos).
 
 ## Regras
@@ -32,7 +32,7 @@ Pacote Python `collector` (`src/collector/`), Python 3.13, gerenciado com `uv`.
   `--simulator anthropic:claude-haiku-5-5`.
 - Qualidade: `mypy --strict` em `src/collector`, `mypy` normal em `src/evals`; cobertura 100%
   (linhas e ramos) em `domain/`, ≥ 90% no total.
-- `docs/internal/` fica fora do git e não é citado em nenhum arquivo versionado.
+- `docs/internal/` fica fora do git (está no `.gitignore`).
 
 ## Mapa de pastas
 
@@ -45,7 +45,8 @@ Pacote Python `collector` (`src/collector/`), Python 3.13, gerenciado com `uv`.
 - `src/collector/voice/`: adaptador de voz.
 - `src/evals/`: cenários, runner, checagens, oráculo, relatório, juiz em lote.
 - `alembic/`: migrações do banco. `frontend/`: chat de teste. `ops/`: Prometheus e Grafana.
-- `scripts/`: `render_docs.py` (números dos docs a partir da evidência).
+- `scripts/`: `render_docs.py` (números dos docs a partir da evidência) e `redteam_scan.py`
+  (varredura de texto das respostas no red team).
 - `prompts/`: prompts em PT-BR. `policies/`: políticas de negócio em YAML.
 - `tests/{unit,contract,integration,evals}/`: testes por camada.
 - `docs/`: decisões, evals, evidências, transcrições, voz, operação.

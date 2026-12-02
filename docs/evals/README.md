@@ -45,7 +45,7 @@ falha da primeira rodada; por isso as rodadas core, extra, attack e test seguint
 - **Falha de fluxo.** Uma conversa em que o devedor simulado manda menos mensagens que o mínimo do
   cenário (`min_turns`) conta como falha, nunca como aprovação.
 - **Conjunto cego** (`test`): escrito só a partir da especificação, sem ver prompts nem código, e
-  commitado antes da primeira rodada (pré-registro). Depois o runner ganhou dois campos técnicos
+  commitado antes da primeira rodada do conjunto cego (pré-registro). Depois o runner ganhou dois campos técnicos
   (`knows_identity`, `min_turns`); no cenário do terceiro foram preenchidos para manter o
   comportamento anterior, com texto das personas e expectativas intactos.
 - **Custo medido** é só o do agente: simulador e juiz não entram.

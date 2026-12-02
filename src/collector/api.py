@@ -1,3 +1,4 @@
+import secrets
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -10,8 +11,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from collector.bootstrap import ROOT, Container, build, reset
+from collector.domain.agreements import on_down_payment
 from collector.domain.clock import local_today
 from collector.domain.engine import option_facts
+from collector.domain.models import AuditEvent
 from collector.infra.seed import SCENARIO_HINTS
 from collector.infra.seed import seed as seed_debtors
 from collector.observability.usage import costs
@@ -132,14 +135,30 @@ async def conversation(conversation_id: str, request: Request) -> Any:
     }
 
 
+# shortcut: webhook sem autenticação nem assinatura (PIX mock), usar HMAC do provedor real
 @router.post("/payments/webhook")
 async def payment_webhook(body: WebhookBody, request: Request) -> Any:
-    async with _c(request).store_factory() as store:
+    c = _c(request)
+    async with c.store_factory() as store:
         agreement = await store.get_agreement(body.agreement_id)
         if agreement is None:
             raise HTTPException(404, "acordo não encontrado")
-        await store.save_agreement(replace(agreement, status="active"))
-        await store.commit()
+        new = on_down_payment(agreement.status)
+        if new is None:
+            reasons = [f"agreement_{agreement.status}"]
+            return JSONResponse({"reasons": reasons}, status_code=409)
+        if agreement.status != new:
+            proposal = await store.get_proposal(agreement.proposal_id)
+            assert proposal is not None
+            conv = await store.get_conversation(proposal.conversation_id)
+            assert conv is not None
+            await store.save_agreement(replace(agreement, status="active"))
+            payload = {"agreement_id": agreement.id}
+            await store.add_event(
+                AuditEvent(conv.id, secrets.token_hex(16), conv.turn, "payment_received",
+                           payload, c.clock.now())
+            )  # fmt: skip
+            await store.commit()
     return {"status": "active"}
 
 
@@ -168,6 +187,7 @@ async def debtors(request: Request) -> Any:
 @sandbox.post("/debug/seed", status_code=204)
 async def debug_seed(request: Request) -> Response:
     c = _c(request)
+    # shortcut: o reset abre um segundo engine no mesmo banco (ok no SQLite), trocar no Postgres
     await reset(c.settings)
     async with c.store_factory() as store:
         await seed_debtors(store, local_today(c.clock))

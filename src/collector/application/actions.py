@@ -224,7 +224,8 @@ async def _confirm(ctx: TurnContext, proposal: Proposal, now: datetime) -> str:
         now,
     )
     agreement = await store.create_agreement(mine)
-    debts = {d.id: d for d in await store.list_debts(ctx.debtor.id)}
+    # locked: a concurrent CONFIRM on the same debts waits here, then sees them taken
+    debts = {d.id: d for d in await store.list_debts(ctx.debtor.id, for_update=True)}
     if agreement.id == mine.id:  # new: the charge is created once per proposal
         if any(i not in debts or debts[i].status != "open" for i in proposal.debt_ids):
             raise ValueError("CONFIRM with a debt no longer open")  # the turn rolls back

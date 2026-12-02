@@ -11,6 +11,7 @@ from uuid import uuid4
 import structlog
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
+from sqlalchemy.exc import IntegrityError
 
 from collector.agent.guardrails import check_reply
 from collector.agent.interpreter import InterpretError, InterpretResult, interpret
@@ -110,6 +111,9 @@ class TurnService:
                 if isinstance(result, TurnResult):
                     await store.commit()
                 return result
+            except IntegrityError:  # the unique index caught a racing open of the same debtor
+                await store.rollback()
+                return ["conversation_already_open"]
             except BaseException:
                 await store.rollback()
                 raise

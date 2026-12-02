@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log de traces - Agente de cobrança</title>
+  <link rel="stylesheet" href="log.css">
+</head>
+<body>
+  <div id="error-banner" class="banner" role="alert" hidden></div>
+  <header class="top">
+    <h1>Log de traces</h1>
+    <a href="/">Voltar ao chat</a>
+    <button id="refresh" type="button">Atualizar</button>
+  </header>
+  <div class="layout">
+    <table>
+      <thead><tr><th>Quando</th><th>Conversa</th><th>Turno</th><th>Fase</th><th>Custo</th><th>Latência</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <section id="detail" class="detail">
+      <p class="muted">Selecione um trace.</p>
+    </section>
+  </div>
+  <script type="module" src="log.mjs"></script>
+</body>
+</html>

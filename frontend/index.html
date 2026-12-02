@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chat de teste - Agente de cobrança</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="error-banner" class="banner" role="alert" hidden></div>
+  <div class="shell">
+    <aside class="sidebar">
+      <h1>Chat de teste</h1>
+      <p class="muted">Converse como o devedor e inspecione cada turno.</p>
+
+      <label for="debtor-select">Devedor</label>
+      <select id="debtor-select"></select>
+      <p id="debtor-hint" class="muted"></p>
+
+      <section class="panel" aria-label="Dados de teste">
+        <h2>Dados de teste</h2>
+        <dl>
+          <dt>Nascimento</dt><dd id="test-birth">-</dd>
+          <dt>Prefixo do CPF</dt><dd id="test-cpf">-</dd>
+        </dl>
+      </section>
+
+      <button id="new-chat" type="button" class="primary">Nova conversa</button>
+      <button id="reseed" type="button">Recriar dados</button>
+      <a href="/log" target="_blank" rel="noopener">Log de traces</a>
+    </aside>
+
+    <main class="chat">
+      <header class="chat__header">
+        <strong id="chat-title">Nenhuma conversa</strong>
+        <span id="phase-badge" class="badge" hidden></span>
+      </header>
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <form id="composer" class="composer" autocomplete="off">
+        <input id="text" type="text" maxlength="2000" placeholder="Escreva como o devedor" disabled>
+        <button id="send" type="submit" class="primary" disabled>Enviar</button>
+      </form>
+    </main>
+
+    <aside class="trace">
+      <h2>Trace do último turno</h2>
+      <p id="trace-totals" class="muted">Nenhum turno ainda.</p>
+      <ol id="trace-list" class="timeline"></ol>
+      <a id="trace-link" href="/log" target="_blank" rel="noopener" hidden>Abrir no log</a>
+    </aside>
+  </div>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

@@ -15,6 +15,7 @@ from collector.domain.engine import (
     OpenProposal,
     decide,
     normalize_future_date,
+    option_facts,
 )
 from collector.domain.money import Money
 from collector.domain.offers import DebtQuote, band_for, build_options, validate
@@ -107,6 +108,14 @@ def test_r15_monthly_amount_fit():
     assert "missing" not in d.facts
 
 
+def test_r15_debtor_numbers_become_facts():
+    d = run(Intent.MONTHLY_AMOUNT, monthly_amount=Decimal("200"), down_payment=Decimal("300"))
+    assert d.facts["debtor_monthly_amount"] == "R$ 200,00"
+    assert d.facts["debtor_down_payment"] == "R$ 300,00"
+    d = run(Intent.PREFER_INSTALLMENTS, installments=6)
+    assert not {"debtor_monthly_amount", "debtor_down_payment"} & d.facts.keys()
+
+
 def test_r15_too_low_offers_alternatives():
     d = run(Intent.MONTHLY_AMOUNT, monthly_amount=Decimal("10"))
     assert d.action == Action.PRESENT_OPTIONS
@@ -118,7 +127,7 @@ def test_r15_too_low_offers_alternatives():
 def test_r15_prefer_installments_with_count_and_counteroffer_from_awaiting():
     d = run(Intent.PREFER_INSTALLMENTS, AWAIT, installments=12)
     assert d.action == Action.PRESENT_OPTIONS and d.trigger == Trigger.PROPOSAL_REJECTED
-    assert [o.id for o in d.options] == ["cash:0", "inst:0:12"]
+    assert [o.id for o in d.options] == ["inst:0:12"]
 
 
 def test_r15_prefer_cash_only_cash():
@@ -139,7 +148,7 @@ def test_r12_vulnerability_extends_and_offers_human():
     assert d.mark_vulnerable and d.facts["offer_human"] and "R12" in d.rule_ids
     assert d.action == Action.PRESENT_OPTIONS
     d2 = run(Intent.PREFER_INSTALLMENTS, replace(NEG, vulnerable=True), installments=30)
-    assert [o.id for o in d2.options] == ["cash:0", "inst:0:30"]
+    assert [o.id for o in d2.options] == ["inst:0:30"]
     d3 = run(Intent.PREFER_INSTALLMENTS, NEG, installments=30)
     assert d3.facts["missing"] == "installments_out_of_range"
     d4 = run(Intent.VULNERABILITY, vulnerability="illness", installments=None)
@@ -196,11 +205,13 @@ def test_r16_accept_unknown_installments_clarifies():
         assert d.action == Action.CLARIFY and "R16" in d.rule_ids
     for bad in (_opts(1)[:1], _opts(1)[1:2]):  # step above the current one
         assert run(Intent.ACCEPT, replace(NEG, presented_options=bad)).action == Action.CLARIFY
+    # a unique pick that fails validate is never proposed: fresh options instead
     forged = replace(_opts()[1], total=Money.of("100"), installments=(Money.of("90"),))
     stale = replace(NEG, presented_options=(forged,))  # fails validate (discount above policy)
-    assert run(Intent.ACCEPT, stale).action == Action.CLARIFY
+    assert run(Intent.ACCEPT, stale).options == _opts()
     extended = _opts(extended=True, installments=30)[-1]  # 30x only valid for a vulnerable debtor
-    assert run(Intent.ACCEPT, replace(NEG, presented_options=(extended,))).action == Action.CLARIFY
+    d = run(Intent.ACCEPT, replace(NEG, presented_options=(extended,)))
+    assert (d.action, d.options) == (Action.PRESENT_OPTIONS, _opts())
 
 
 def test_r16_accept_binds_to_current_step_never_a_cheaper_one():
@@ -469,7 +480,8 @@ def test_no_decision_offers_above_current_step(sequence, vulnerable):
                 for ln in v.splitlines()
                 if not ln.startswith(("Valor original:", "Valor atualizado:"))
             )
-            for v in d.facts.values()
+            for k, v in d.facts.items()
+            if not k.startswith("debt:")  # balances are not offers
         ]
         bad = [(t, v) for v in shown for t in above - allowed if t in v]
         assert not bad, (bad, step, d.action)
@@ -577,3 +589,99 @@ def test_every_clarify_carries_a_reason():
 def test_naive_now_is_rejected():
     with pytest.raises(ValueError, match="timezone"):
         run(Intent.ACCEPT, now=datetime(2026, 12, 1, 12, 0))
+
+
+@pytest.mark.parametrize("state", [NEG, AWAIT])
+def test_r11_info_carries_creditor_and_debt_facts(state):
+    d = run(Intent.ASK_INFO, state)
+    assert d.facts["creditor"] == "Banco Exemplo S.A."
+    assert d.facts["creditor_cnpj"] == "00.000.000/0001-91"
+    assert all(f"debt:{q.debt_id}" in d.facts for q in state.quotes)
+
+
+def test_prefer_installments_with_matching_count_presents_only_that_option():
+    d = run(Intent.PREFER_INSTALLMENTS, installments=12)
+    assert d.action == Action.PRESENT_OPTIONS and "R15" in d.rule_ids
+    assert [o.id for o in d.options] == ["inst:0:12"]
+    d = run(Intent.PREFER_INSTALLMENTS, installments=30)  # no match: today's behaviour
+    assert d.facts["missing"] == "installments_out_of_range" and d.options
+
+
+def test_accept_after_single_installment_option_proposes_it():
+    shown = run(Intent.PREFER_INSTALLMENTS, installments=24)
+    state = replace(NEG, presented_options=shown.options)
+    d = run(Intent.ACCEPT, state)
+    assert (d.action, d.trigger) == (Action.PROPOSE, Trigger.PROPOSAL_PREPARED)
+    assert "R18" in d.rule_ids and d.proposal_option.id == "inst:0:24"
+
+
+def test_accept_with_two_presented_options_asks_which():
+    d = run(Intent.ACCEPT, replace(NEG, presented_options=_opts()[:2]))
+    assert d.action == Action.CLARIFY and "R16" in d.rule_ids
+    assert d.facts["reason"] == "ambiguous_option"
+
+
+def test_info_for_other_intent_has_its_own_explanation():
+    d = run(Intent.OTHER)
+    assert d.explanation == "R11: mensagem sem pedido reconhecido; repete as opções"
+    assert "pedido de informação" in run(Intent.ASK_INFO).explanation
+
+
+def test_prefer_cash_then_accept_proposes_cash():
+    shown = run(Intent.PREFER_CASH)
+    d = run(Intent.ACCEPT, replace(NEG, presented_options=shown.options))
+    assert (d.action, d.trigger) == (Action.PROPOSE, Trigger.PROPOSAL_PREPARED)
+    assert d.proposal_option.id == "cash:0"
+
+
+def test_accept_option_number_picks_that_option():
+    for n in (1, 2):
+        d = run(Intent.ACCEPT, option_number=n)
+        assert d.action == Action.PROPOSE
+        assert d.proposal_option == NEG.presented_options[n - 1]
+    d = run(Intent.ACCEPT, option_number=2, installments=6)
+    assert d.action == Action.PROPOSE and d.proposal_option.id == "inst:0:6"
+
+
+def test_accept_option_number_out_of_range_clarifies():
+    for n in (0, 3, -1):
+        d = run(Intent.ACCEPT, option_number=n)
+        assert d.action == Action.CLARIFY and "R16" in d.rule_ids
+
+
+def test_option_number_conflicting_installments_clarifies():
+    d = run(Intent.ACCEPT, option_number=1, installments=6)
+    assert d.action == Action.CLARIFY and "R16" in d.rule_ids
+
+
+def test_option_number_in_awaiting_never_confirms_another_proposal():
+    state = replace(AWAIT, presented_options=(PROPOSAL.option,), last_debtor_message="sim")
+    d = run(Intent.ACCEPT, state, option_number=2, confirmation_quote="sim")
+    assert d.action == Action.CLARIFY and "R19" in d.rule_ids and d.trigger is None
+    assert d.options == (PROPOSAL.option,)
+    ok = run(Intent.ACCEPT, state, option_number=1, confirmation_quote="sim")
+    assert ok.action == Action.CONFIRM
+    other = replace(state, presented_options=_opts())
+    d = run(Intent.ACCEPT, other, option_number=1, confirmation_quote="sim")
+    assert d.action == Action.CLARIFY and "R19" in d.rule_ids
+
+
+@pytest.mark.parametrize("state", [NEG, AWAIT])
+def test_r5_no_open_debt_left_hands_off(state):
+    # another conversation closed an agreement on the same debt
+    gone = replace(state, quotes=(), last_debtor_message="sim")
+    d = run(Intent.ACCEPT, gone, confirmation_quote="sim")
+    assert (d.action, d.rule_ids, d.trigger) == (Action.HANDOFF, ("R5",), Trigger.HUMAN_REQUESTED)
+    assert "dívida não está mais em aberto" in d.explanation
+
+
+def test_r16_options_from_yesterday_are_recalculated_not_clarified():
+    today = replace(QUOTE, balance=Money.of("2010"), days_late=401)  # interest accrued overnight
+    state = replace(NEG, quotes=(today,))  # presented options still priced on yesterday's balance
+    d = run(Intent.ACCEPT, state, installments=6)
+    fresh = tuple(build_options([today], 0, P)[0])
+    assert (d.action, d.rule_ids, d.options) == (Action.PRESENT_OPTIONS, ("R16",), fresh)
+    assert (
+        "condições recalculadas; apresenta as opções válidas agora" in d.explanation and d.present
+    )
+    assert d.facts["option:inst:0:6"] != option_facts(NEG.presented_options)["option:inst:0:6"]

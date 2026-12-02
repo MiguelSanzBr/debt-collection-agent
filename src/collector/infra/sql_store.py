@@ -264,6 +264,9 @@ decisions = Table(
 )
 
 
+BUSY_TIMEOUT_MS = 120_000
+
+
 def make_engine(url: str) -> AsyncEngine:
     engine = create_async_engine(url)
 
@@ -271,12 +274,17 @@ def make_engine(url: str) -> AsyncEngine:
     @event.listens_for(engine.sync_engine, "connect")
     def _on_connect(dbapi_connection: Any, _record: Any) -> None:
         dbapi_connection.isolation_level = None
+        # shortcut: SQLite tem um escritor por vez e o turno segura o lock durante as chamadas ao
+        # LLM, então turnos simultâneos entram na fila; Postgres (Task 7.2) para paralelismo real
+        dbapi_connection.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
         dbapi_connection.execute("PRAGMA journal_mode=WAL")  # readers do not block the writer
 
     @event.listens_for(engine.sync_engine, "begin")
     def _begin(conn: Any) -> None:
-        conn.exec_driver_sql("BEGIN")
+        # immediate takes the write lock up front, so the busy timeout applies (no BUSY_SNAPSHOT)
+        immediate = conn.get_execution_options().get("immediate")
+        conn.exec_driver_sql("BEGIN IMMEDIATE" if immediate else "BEGIN")
 
     return engine
 
@@ -340,6 +348,12 @@ class SqlStore:
     async def get_conversation(self, conversation_id: str) -> Conversation | None:
         return await self._one(Conversation, conversations, conversation_id)
 
+    async def list_conversations(self, outcome: str | None = None) -> list[Conversation]:
+        stmt = select(conversations).order_by(conversations.c.created_at, conversations.c.id)
+        if outcome is not None:
+            stmt = stmt.where(conversations.c.outcome == outcome)
+        return await self._many(Conversation, stmt)
+
     async def save_conversation(self, conversation: Conversation) -> None:
         await self._s.execute(_upsert(conversations, conversation))
 
@@ -402,6 +416,10 @@ class SqlStore:
     async def get_agreement(self, agreement_id: str) -> Agreement | None:
         return await self._one(Agreement, agreements, agreement_id)
 
+    async def agreement_for_proposal(self, proposal_id: str) -> Agreement | None:
+        stmt = select(agreements).where(agreements.c.proposal_id == proposal_id)
+        return next(iter(await self._many(Agreement, stmt)), None)
+
     async def save_agreement(self, agreement: Agreement) -> None:
         await self._s.execute(_upsert(agreements, agreement))
 
@@ -432,10 +450,14 @@ class SqlStore:
         await self._s.rollback()
 
 
-def store_factory(engine: AsyncEngine) -> Callable[[], AbstractAsyncContextManager[SqlStore]]:
+def store_factory(
+    engine: AsyncEngine, immediate: bool = False
+) -> Callable[[], AbstractAsyncContextManager[SqlStore]]:
+    bind = engine.execution_options(immediate=True) if immediate else engine
+
     @asynccontextmanager
     async def open_store():  # type: ignore[no-untyped-def]
-        async with AsyncSession(engine, expire_on_commit=False) as session:
+        async with AsyncSession(bind, expire_on_commit=False) as session:
             yield SqlStore(session)
 
     return open_store

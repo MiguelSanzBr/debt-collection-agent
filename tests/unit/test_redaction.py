@@ -37,3 +37,22 @@ def test_redact_processor_preserves_hmac_ids() -> None:
         ident = hmac_id(b"k", str(i))
         out = redact_processor(None, "info", {"event": "x", "id": ident, "l": [ident]})
         assert out["id"] == ident and out["l"] == [ident]
+
+
+def test_configured_logs_hide_locals_and_mask_personal_data(capsys) -> None:
+    from collector.observability.logging import configure_logging
+
+    configure_logging()
+    configure_logging()  # idempotent
+    log = structlog.get_logger("t")
+    try:
+        cpf = "123.456.789-00"
+        raise ValueError(f"cpf {cpf}")
+    except ValueError:
+        log.exception("decision_failed")
+    log.info("msg", text="meu cpf 123.456.789-00")
+    captured = capsys.readouterr()
+    out = captured.out + captured.err
+    assert "decision_failed" in out and "msg" in out
+    assert "123.456.789" not in out and "cpf =" not in out
+    assert "123.***.***-**" in out

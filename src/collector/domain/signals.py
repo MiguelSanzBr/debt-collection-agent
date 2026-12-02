@@ -32,6 +32,7 @@ class Signals(BaseModel):
     monthly_amount: Decimal | None = None
     down_payment: Decimal | None = None
     installments: int | None = None
+    option_number: int | None = None  # 1-based, as numbered in the interpreter context
     first_due_date: str | None = None
     callback_date: str | None = None
     vulnerability: (

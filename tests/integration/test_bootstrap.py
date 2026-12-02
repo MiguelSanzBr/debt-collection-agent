@@ -1,0 +1,43 @@
+import shutil
+from pathlib import Path
+
+import pytest
+from structlog.testing import capture_logs
+
+from collector.bootstrap import ROOT, build
+from collector.domain.clock import ShiftedClock, SystemClock
+from collector.observability.logging import configure_logging
+from collector.settings import Settings
+
+
+async def test_zero_offset_uses_system_clock(tmp_path: Path) -> None:
+    container = await build(Settings(database_url=f"sqlite+aiosqlite:///{tmp_path / 't.db'}"))
+    assert isinstance(container.clock, SystemClock)
+    assert not isinstance(container.clock, ShiftedClock)
+    await container.engine.dispose()
+
+
+async def test_env_example_copied_as_is_builds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+    shutil.copy(ROOT / ".env.example", tmp_path / ".env")
+    monkeypatch.chdir(tmp_path)  # cp .env.example .env; the relative sqlite file lands here
+    settings = Settings()
+    container = await build(settings)
+    await container.engine.dispose()
+    assert settings.hmac_key.get_secret_value() and settings.prompt_interpreter_version is None
+    lines = (tmp_path / ".env").read_text().splitlines()
+    keys = {line.split("=", 1)[0] for line in lines if "=" in line and not line.startswith("#")}
+    assert {name.upper() for name in Settings.model_fields} <= keys
+
+
+async def test_clock_offset_warns_at_startup(tmp_path: Path) -> None:
+    url = f"sqlite+aiosqlite:///{tmp_path / 't.db'}"
+    configure_logging()  # build() configures once; capture_logs must wrap the already-set config
+    with capture_logs() as logs:
+        container = await build(Settings(database_url=url, clock_offset_hours=-12))
+    await container.engine.dispose()
+    warnings = [e for e in logs if e["log_level"] == "warning"]
+    assert [(e["event"], e["hours"]) for e in warnings] == [("clock_offset_active", -12)]

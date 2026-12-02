@@ -8,7 +8,15 @@ from enum import StrEnum
 from collector.domain.clock import BUSINESS_TZ
 from collector.domain.dates import add_business_days
 from collector.domain.money import Money
-from collector.domain.offers import DebtQuote, Option, build_options, next_step, summary, validate
+from collector.domain.offers import (
+    DebtQuote,
+    Option,
+    build_options,
+    installments_text,
+    next_step,
+    summary,
+    validate,
+)
 from collector.domain.phases import Phase, Trigger
 from collector.domain.policy import Policy
 from collector.domain.signals import Intent, Signals
@@ -17,17 +25,21 @@ from collector.domain.signals import Intent, Signals
 #   PRESENT_OFFER   creditor, creditor_cnpj; debt:<id> "valor original X; valor atualizado Y"
 #                   option:<id> (cash "à vista por X"; installments "entrada X + Nx de Y")
 #   PRESENT_OPTIONS option:<id> as above; missing (comma-separated build_options reasons) and
-#                   offer_human/offer_callback "sim" (when nothing fits, R12, floor)
+#                   offer_human/offer_callback "sim" (when nothing fits, R12, floor);
+#                   debtor_monthly_amount / debtor_down_payment (str(Money)) when the debtor's
+#                   own number drove the options (MONTHLY_AMOUNT / PREFER_INSTALLMENTS)
 #   FLOOR_REACHED   option:<id> of the current (last) step only; offer_human, offer_callback
 #   PROPOSE         summary (multi-line proposal text, R18); expires_at "dd/mm/aaaa HH:MM"
 #   CONFIRM         down_payment, first_due, summary
-#   INFO            summary (open proposal) or option:<id> (presented options); with R12 in
+#   INFO            creditor, creditor_cnpj, debt:<id> (as PRESENT_OFFER) plus summary (open
+#                   proposal) or option:<id> (presented options); with R12 in
 #                   AWAITING_CONFIRMATION also offer_human, offer_callback
 #   CALLBACK        callback_date
 #   CLARIFY         reason in ambiguous_option | no_explicit_yes | first_due_out_of_range |
 #                   callback_date_invalid | installments_differ; option:<id> (ambiguous_option),
 #                   summary (installments_differ), first_due_out_of_range "até N dias de hoje"
-#   ASK_IDENTITY    attempts_left; IDENTITY_FAILED attempts_left; IDENTITY_LOCKED lock_hours
+#   ASK_IDENTITY    attempts_left, pedir; IDENTITY_FAILED attempts_left, pedir;
+#                   IDENTITY_LOCKED lock_hours
 #   CLOSE_THIRD_PARTY, OPT_OUT, HANDOFF: no facts
 # Decision.present is True only for PRESENT_OFFER, PRESENT_OPTIONS and FLOOR_REACHED: only then
 # the caller stores `options` as the presented options.
@@ -131,6 +143,9 @@ def normalize_cpf_prefix(text: str) -> str | None:
     return digits[:3] if len(digits) >= 3 else None
 
 
+ASK_FOR = "data de nascimento e os 3 primeiros dígitos do CPF"  # LGPD: minimum data, never full CPF
+
+
 def _decision(
     action: Action,
     rule: str,
@@ -175,32 +190,29 @@ def _decision(
     )
 
 
-def _installments_text(o: Option) -> str:
-    first, last, n = o.installments[0], o.installments[-1], len(o.installments)
-    if first == last:
-        return f"{n}x de {first}"
-    return f"{n}x ({n - 1} de {first} e a última de {last})"  # split puts the remainder last
-
-
-def _option_facts(options: tuple[Option, ...]) -> dict[str, str]:
+def option_facts(options: tuple[Option, ...]) -> dict[str, str]:
     facts = {}
     for o in options:
         if o.kind == "cash":
             facts[f"option:{o.id}"] = f"à vista por {o.total}"
         else:
             facts[f"option:{o.id}"] = (
-                f"entrada de {o.down_payment} + {_installments_text(o)}, total {o.total}"
+                f"entrada de {o.down_payment} + {installments_text(o)}, total {o.total}"
             )
+    return facts
+
+
+def debt_facts(state: EngineState) -> dict[str, str]:
+    facts = {"creditor": state.creditor, "creditor_cnpj": state.creditor_cnpj}
+    for q in state.quotes:
+        facts[f"debt:{q.debt_id}"] = f"valor original {q.principal}; valor atualizado {q.balance}"
     return facts
 
 
 def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Decision:
     options, _ = build_options(list(state.quotes), 0, policy)
     shown = tuple(options[:2])  # cash + first default installment count that fits the minimum
-    facts = {"creditor": state.creditor, "creditor_cnpj": state.creditor_cnpj}
-    for q in state.quotes:
-        facts[f"debt:{q.debt_id}"] = f"valor original {q.principal}; valor atualizado {q.balance}"
-    facts |= _option_facts(shown)
+    facts = debt_facts(state) | option_facts(shown)
     return _decision(
         Action.PRESENT_OFFER,
         "R7",
@@ -212,6 +224,17 @@ def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Deci
         options=shown,
         new_offer_step=0,
         present=True,
+    )
+
+
+def _no_open_debt(state: EngineState, signals: Signals) -> Decision:
+    return _decision(
+        Action.HANDOFF,
+        "R5",
+        "dívida não está mais em aberto; transfere para um atendente",
+        state,
+        signals,
+        trigger=Trigger.HUMAN_REQUESTED,
     )
 
 
@@ -229,6 +252,8 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
     )
     both_right = all(value == want for (_, value), want in zip(provided, expected, strict=True))
     if signals.intent == Intent.PROVIDE_IDENTITY and both_right:
+        if not state.quotes:
+            return _no_open_debt(state, signals)
         return _present_offer(state, signals, policy)
     if signals.intent != Intent.PROVIDE_IDENTITY or not wrong:
         return _decision(
@@ -237,7 +262,7 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
             "sem identidade confirmada não há valores; pede data de nascimento e CPF",
             state,
             signals,
-            facts={"attempts_left": str(left)},
+            facts={"attempts_left": str(left), "pedir": ASK_FOR},
         )
     if left <= 1:
         return _decision(
@@ -255,7 +280,7 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
         "dado de verificação incorreto; consome uma tentativa",
         state,
         signals,
-        facts={"attempts_left": str(left - 1)},
+        facts={"attempts_left": str(left - 1), "pedir": ASK_FOR},
     )
 
 
@@ -308,7 +333,7 @@ def _offers(
         state,
         signals,
         trigger=rejected,
-        facts=_option_facts(options) | (extra or {}),
+        facts=option_facts(options) | (extra or {}),
         options=options,
         new_offer_step=new_offer_step,
         mark_vulnerable=mark_vulnerable,
@@ -388,7 +413,17 @@ def _present(
         monthly_amount=signals.monthly_amount,
         down_payment=signals.down_payment,
     )
+    if signals.installments is not None:  # the debtor named a plan: present just that one
+        options = [
+            o
+            for o in options
+            if o.kind == "installments" and len(o.installments) == signals.installments
+        ] or options
     extra = {"missing": ",".join(missing)} | _EXITS if missing else {}
+    if signals.monthly_amount is not None:
+        extra["debtor_monthly_amount"] = str(Money.of(signals.monthly_amount))
+    if signals.down_payment is not None:
+        extra["debtor_down_payment"] = str(Money.of(signals.down_payment))
     return _offers(
         state,
         signals,
@@ -429,6 +464,8 @@ def _default_first_due(policy: Policy, today: date) -> date:
 
 def _pick(state: EngineState, signals: Signals) -> Option | None:
     shown = state.presented_options
+    if (n := signals.option_number) is not None:
+        shown = shown[n - 1 : n] if 1 <= n <= len(shown) else ()
     if signals.installments is not None:
         shown = tuple(
             o
@@ -446,9 +483,11 @@ def _accept(
     if state.phase == Phase.AWAITING_CONFIRMATION:
         n = signals.installments
         own = p is not None and p.option.kind == "installments" and len(p.option.installments) == n
-        if n is None or own:
+        other = signals.option_number is not None and (p is None or option != p.option)
+        if (n is None or own) and not other:
             return _confirm(state, signals)
-        if option is None and p is not None:  # "sim, 7x" must not confirm a 6x proposal
+        # "sim, 7x" / "sim, opção 2" must not confirm a different open proposal
+        if (option is None or other) and p is not None:
             return _decision(
                 Action.CLARIFY,
                 "R19",
@@ -461,19 +500,23 @@ def _accept(
                 },
                 options=(p.option,),
             )
-    if (
-        option is None
-        or option.step > state.offer_step
-        or validate(option, list(state.quotes), policy, state.vulnerable)
-    ):
+    if option is None or option.step > state.offer_step:
         return _decision(
             Action.CLARIFY,
             "R16",
             "não há uma opção única e válida para aceitar; pergunta qual",
             state,
             signals,
-            facts=_option_facts(state.presented_options) | {"reason": "ambiguous_option"},
+            facts=option_facts(state.presented_options) | {"reason": "ambiguous_option"},
             options=state.presented_options,
+        )
+    if validate(option, list(state.quotes), policy, state.vulnerable):  # priced on another day
+        return _reoffer(
+            state,
+            signals,
+            policy,
+            "R16",
+            "condições recalculadas; apresenta as opções válidas agora",
         )
     raw_due = (signals.first_due_date or "").strip()
     first_due = normalize_future_date(raw_due) if raw_due else _default_first_due(policy, today)
@@ -509,14 +552,20 @@ def _accept(
     )
 
 
-def _reoffer(state: EngineState, signals: Signals, policy: Policy) -> Decision:
+def _reoffer(
+    state: EngineState,
+    signals: Signals,
+    policy: Policy,
+    rule: str = "R19",
+    why: str = "proposta vencida",
+) -> Decision:
     options, _ = _options_at(state, policy, state.offer_step)
     return _offers(
         state,
         signals,
         Action.PRESENT_OPTIONS,
-        "R19",
-        "proposta vencida; apresenta as opções novamente",
+        rule,
+        f"{why}; apresenta as opções novamente",
         tuple(options),
     )
 
@@ -564,16 +613,19 @@ def _info(state: EngineState, signals: Signals) -> Decision:
             "pedido de informação; repete a proposta aberta",
             state,
             signals,
-            facts={"summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at)},
+            facts=debt_facts(state)
+            | {"summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at)},
             options=(p.option,),
         )
     return _decision(
         Action.INFO,
         "R11",
-        "pedido de informação; repete as opções apresentadas",
+        "mensagem sem pedido reconhecido; repete as opções"
+        if signals.intent == Intent.OTHER
+        else "pedido de informação; repete as opções apresentadas",
         state,
         signals,
-        facts=_option_facts(state.presented_options),
+        facts=debt_facts(state) | option_facts(state.presented_options),
         options=state.presented_options,
     )
 
@@ -643,6 +695,8 @@ def decide(state: EngineState, signals: Signals, policy: Policy, now: datetime) 
         if signals.vulnerability is not None or signals.intent == Intent.VULNERABILITY:
             decision = replace(decision, mark_vulnerable=True)  # marks only; reveals nothing
         return decision
+    if not state.quotes:  # another conversation closed an agreement on the debt
+        return _no_open_debt(state, signals)
     if signals.intent in (Intent.DISPUTE, Intent.ALREADY_PAID):
         return _decision(
             Action.HANDOFF,

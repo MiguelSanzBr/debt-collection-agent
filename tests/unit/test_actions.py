@@ -155,6 +155,18 @@ async def test_apply_confirm_is_idempotent():
     assert second["pix_code"] == first["pix_code"]
 
 
+async def test_confirm_with_a_debt_no_longer_open_raises():
+    store, ctx = await make(Phase.AWAITING_CONFIRMATION, open_proposal=proposal())
+    (debt,) = await store.list_debts("d1")
+    await store.save_debt(replace(debt, status="in_agreement"))  # closed by another conversation
+    with pytest.raises(ValueError, match="no longer open"):
+        await apply(_confirm(), ctx)
+    assert ctx.payment.calls == []
+    _, ctx = await make(Phase.AWAITING_CONFIRMATION, open_proposal=proposal(debt_ids=("gone",)))
+    with pytest.raises(ValueError, match="no longer open"):
+        await apply(_confirm(), ctx)
+
+
 async def test_apply_locked_sets_locked_until():
     store, ctx = await make(Phase.IDENTIFICATION)
     await apply(decision(Action.IDENTITY_LOCKED, Trigger.VERIFICATION_LOCKED), ctx)
@@ -338,3 +350,26 @@ async def test_already_closed_conversation_keeps_closed_at_and_outcome():
     await apply(decision(Action.INFO), ctx)
     conv = await store.get_conversation("c1")
     assert (conv.closed_at, conv.outcome) == (NOW - timedelta(days=1), "opt_out")
+
+
+async def test_audit_stores_empty_identity_fields_as_none():
+    store, ctx = await make(Phase.IDENTIFICATION)
+    sig = Signals(intent=Intent.OTHER, birth_date="", cpf_prefix="")
+    await apply(decision(Action.ASK_IDENTITY), replace(ctx, signals=sig))
+    (row,) = store.decisions
+    assert row.signals["birth_date"] is None and row.signals["cpf_prefix"] is None
+
+
+async def test_audit_drops_free_text_signals_from_identification():
+    leak = "informou nascimento 12/03/1985 e CPF 999.888.777-66"
+    sig = Signals(intent=Intent.PROVIDE_IDENTITY, reason=leak, confirmation_quote=leak)
+    store, ctx = await make(Phase.IDENTIFICATION)
+    verified = decision(Action.PRESENT_OFFER, Trigger.IDENTITY_VERIFIED, present=True)
+    await apply(verified, replace(ctx, signals=sig))  # the phase at decision time counts
+    (row,) = store.decisions
+    assert row.signals["reason"] is None and row.signals["confirmation_quote"] is None
+    assert "999.888" not in repr((store.decisions, store.events))
+    store, ctx = await make()
+    await apply(decision(Action.INFO), replace(ctx, signals=sig))
+    assert store.decisions[0].signals["reason"] == leak
+    assert store.decisions[0].signals["confirmation_quote"] == leak

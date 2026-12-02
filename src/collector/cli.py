@@ -1,0 +1,150 @@
+import asyncio
+import json
+import re
+import sys
+import unicodedata
+from pathlib import Path
+from typing import Literal
+
+import typer
+import uvicorn
+from pydantic_ai.models import Model
+
+from collector.bootstrap import build
+from collector.bootstrap import reset as reset_db
+from collector.domain.clock import local_today
+from collector.infra.seed import seed as seed_debtors
+from collector.observability.usage import cost_per_agreement, costs, usd
+from collector.settings import Settings
+from collector.turn import TurnResult
+from collector.versioning import main as versioning_main
+from collector.versioning import resolve
+
+app = typer.Typer(no_args_is_help=True)
+prompt_app = typer.Typer(no_args_is_help=True)
+app.add_typer(prompt_app, name="prompt")
+
+# hook de teste: modelos injetados no lugar dos reais (chaves "interpreter" e "writer")
+MODELS: dict[str, Model] | None = None
+
+
+@app.command()
+def seed(reset: bool = typer.Option(False, help="Apaga as tabelas antes (só dev).")) -> None:
+    """Cria os devedores de exemplo d1 a d10."""
+
+    async def run() -> None:
+        settings = Settings()
+        if reset:
+            await reset_db(settings)
+        c = await build(settings, MODELS)
+        async with c.store_factory() as store:
+            await seed_debtors(store, local_today(c.clock))
+
+    asyncio.run(run())
+    typer.echo("Devedores d1 a d10 criados.")
+
+
+@app.command()
+def chat(debtor: str = typer.Option(..., "--debtor", help="Id do devedor, ex.: d1.")) -> None:
+    """Conversa no terminal; termine com 'sair' ou EOF."""
+
+    async def run() -> int:
+        c = await build(Settings(), MODELS)
+        opened = await c.turns.open(debtor)
+        if not isinstance(opened, TurnResult):
+            typer.echo(f"Conversa bloqueada: {', '.join(opened)}", err=True)
+            if "conversation_already_open" in opened:
+                typer.echo("Em dev, rode `collector seed --reset` para recomeçar.", err=True)
+            return 1
+        typer.echo(opened.reply)
+        # shortcut: leitura bloqueante do stdin no laço async, ok com um usuário;
+        # trocar por leitura async se virar servidor
+        for line in sys.stdin:
+            text = line.strip()
+            if text == "sair":
+                break
+            if not text:
+                continue
+            result = await c.turns.handle(opened.conversation_id, text)
+            async with c.store_factory() as store:
+                micro = sum(
+                    u.cost_micro_usd for u in await store.list_usage(trace_id=result.trace_id)
+                )
+            d = result.decision
+            typer.echo(result.reply)
+            typer.echo(
+                f"[fase={result.phase.value} custo_usd={usd(micro)} action={d['action']} "
+                f"rule_ids={','.join(d['rule_ids'])} explicação={d['explanation']}]"
+            )
+        return 0
+
+    raise typer.Exit(asyncio.run(run()))
+
+
+@app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", help="Endereço de escuta."),
+    port: int = typer.Option(8000, help="Porta."),
+) -> None:
+    """Sobe a API HTTP."""
+    uvicorn.run("collector.api:app", host=host, port=port)
+
+
+@app.command("costs")
+def costs_cmd(
+    group_by: Literal["model", "prompt", "conversation", "outcome"] = typer.Option(
+        "model", "--group-by"
+    ),
+) -> None:
+    """Tabela de custo por grupo e custo médio por acordo."""
+
+    async def run() -> None:
+        c = await build(Settings(), MODELS)
+        async with c.store_factory() as store:
+            rows = await costs(store, group_by)
+            per_agreement = await cost_per_agreement(store)
+        typer.echo(f"{group_by}\tchamadas\ttokens_in\ttokens_out\tcusto_usd")
+        for r in rows:
+            typer.echo(
+                f"{r['key']}\t{r['calls']}\t{r['input_tokens']}\t{r['output_tokens']}\t{r['cost_usd']}"
+            )
+        typer.echo(f"custo por acordo (USD): {per_agreement}")
+
+    asyncio.run(run())
+
+
+@prompt_app.command("new")
+def prompt_new(name: str, reason: str) -> None:
+    """Copia a última versão publicada do prompt para a próxima, sem editar a antiga."""
+    try:
+        latest = resolve(Path("prompts") / name)
+    except FileNotFoundError:
+        typer.echo(f"Prompt '{name}' não existe em prompts/.", err=True)
+        raise typer.Exit(1) from None
+    today = local_today(asyncio.run(build(Settings())).clock)
+    number = f"{int(latest.name[:4]) + 1:04d}"
+    slug = unicodedata.normalize("NFKD", reason).encode("ascii", "ignore").decode().lower()
+    slug = re.sub(r"[^a-z0-9]+", "_", slug).strip("_")[:40]
+    body = latest.read_text().split("---\n", 2)[2]
+    header = {
+        "version": number,
+        "previous": latest.name[:4],
+        "created_at": today.isoformat(),
+        "reason": reason,
+    }
+    lines = "".join(f"{k}: {json.dumps(v, ensure_ascii=False)}\n" for k, v in header.items())
+    target = latest.with_name(f"{number}_{slug}.md")
+    target.write_text(f"---\n{lines}---\n{body}")
+    typer.echo(f"Criado {target}; rode `collector prompt lock` ao publicar.")
+
+
+@prompt_app.command("check")
+def prompt_check() -> None:
+    """Falha se algum arquivo publicado difere de versions.lock."""
+    raise typer.Exit(versioning_main(["check"]))
+
+
+@prompt_app.command("lock")
+def prompt_lock() -> None:
+    """Regrava versions.lock com os arquivos atuais."""
+    raise typer.Exit(versioning_main(["lock"]))

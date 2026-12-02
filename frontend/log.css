@@ -375,3 +375,9 @@
 .flow-detail {
   border-left: 1px solid var(--border-soft);
 }
+
+.flow-node--decision {
+  border-color: var(--accent-indigo);
+  background: var(--bg-outgoing);
+  box-shadow: var(--shadow-glow);
+}

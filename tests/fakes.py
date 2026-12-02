@@ -64,6 +64,10 @@ class InMemoryStore:
     async def get_conversation(self, conversation_id: str) -> Conversation | None:
         return copy.deepcopy(self.conversations.get(conversation_id))
 
+    async def list_conversations(self, outcome: str | None = None) -> list[Conversation]:
+        convs = [c for c in self.conversations.values() if outcome in (None, c.outcome)]
+        return copy.deepcopy(sorted(convs, key=lambda c: (c.created_at, c.id)))
+
     async def save_conversation(self, conversation: Conversation) -> None:
         self.conversations[conversation.id] = _own(conversation)
 
@@ -107,6 +111,10 @@ class InMemoryStore:
 
     async def get_agreement(self, agreement_id: str) -> Agreement | None:
         return copy.deepcopy(self.agreements.get(agreement_id))
+
+    async def agreement_for_proposal(self, proposal_id: str) -> Agreement | None:
+        found = (a for a in self.agreements.values() if a.proposal_id == proposal_id)
+        return copy.deepcopy(next(found, None))
 
     async def save_agreement(self, agreement: Agreement) -> None:
         self.agreements[agreement.id] = _own(agreement)

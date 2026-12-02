@@ -1,0 +1,61 @@
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+
+import structlog
+from pydantic_ai.models import Model
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from collector.domain.clock import Clock, ShiftedClock, SystemClock
+from collector.domain.policy import Policy, load_policy
+from collector.infra.payment import MockPayment
+from collector.infra.sql_store import SqlStore, init_db, make_engine, metadata, store_factory
+from collector.observability.logging import configure_logging
+from collector.settings import Settings, load_targets
+from collector.turn import TurnService
+from collector.versioning import resolve
+
+
+@dataclass
+class Container:
+    settings: Settings
+    turns: TurnService
+    store_factory: Callable[[], AbstractAsyncContextManager[SqlStore]]
+    policy: Policy
+    clock: Clock
+    engine: AsyncEngine
+    write_store_factory: Callable[[], AbstractAsyncContextManager[SqlStore]]
+
+
+log = structlog.get_logger(__name__)
+
+# shortcut: assume um checkout do código-fonte; ao empacotar como wheel, mover para dados do pacote
+ROOT = Path(__file__).resolve().parents[2]
+
+
+async def build(settings: Settings, models: dict[str, Model] | None = None) -> Container:
+    configure_logging()
+    engine = make_engine(settings.database_url)
+    await init_db(engine)
+    factory = store_factory(engine)
+    write_factory = store_factory(engine, immediate=True)
+    clock: Clock = SystemClock()
+    if settings.clock_offset_hours:  # só dev; sem exigir o sandbox, o chat da CLI também usa
+        log.warning("clock_offset_active", hours=settings.clock_offset_hours)
+        clock = ShiftedClock(clock, timedelta(hours=settings.clock_offset_hours))
+    policy = load_policy(resolve(ROOT / "policies" / "retail", settings.policy_version))
+    turns = TurnService(
+        write_factory, clock, MockPayment(), policy, settings, load_targets(ROOT / "targets.yaml"),
+        ROOT / "prompts", models=models,
+    )  # fmt: skip
+    return Container(settings, turns, factory, policy, clock, engine, write_factory)
+
+
+async def reset(settings: Settings) -> None:
+    engine = make_engine(settings.database_url)
+    async with engine.begin() as conn:
+        await conn.run_sync(metadata.drop_all)
+    await init_db(engine)
+    await engine.dispose()

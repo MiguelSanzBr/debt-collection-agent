@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import re
+from collections.abc import Mapping, MutableMapping
 from typing import Any
 
 _CPF = re.compile(r"(?<![\w*])(\d{3})\.?\d{3}\.?\d{3}-?\d{2}(?!\w)")
@@ -29,5 +30,7 @@ def _redact(value: Any) -> Any:
     return value
 
 
-def redact_processor(logger: Any, method: str, event_dict: dict[str, Any]) -> dict[str, Any]:
+def redact_processor(
+    logger: Any, method: str, event_dict: MutableMapping[str, Any]
+) -> Mapping[str, Any]:
     return _redact(event_dict)

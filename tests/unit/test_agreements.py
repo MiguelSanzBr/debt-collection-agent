@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from collector.domain.agreements import is_breached
+from collector.domain.agreements import is_breached, on_down_payment
 from collector.domain.policy import load_policy
 
 POLICY = load_policy(Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml")
@@ -25,3 +25,16 @@ def test_paid_or_future_installments_never_breach():
 def test_length_mismatch_raises():
     with pytest.raises(ValueError):
         is_breached([TODAY], [], TODAY, POLICY)
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ("awaiting_down_payment", "active"),
+        ("active", "active"),
+        ("paid", None),
+        ("broken", None),
+    ],
+)
+def test_on_down_payment(status: str, expected: str | None) -> None:
+    assert on_down_payment(status) == expected

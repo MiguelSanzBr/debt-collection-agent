@@ -139,6 +139,13 @@ def validate(option: Option, quotes: list[DebtQuote], policy: Policy, extended: 
     return reasons
 
 
+def installments_text(o: Option) -> str:
+    first, last, n = o.installments[0], o.installments[-1], len(o.installments)
+    if first == last:
+        return f"{n}x de {first}"
+    return f"{n}x ({n - 1} de {first} e a última de {last})"  # split puts the remainder last
+
+
 def summary(option: Option, quotes: list[DebtQuote], first_due: date, expires_at: datetime) -> str:
     discount = (option.discount * 100).quantize(Decimal("0.01")).normalize()
     lines = [
@@ -149,7 +156,7 @@ def summary(option: Option, quotes: list[DebtQuote], first_due: date, expires_at
     if option.installments:
         lines += [
             f"Entrada: {option.down_payment}",
-            f"{len(option.installments)}x de {max(option.installments)}",
+            installments_text(option),
             f"Primeiro vencimento: {first_due:%d/%m/%Y}",
         ]
     lines += [

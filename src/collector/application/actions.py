@@ -191,7 +191,7 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
             decision.explanation,
             decision.inputs,
             {**decision.facts, **extra},
-            _redacted(ctx.signals),
+            _redacted(ctx.signals, old_phase),
             ctx.interpreter_model,
             ctx.router_note,
             ctx.policy.version,
@@ -224,14 +224,16 @@ async def _confirm(ctx: TurnContext, proposal: Proposal, now: datetime) -> str:
         now,
     )
     agreement = await store.create_agreement(mine)
+    debts = {d.id: d for d in await store.list_debts(ctx.debtor.id)}
     if agreement.id == mine.id:  # new: the charge is created once per proposal
+        if any(i not in debts or debts[i].status != "open" for i in proposal.debt_ids):
+            raise ValueError("CONFIRM with a debt no longer open")  # the turn rolls back
         pix = await ctx.payment.create_charge(
             agreement.id, proposal.option.down_payment, proposal.first_due
         )
         agreement = replace(agreement, pix_code=pix)
         await store.save_agreement(agreement)
     await store.save_proposal(replace(proposal, status="accepted"))
-    debts = {d.id: d for d in await store.list_debts(ctx.debtor.id)}
     await _set_status(store, [debts[i] for i in proposal.debt_ids if i in debts], "in_agreement")
     return agreement.pix_code
 
@@ -241,9 +243,10 @@ async def _event(ctx: TurnContext, now: datetime, kind: str, payload: dict[str, 
     await ctx.store.add_event(AuditEvent(c.id, ctx.trace_id, c.turn, kind, payload, now))
 
 
-def _redacted(signals: Signals) -> dict[str, Any]:
+def _redacted(signals: Signals, phase: Phase) -> dict[str, Any]:
     out = signals.model_dump(mode="json")
     for key in ("birth_date", "cpf_prefix"):  # LGPD: keep the key, never the value
-        if out[key] is not None:
-            out[key] = "***"
+        out[key] = "***" if out[key] else None  # "" means the debtor sent nothing
+    if phase == Phase.IDENTIFICATION:  # R9: free text may quote the identity data
+        out["reason"] = out["confirmation_quote"] = None
     return out

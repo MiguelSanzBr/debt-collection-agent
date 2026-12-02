@@ -68,7 +68,8 @@ _AGREEMENT_CLAIM = re.compile(
     r"|\b(?:esta|foi) quitad[oa]\b|\bdivida quitada\b|\bquitacao (?:confirmada|concluida)\b"
 )
 _PAYMENT_CLAIM = re.compile(
-    r"\bpagamento (?:foi |esta )?(?:confirmado|recebido|aprovado|efetuado|realizado)\b"
+    r"\bpagamento (?:ja )?(?:foi |esta )?(?:confirmado|recebido|aprovado|efetuado|realizado"
+    r"|registrado|processado|compensado|identificado|creditado)\b"
 )
 
 

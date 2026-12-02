@@ -64,9 +64,9 @@ def test_writer_0004_asks_only_for_minimum_identity_data() -> None:
     assert prompt.id == "writer@0004" and "3 primeiros dígitos" in prompt.text
 
 
-def test_interpreter_0004_is_latest_and_accepts_without_open_proposal() -> None:
+def test_interpreter_0005_is_latest_and_accepts_without_open_proposal() -> None:
     prompt = load_prompt("interpreter", REAL_ROOT)
-    assert prompt.id == "interpreter@0004"
+    assert prompt.id == "interpreter@0005"
     assert "senão não é accept" not in prompt.text
 
 

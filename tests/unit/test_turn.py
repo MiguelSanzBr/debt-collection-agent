@@ -337,7 +337,7 @@ async def test_interpreter_context_has_options_proposal_and_offer_flags(settings
     flags = {"offer_human": "sim", "offer_callback": "sim"}
     store.decisions[-1] = replace(last, facts=last.facts | flags)
     await service.handle(cid, "e agora?")
-    for expected in ("opção", "proposta aberta", "offer_human: sim", "offer_callback: sim"):
+    for expected in ("Opção 1:", "proposta aberta", "offer_human: sim", "offer_callback: sim"):
         assert expected in seen[3]
 
 

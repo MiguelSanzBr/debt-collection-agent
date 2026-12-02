@@ -145,8 +145,8 @@ class TurnService:
 
     async def _context(self, store: Store, conv: Conversation) -> str:
         lines = [
-            f"opção {k.split(':', 1)[1]}: {v}"
-            for k, v in option_facts(conv.presented_options).items()
+            f"Opção {i}: {v}"
+            for i, v in enumerate(option_facts(conv.presented_options).values(), 1)
         ]
         if proposal := await store.open_proposal(conv.id):
             option = next(iter(option_facts((proposal.option,)).values()))

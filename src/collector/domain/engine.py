@@ -451,6 +451,8 @@ def _default_first_due(policy: Policy, today: date) -> date:
 
 def _pick(state: EngineState, signals: Signals) -> Option | None:
     shown = state.presented_options
+    if (n := signals.option_number) is not None:
+        shown = shown[n - 1 : n] if 1 <= n <= len(shown) else ()
     if signals.installments is not None:
         shown = tuple(
             o

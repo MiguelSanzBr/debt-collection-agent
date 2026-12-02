@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 
 from collector.domain.money import Money
@@ -12,9 +12,11 @@ def no_interest(principal: Money, n: int) -> list[Money]:
 
 
 def price_table(principal: Money, n: int, rate: Decimal) -> list[Money]:
-    """Tabela Price: n equal installments PMT = P*i / (1 - (1+i)^-n), rounded to cents."""
+    """Tabela Price: PMT = P*i / (1 - (1+i)^-n); the last installment absorbs the rounding."""
     pmt = Decimal(principal.cents) * rate / (1 - (1 + rate) ** -n)
-    return [Money(int(pmt.to_integral_value()))] * n
+    each = Money(int(pmt.quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+    total = Money(int((pmt * n).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+    return [each] * (n - 1) + [Money(total.cents - each.cents * (n - 1))]
 
 
 def schedule_for(rate: Decimal) -> Schedule:

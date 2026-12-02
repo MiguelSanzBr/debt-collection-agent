@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -9,7 +9,9 @@ from collector.domain.money import Money
 
 def test_price_table_known_value():
     # PMT = 1000 * 0.0199 / (1 - 1.0199**-12) = 94.5015...
-    assert price_table(Money.of("1000"), 12, Decimal("0.0199")) == [Money.of("94.50")] * 12
+    # exact total 12 * 94.5015... = 1134.02; the last installment absorbs the rounding
+    expected = [Money.of("94.50")] * 11 + [Money.of("94.52")]
+    assert price_table(Money.of("1000"), 12, Decimal("0.0199")) == expected
 
 
 def test_no_interest_is_split():
@@ -18,11 +20,12 @@ def test_no_interest_is_split():
 
 def test_schedule_for_zero_rate_is_no_interest():
     assert schedule_for(Decimal("0")) is no_interest
-    assert schedule_for(Decimal("0.0199"))(Money.of("1000"), 12) == [Money.of("94.50")] * 12
+    assert schedule_for(Decimal("0.0199"))(Money.of("1000"), 12)[-1] == Money.of("94.52")
 
 
 @given(st.integers(1, 10**9), st.integers(1, 48), st.decimals("0.001", "0.1", places=4))
 def test_r17_price_total_is_sum_of_installments(cents, n, rate):
     parts = price_table(Money(cents), n, rate)
-    total = sum(parts, Money(0))
-    assert len(parts) == n and total == Money(parts[0].cents * n)
+    pmt = Decimal(cents) * rate / (1 - (1 + rate) ** -n)
+    total = Money(int((pmt * n).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+    assert len(parts) == n and sum(parts, Money(0)) == total

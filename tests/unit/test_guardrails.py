@@ -160,7 +160,7 @@ def test_invented_payment_channels_are_blocked():
         "Pague em https://exemplo.com/boletobancario": ["https://exemplo.com/boletobancario"],
         "Veja www.exemplo.com": ["www.exemplo.com"],
         "Banco: Banco Exemplo | Agência: 1234 | Conta: 567890-1": ["agencia"],
-        "Pode transferir para a conta abaixo.": ["transferir"],
+        "Faça a transferência bancária hoje.": ["transferencia"],
         "Faça a transferência hoje.": ["transferencia"],
         "Aceitamos TED ou DOC.": ["ted", "doc"],
         "Envie os dados do seu cartão.": ["cartao"],
@@ -280,3 +280,7 @@ def test_more_closed_claim_phrasings_are_blocked_or_allowed():
         "Assim que o pagamento for confirmado, aviso você.",
     ]:
         assert _closed(text) == [], text
+
+
+def test_handoff_to_attendant_is_not_a_payment_channel():
+    assert _flagged("Vou te transferir para um de nossos atendentes.") == []

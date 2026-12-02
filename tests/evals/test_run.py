@@ -199,3 +199,14 @@ def test_simulator_prompt_resolves_to_0002():
     prompt = load_prompt("debtor_simulator", ROOT / "prompts")
     assert prompt.id == "debtor_simulator@0002"
     assert "quantas vezes" in prompt.text and "sim" in prompt.text
+
+
+async def test_result_records_the_effective_specs(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)  # no .env: no key, so build() relabels the Claude specs to demo
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    r = await run_scenario(
+        scenario(), writer="anthropic:claude-opus-5-5", interpreter="local:i",
+        simulator="local:s", judge="local:j", db_url=f"sqlite+aiosqlite:///{tmp_path / 's.db'}",
+        models=models(),
+    )  # fmt: skip
+    assert r["specs"] == {"writer": "demo", "interpreter": "demo", "interpreter_strong": "demo"}

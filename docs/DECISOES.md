@@ -122,8 +122,9 @@ Tema 1264, ainda sem tese fixada. Por isso o bloqueio é um parâmetro da polít
 **Pergunta difícil:** como não ficar preso a um fornecedor e ainda comparar qualidade e custo?
 
 **Decisão.** Pydantic AI escolhe o fornecedor pelo nome (`anthropic:...`, `openai:...`,
-`google:...`, `local:...`). Claude é o padrão do negociador. Um modelo local (LM Studio) faz o papel
-do devedor simulado e do juiz nos evals, a custo zero.
+`google:...`, `local:...`). Claude é o padrão do intérprete e do redator. Nos evals, o juiz roda num
+modelo local (LM Studio), a custo zero, e o devedor simulado é o Claude Haiku: o modelo local
+ignorava a persona.
 
 **Alternativas.** SDKs de cada fornecedor com adaptadores próprios; um framework de grafos.
 
@@ -162,7 +163,9 @@ indicador ficam em `targets.yaml`; os resultados do último run estão no README
 evidências) e em `docs/evidence/evals/` (gerado por `collector eval`).
 
 **Trade-off.** Poucos cenários (N pequeno): o intervalo é largo, e o relatório mostra isso. Quem
-joga o devedor é um modelo local pequeno, mais previsível que gente de verdade.
+joga o devedor é o Claude Haiku seguindo uma persona com pontos de decisão, mais previsível que
+gente de verdade. O simulador começou num modelo local, que ignorava a persona e causou a única
+falha da primeira rodada; a troca fez o eval medir o agente, não o simulador.
 
 ## D11. Código mínimo, teste antes
 
@@ -183,7 +186,9 @@ para o forte quando falha. Redação da negociação vai para o modelo principal
 resposta na hora (juiz dos evals, calibração) roda pela API de batch, que custa cerca de metade.
 A tabela de custo por componente mostra o efeito. Os modelos vêm de variáveis de ambiente
 (`MODEL_INTERPRETER`, `MODEL_INTERPRETER_STRONG`, `MODEL_WRITER`), então trocar o roteamento não
-exige mudar código.
+exige mudar código. Para modelos `anthropic:`, cada chamada pede o fallback do servidor: se o
+modelo pedido falhar, a API responde com um substituto. **Limite:** quando o substituto responde, o
+ledger registra a chamada pelo preço do modelo pedido.
 
 ## D14. Onde entraria um modelo de ML
 
@@ -192,19 +197,31 @@ treinar em dado inventado. O motor tem um ponto de extensão: um score de propen
 a âncora ou o ritmo de concessão, com a explicação do modelo (importância de variáveis) gravada junto
 da decisão. Fica como próximo passo, com os dados certos.
 
-## D15. Concorrência e persistência: SQLite agora, Postgres depois
+## D15. Concorrência e persistência: SQLite por padrão, Postgres pronto
 
 **Pergunta difícil:** o que acontece com duas conversas ao mesmo tempo, e o que ainda não foi
 resolvido?
 
-**Decisão.** Um turno usa uma sessão curta e uma transação de escrita (`BEGIN IMMEDIATE`) com
-`busy_timeout`; o turno grava a mensagem do devedor antes de chamar o LLM, então no SQLite os turnos
-são **serializados**. Funciona para demonstração e testes (3 conversas simultâneas, 0 erros), mas não
-escala: o próximo passo é Postgres, com trava por conversa. Só existe uma conversa ativa por devedor:
-abrir outra enquanto há uma aberta é recusado, o que evita dois acordos e dois Pix para a mesma
-dívida.
+**Decisão.** SQLite é o padrão (dev, testes e evals). Um turno usa uma sessão curta e uma transação
+de escrita (`BEGIN IMMEDIATE`) com `busy_timeout`; o turno grava a mensagem do devedor antes de
+chamar o LLM, então no SQLite os turnos são **serializados** (3 conversas simultâneas, 0 erros).
+Postgres é o caminho para escalar: `DATABASE_URL=postgresql+asyncpg://...`, esquema por migrações
+Alembic (`collector migrate`) e um `docker-compose.yml` com Postgres e a API. Lá não há trava global:
+turnos de conversas diferentes rodam em paralelo, e uma trava em memória serializa os turnos da
+mesma conversa.
+
+Duas garantias não dependem de ler antes de escrever, porque no Postgres duas transações podem ler
+o mesmo estado ao mesmo tempo:
+- **Uma conversa ativa por devedor.** Um índice único parcial em `conversations(debtor_id)`, só para
+  as fases não terminais (migração `0002`), recusa a segunda abertura simultânea, que volta como
+  `conversation_already_open`. Isso evita dois acordos e dois Pix para a mesma dívida.
+- **Dívida ainda em aberto na confirmação.** A confirmação lê as dívidas com `SELECT … FOR UPDATE`
+  antes de conferir o status: uma confirmação concorrente espera e encontra a dívida já em acordo.
+  No SQLite o `FOR UPDATE` não existe e não faz falta, porque a escrita já é serializada.
 
 **Limites declarados.**
+- A trava por conversa é em memória: vale para um processo da API só. Com mais processos, dois turnos
+  da mesma conversa podem se cruzar; o passo seguinte é uma trava no banco (`FOR UPDATE` na conversa).
 - Se o banco falhar logo depois de a cobrança ser criada no provedor de pagamento, fica uma
   cobrança órfã. A solução é um outbox transacional, que não foi feito.
 - A API não tem autenticação e escuta em `127.0.0.1`; as rotas `/debug` e a interface de teste só

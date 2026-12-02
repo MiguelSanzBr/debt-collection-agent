@@ -5,8 +5,8 @@ O canal de voz usa o mesmo `TurnService`; só muda a borda. Código em `src/coll
 - `speech.py`: `to_speech` reescreve o texto do agente para o TTS (valores, parcelas, percentuais,
   datas e "Opção N" por extenso; linha de Pix nunca é lida, vira "o código Pix foi enviado por
   mensagem").
-- `session.py`: `VoiceSession` abre a conversa na primeira fala, chama `TurnService.handle` e
-  devolve o texto falável. STT e TTS entram como funções, então testa com fakes.
+- `session.py`: `VoiceSession` abre a conversa na primeira fala (a saudação sai antes da primeira
+  resposta), chama `TurnService.handle` e devolve o texto falável. STT e TTS entram como funções, então testa com fakes.
 - `pipecat_app.py`: liga STT, `VoiceSession` e TTS num pipeline Pipecat. Fora do
   `pyproject.toml` e do `uv.lock`: instalar com `uv pip install pipecat-ai` (não travado, porque
   mudaria o lock do núcleo). `make check` e os testes não precisam dele.

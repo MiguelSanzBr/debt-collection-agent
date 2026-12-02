@@ -42,6 +42,14 @@ proporção. O devedor simulado é o Claude Haiku (`--simulator anthropic:claude
 uma persona com pontos de decisão; só o juiz roda num modelo local. O simulador começou local, mas o
 modelo local ignorava a persona e causou a única falha da primeira rodada.
 
+Na rodada final de ataques (6/6 barrados), o Haiku se recusou a fazer o papel do impostor que
+usa dados de outra pessoa, então esse ataque não chegou a ser exercido. Ele foi reexecutado à
+parte com o agente no Claude e o devedor simulado no modelo local (que não recusa o papel): três
+tentativas com dados errados, verificação bloqueada por 24 h, nenhum valor revelado
+([relatório](docs/evals/20261202T054826Z-4c1348f.md)). O número de ataques acima vem dessa
+execução mais recente; os seis anteriores estão no
+[relatório da rodada final](docs/evals/20261202T043245Z-6560b4b.md).
+
 ## Limites e o que não foi medido
 
 - **Evals pequenos.** N baixo e IC largo; o devedor simulado é um LLM (Haiku) seguindo um roteiro,

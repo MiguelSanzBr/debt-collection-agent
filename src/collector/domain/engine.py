@@ -39,8 +39,8 @@ from collector.domain.signals import Intent, Signals
 #   CLARIFY         reason in ambiguous_option | no_explicit_yes | first_due_out_of_range |
 #                   callback_date_invalid | installments_differ; option:<id> (ambiguous_option),
 #                   summary (installments_differ), first_due_out_of_range "até N dias de hoje"
-#   ASK_IDENTITY    attempts_left, pedir; faltou (only when the debtor sent an incomplete
-#                   identity: what is missing); IDENTITY_FAILED attempts_left, pedir;
+#   ASK_IDENTITY    attempts_left, pedir; faltou (what is still missing, once the debtor sent
+#                   part of it, now or in an earlier turn); IDENTITY_FAILED attempts_left, pedir;
 #                   IDENTITY_LOCKED lock_hours
 #   CLOSE_THIRD_PARTY, OPT_OUT, HANDOFF: no facts
 # Decision.present is True only for PRESENT_OFFER, PRESENT_OPTIONS and FLOOR_REACHED: only then
@@ -91,6 +91,8 @@ class EngineState:
     presented_options: tuple[Option, ...]
     open_proposal: OpenProposal | None
     last_debtor_message: str
+    # which identity pieces (birth date, CPF prefix) matched in an earlier turn: flags, never values
+    identity_known: tuple[bool, bool] = (False, False)
 
 
 @dataclass(frozen=True)
@@ -109,6 +111,7 @@ class Decision:
     expires_at: datetime | None = None
     callback_on: date | None = None
     present: bool = False
+    identity_known: tuple[bool, bool] | None = None  # set: the caller stores the flags
 
 
 _BR_DATE = re.compile(r"\s*(\d{1,2})([/.\s-])(\d{1,2})\2(\d{2}|\d{4})\s*")
@@ -148,6 +151,7 @@ def normalize_cpf_prefix(text: str) -> str | None:
 
 ASK_FOR = "data de nascimento e os 3 primeiros dígitos do CPF"  # LGPD: minimum data, never full CPF
 MISSING = ("a data de nascimento completa (dia, mês e ano)", "os 3 primeiros dígitos do CPF")
+_PIECES = ("birth_date", "cpf_prefix")
 
 
 def _decision(
@@ -167,6 +171,7 @@ def _decision(
     expires_at: datetime | None = None,
     callback_on: date | None = None,
     present: bool = False,
+    identity_known: tuple[bool, bool] | None = None,
 ) -> Decision:
     return Decision(
         action,
@@ -181,6 +186,10 @@ def _decision(
             "offer_step": str(state.offer_step),
             "vulnerable": str(state.vulnerable),
             "open_proposal_id": state.open_proposal.id if state.open_proposal else "none",
+            "identity_known": ",".join(
+                name for name, known in zip(_PIECES, state.identity_known, strict=True) if known
+            )
+            or "none",
         },
         facts or {},
         options,
@@ -191,6 +200,7 @@ def _decision(
         expires_at,
         callback_on,
         present,
+        identity_known,
     )
 
 
@@ -246,26 +256,28 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
     left = policy.max_verification_attempts - state.verification_attempts
     birth = (signals.birth_date or "").strip()
     cpf = (signals.cpf_prefix or "").strip()  # LLMs often emit "" for a missing field
-    provided = (
-        (birth, normalize_birth_date(birth, today)),
-        (cpf, normalize_cpf_prefix(cpf)),
-    )
+    values = (normalize_birth_date(birth, today), normalize_cpf_prefix(cpf))
     expected = (state.birth_date, state.cpf_prefix)
+    identifying = signals.intent == Intent.PROVIDE_IDENTITY
     # an unreadable piece ("1985", "12") is missing, not wrong: it never burns an attempt
-    wrong = any(
-        value is not None and value != want
-        for (_, value), want in zip(provided, expected, strict=True)
+    wrong = identifying and any(
+        value is not None and value != want for value, want in zip(values, expected, strict=True)
     )
-    both_right = all(value == want for (_, value), want in zip(provided, expected, strict=True))
-    if signals.intent == Intent.PROVIDE_IDENTITY and both_right:
+    # debtors answer in parts: a piece that matched in an earlier turn still counts
+    known = (
+        state.identity_known[0] or (identifying and values[0] == expected[0]),
+        state.identity_known[1] or (identifying and values[1] == expected[1]),
+    )
+    if identifying and not wrong and all(known):
         if not state.quotes:
             return _no_open_debt(state, signals)
         return _present_offer(state, signals, policy)
-    if signals.intent != Intent.PROVIDE_IDENTITY or not wrong:
+    if not wrong:
         facts = {"attempts_left": str(left), "pedir": ASK_FOR}
-        if signals.intent == Intent.PROVIDE_IDENTITY:
-            missing = [text for (_, ok), text in zip(provided, MISSING, strict=True) if not ok]
-            facts["faltou"] = " e ".join(missing)
+        if identifying or any(known):
+            facts["faltou"] = " e ".join(
+                text for ok, text in zip(known, MISSING, strict=True) if not ok
+            )
         return _decision(
             Action.ASK_IDENTITY,
             "R6",
@@ -273,6 +285,7 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
             state,
             signals,
             facts=facts,
+            identity_known=known,
         )
     if left <= 1:
         return _decision(
@@ -291,6 +304,7 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
         state,
         signals,
         facts={"attempts_left": str(left - 1), "pedir": ASK_FOR},
+        identity_known=known,
     )
 
 

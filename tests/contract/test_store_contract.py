@@ -82,7 +82,8 @@ def make_option():
 def make_conversation(id="c1", debtor_id="d1"):
     # closed: many per debtor are allowed; the SQL stores keep one active conversation per debtor
     return Conversation(id, debtor_id, Phase.CLOSED, 2, 1, 1, 1, (make_option(),),
-                        True, "agreement", NOW, NOW + timedelta(hours=1))  # fmt: skip
+                        True, "agreement", NOW, NOW + timedelta(hours=1),
+                        birth_confirmed=True)  # fmt: skip
 
 
 def make_message(turn, role, at=NOW, conversation_id="c1"):

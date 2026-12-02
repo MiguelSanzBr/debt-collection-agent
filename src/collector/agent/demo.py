@@ -10,15 +10,15 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from collector.agent.replies import template_reply
 from collector.domain.engine import Action, Decision
 
-# a sloppy debtor writes the birth date many ways, complete or not; the engine judges it
-BIRTH = [
-    r"\d{4}-\d{2}-\d{2}",
-    r"(?<!\d)\d{1,2}([/.\s-])\d{1,2}\1\d{2,4}(?!\d)",
-    r"(?<!\d)\d{8}(?!\d)",  # 12031985
-    r"(?<!\d)\d{1,2}/\d{1,2}(?!\d)",  # 12/03, no year
-    r"(?<!\d)(?:19|20)\d{2}(?!\d)",  # only the year
-]
-NOT_IDENTITY = r"r\$|reais|m[eê]s|vezes|\d\s*x\b|op[cç][aã]o|parcela"
+MONTHS = {
+    m: i
+    for i, m in enumerate(
+        "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro "
+        "dezembro".split(),
+        1,
+    )
+} | {"marco": 3}
+NOT_IDENTITY = r"r\$|reais|(?:por|ao|/)\s*m[eê]s|vezes|\d\s*x\b|op[cç][aã]o|parcela"
 # first match wins, so the specific rules come before "sim"
 RULES: list[tuple[str, str]] = [
     ("opt_out", r"não me procure|nao me procure|\bpare\b"),
@@ -33,18 +33,38 @@ RULES: list[tuple[str, str]] = [
 
 
 def _identity(text: str) -> dict[str, Any] | None:
-    if re.search(NOT_IDENTITY, text.lower()):
+    """Reads the identity the way a sloppy debtor types it; the engine judges what is complete."""
+    low = text.lower()
+    if re.search(NOT_IDENTITY, low):
         return None
-    birth = next((m for pattern in BIRTH if (m := re.search(pattern, text))), None)
-    rest = text.replace(birth[0], " ") if birth else text
-    cpf = re.search(r"(?<!\d)\d[\d.-]*\d", rest)  # "234", "234.567.890-00"
+    iso = re.search(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)", low)
+    full_cpf = re.search(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)", low)
+    rest = low
+    for found in (iso, full_cpf):
+        rest = rest.replace(found[0], " ") if found else rest
+    cpf = full_cpf[0] if full_cpf else None
+    compact = year = None
+    day_month: list[str] = []
+    for token in re.findall(r"\d+|[^\W\d_]+", rest):  # "12 03 e 1985", "12 de março de 85"
+        if token in MONTHS and len(day_month) == 1:
+            day_month.append(f"{MONTHS[token]:02d}")
+        elif not token.isdigit():
+            continue
+        elif len(token) == 8 and not compact:
+            compact = token  # 12031985
+        elif len(token) == 4 and token[:2] in ("19", "20") and not year:
+            year = token
+        elif len(token) <= 2 and len(day_month) < 2:
+            day_month.append(token)
+        elif len(token) <= 2 and len(day_month) == 2 and not year:
+            year = token  # "12/3/85"
+        elif len(token) >= 3 and not cpf:
+            cpf = token  # "012", "0123"
+    parts = [*day_month, year] if year else day_month
+    birth = iso[0] if iso else compact or "/".join(p for p in parts if p) or None
     if not (birth or cpf):
         return None
-    return {
-        "intent": "provide_identity",
-        "birth_date": birth[0] if birth else None,
-        "cpf_prefix": cpf[0] if cpf else None,
-    }
+    return {"intent": "provide_identity", "birth_date": birth, "cpf_prefix": cpf}
 
 
 def _signals(text: str, phase: str | None = None) -> dict[str, Any]:

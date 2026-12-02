@@ -444,6 +444,7 @@ def test_every_negotiation_decision_has_rules_explanation_and_clean_inputs():
             assert d.rule_ids and d.explanation.startswith(d.rule_ids[0] + ":")
             assert set(d.inputs) == {
                 "phase",
+                "identity_known",
                 "intent",
                 "turn",
                 "verification_attempts",

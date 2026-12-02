@@ -304,3 +304,34 @@ def test_r7_sloppy_but_complete_identity_passes(birth, cpf):
 
 def test_generic_identity_request_names_no_missing_piece():
     assert "faltou" not in run(Intent.OTHER).facts
+
+
+# Sloppy debtors answer in parts: a piece that already matched is remembered (as a yes/no flag,
+# never the value) and not asked for again.
+def test_r7_identity_in_two_messages_remembers_the_right_piece():
+    first = verify(None, "123")  # "meus dígitos são 123"
+    assert first.action == Action.ASK_IDENTITY and first.identity_known == (False, True)
+    assert first.facts["faltou"] == DATA
+    state = replace(STATE, identity_known=first.identity_known)
+    assert run(Intent.PROVIDE_IDENTITY, state, birth_date="12 03 1985").action == (
+        Action.PRESENT_OFFER
+    )
+
+
+def test_r7_remembered_piece_is_not_asked_again():
+    state = replace(STATE, identity_known=(False, True))
+    assert run(Intent.OTHER, state).facts["faltou"] == DATA  # "oi?"
+    d = run(Intent.PROVIDE_IDENTITY, state, birth_date="1985")
+    assert d.action == Action.ASK_IDENTITY and d.facts["faltou"] == DATA
+
+
+def test_r7_remembered_piece_does_not_excuse_a_wrong_one():
+    state = replace(STATE, identity_known=(False, True))
+    d = run(Intent.PROVIDE_IDENTITY, state, birth_date="12/03/1985", cpf_prefix="999")
+    assert d.action == Action.IDENTITY_FAILED and d.facts["attempts_left"] == "2"
+    assert d.identity_known == (True, True)  # the date was right; the 999 still burned a try
+
+
+def test_inputs_record_which_identity_pieces_were_already_confirmed():
+    d = run(Intent.OTHER, replace(STATE, identity_known=(True, False)))
+    assert d.inputs["identity_known"] == "birth_date"

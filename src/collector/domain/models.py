@@ -44,6 +44,9 @@ class Conversation:
     outcome: str | None
     created_at: datetime
     closed_at: datetime | None
+    # identity pieces that already matched (R7); flags only, the values are never stored
+    birth_confirmed: bool = False
+    cpf_confirmed: bool = False
 
 
 @dataclass(frozen=True)

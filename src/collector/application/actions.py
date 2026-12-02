@@ -99,6 +99,7 @@ def build_state(
             OpenProposal(p.id, p.option, p.first_due, p.created_turn, p.expires_at) if p else None
         ),
         last_debtor_message=last_message,
+        identity_known=(conversation.birth_confirmed, conversation.cpf_confirmed),
     )
 
 
@@ -134,6 +135,8 @@ async def apply(decision: Decision, ctx: TurnContext) -> dict[str, str]:
         conv.offer_step_turn = conv.turn
     if decision.action in (Action.IDENTITY_FAILED, Action.IDENTITY_LOCKED):
         conv.verification_attempts += 1
+    if decision.identity_known is not None:
+        conv.birth_confirmed, conv.cpf_confirmed = decision.identity_known
     if decision.action == Action.IDENTITY_LOCKED:
         debtor.locked_until = now + timedelta(hours=ctx.policy.verification_lock_hours)
     if decision.mark_vulnerable:

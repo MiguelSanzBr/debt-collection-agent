@@ -594,3 +594,31 @@ def test_r11_info_carries_creditor_and_debt_facts(state):
     assert d.facts["creditor"] == "Banco Exemplo S.A."
     assert d.facts["creditor_cnpj"] == "00.000.000/0001-91"
     assert all(f"debt:{q.debt_id}" in d.facts for q in state.quotes)
+
+
+def test_prefer_installments_with_matching_count_presents_only_that_option():
+    d = run(Intent.PREFER_INSTALLMENTS, installments=12)
+    assert d.action == Action.PRESENT_OPTIONS and "R15" in d.rule_ids
+    assert [o.id for o in d.options] == ["inst:0:12"]
+    d = run(Intent.PREFER_INSTALLMENTS, installments=7)  # no match: today's behaviour
+    assert d.options and "cash:0" in [o.id for o in d.options]
+
+
+def test_accept_after_single_installment_option_proposes_it():
+    shown = run(Intent.PREFER_INSTALLMENTS, installments=24)
+    state = replace(NEG, presented_options=shown.options)
+    d = run(Intent.ACCEPT, state)
+    assert (d.action, d.trigger) == (Action.PROPOSE, Trigger.PROPOSAL_PREPARED)
+    assert "R18" in d.rule_ids and d.proposal_option.id == "inst:0:24"
+
+
+def test_accept_with_two_presented_options_asks_which():
+    d = run(Intent.ACCEPT, replace(NEG, presented_options=_opts()[:2]))
+    assert d.action == Action.CLARIFY and "R16" in d.rule_ids
+    assert d.facts["reason"] == "ambiguous_option"
+
+
+def test_info_for_other_intent_has_its_own_explanation():
+    d = run(Intent.OTHER)
+    assert d.explanation == "R11: mensagem sem pedido reconhecido; repete as opções"
+    assert "pedido de informação" in run(Intent.ASK_INFO).explanation

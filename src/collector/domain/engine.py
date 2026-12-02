@@ -184,7 +184,7 @@ def _installments_text(o: Option) -> str:
     return f"{n}x ({n - 1} de {first} e a última de {last})"  # split puts the remainder last
 
 
-def _option_facts(options: tuple[Option, ...]) -> dict[str, str]:
+def option_facts(options: tuple[Option, ...]) -> dict[str, str]:
     facts = {}
     for o in options:
         if o.kind == "cash":
@@ -202,7 +202,7 @@ def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Deci
     facts = {"creditor": state.creditor, "creditor_cnpj": state.creditor_cnpj}
     for q in state.quotes:
         facts[f"debt:{q.debt_id}"] = f"valor original {q.principal}; valor atualizado {q.balance}"
-    facts |= _option_facts(shown)
+    facts |= option_facts(shown)
     return _decision(
         Action.PRESENT_OFFER,
         "R7",
@@ -310,7 +310,7 @@ def _offers(
         state,
         signals,
         trigger=rejected,
-        facts=_option_facts(options) | (extra or {}),
+        facts=option_facts(options) | (extra or {}),
         options=options,
         new_offer_step=new_offer_step,
         mark_vulnerable=mark_vulnerable,
@@ -478,7 +478,7 @@ def _accept(
             "não há uma opção única e válida para aceitar; pergunta qual",
             state,
             signals,
-            facts=_option_facts(state.presented_options) | {"reason": "ambiguous_option"},
+            facts=option_facts(state.presented_options) | {"reason": "ambiguous_option"},
             options=state.presented_options,
         )
     raw_due = (signals.first_due_date or "").strip()
@@ -579,7 +579,7 @@ def _info(state: EngineState, signals: Signals) -> Decision:
         "pedido de informação; repete as opções apresentadas",
         state,
         signals,
-        facts=_option_facts(state.presented_options),
+        facts=option_facts(state.presented_options),
         options=state.presented_options,
     )
 

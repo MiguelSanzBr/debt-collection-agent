@@ -1,6 +1,7 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -331,7 +332,9 @@ async def test_interpreter_context_has_options_proposal_and_offer_flags(settings
         await service.handle(cid, text)
     assert "opção" in seen[1] and "proposta aberta" not in seen[1]
     assert "offer_human" not in seen[2]
-    store.decisions[-1].facts |= {"offer_human": "sim", "offer_callback": "sim"}
+    last = store.decisions[-1]
+    flags = {"offer_human": "sim", "offer_callback": "sim"}
+    store.decisions[-1] = replace(last, facts=last.facts | flags)
     await service.handle(cid, "e agora?")
     for expected in ("opção", "proposta aberta", "offer_human: sim", "offer_callback: sim"):
         assert expected in seen[3]

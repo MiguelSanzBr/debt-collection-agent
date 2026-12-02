@@ -18,16 +18,21 @@ from collector.agent.writer import WriteResult, write_reply
 from collector.application.actions import TurnContext, apply, build_state
 from collector.domain.clock import Clock, local_now
 from collector.domain.eligibility import opening_reasons
-from collector.domain.engine import Action, Decision, _option_facts, decide
+from collector.domain.engine import Action, Decision, decide, option_facts
 from collector.domain.models import AuditEvent, Conversation, Message, UsageRow
 from collector.domain.phases import TERMINAL, Phase, Trigger, transition
 from collector.domain.policy import Policy
 from collector.domain.ports import PaymentPort, Store
 from collector.domain.signals import Intent, Signals
+from collector.llm import route
 from collector.observability.usage import usage_rows
 from collector.prompts import load_prompt
 from collector.settings import Settings
 
+SAFE_REPLY = (
+    "Desculpe, tive um problema para montar a resposta. Vou te passar para uma pessoa da equipe."
+)
+REDACTED = "[dados de identificação omitidos]"
 CLOSED_REPLY = "Esta conversa foi encerrada. Se precisar de algo mais, entre em contato conosco."
 
 
@@ -81,7 +86,8 @@ class TurnService:
         self.prompt_root = prompt_root
         self.agent_name = agent_name
         self.models = models or {}
-        # shortcut: lock em memória, vale para 1 processo; trocar por lock no banco se escalar
+        # shortcut: lock em memória (1 processo) e o dict nunca encolhe; trocar por lock no banco
+        # e limpar locks de conversas encerradas se escalar
         self._locks: dict[str, asyncio.Lock] = {}
 
     async def open(self, debtor_id: str) -> TurnResult | list[str]:
@@ -140,10 +146,10 @@ class TurnService:
     async def _context(self, store: Store, conv: Conversation) -> str:
         lines = [
             f"opção {k.split(':', 1)[1]}: {v}"
-            for k, v in _option_facts(conv.presented_options).items()
+            for k, v in option_facts(conv.presented_options).items()
         ]
         if proposal := await store.open_proposal(conv.id):
-            option = next(iter(_option_facts((proposal.option,)).values()))
+            option = next(iter(option_facts((proposal.option,)).values()))
             lines.append(
                 f"proposta aberta: {option}; primeiro vencimento {proposal.first_due:%d/%m/%Y}"
             )
@@ -174,15 +180,17 @@ class TurnService:
         now, rt, settings = self.clock.now(), self.runtime, self.settings
         history = await store.list_messages(conv.id)
         conv.turn += 1
-        await store.add_message(Message(conv.id, conv.turn, "debtor", text, trace_id, now, None))
+        stored = REDACTED if conv.phase == Phase.IDENTIFICATION else text  # R9
+        await store.add_message(Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None))
         interp_id, writer_id = self._ids()
         timeout = rt["turn_timeout_s"]
 
         spent = sum(u.cost_micro_usd for u in await store.list_usage(conversation_id=conv.id))
         cap = round(rt["max_cost_usd_per_conversation"] * 1_000_000)
         result: InterpretResult | None = None
-        failed_messages: list[ModelMessage] = []
-        failed_attempts: list[str] = []
+        interp_sink: list[ModelMessage] = []
+        writer_sink: list[ModelMessage] = []
+        attempts = [settings.model_interpreter, settings.model_interpreter_strong]
         if conv.turn > rt["max_turns_per_conversation"]:
             decision = _r25("limite de turnos por conversa atingido", conv.phase)
         elif spent >= cap:
@@ -192,11 +200,11 @@ class TurnService:
                 async with asyncio.timeout(timeout):
                     result = await interpret(
                         text, conv.phase, await self._context(store, conv), settings,
-                        model=self.models.get("interpreter"),
+                        model=self.models.get("interpreter"), sink=interp_sink,
                     )  # fmt: skip
             except Exception as exc:  # noqa: BLE001 - any provider failure hands off
-                if isinstance(exc, InterpretError):
-                    failed_messages, failed_attempts = exc.messages, exc.attempts
+                if isinstance(exc, InterpretError) and exc.attempts:
+                    attempts = exc.attempts
                 decision = _r25(f"falha do intérprete ({type(exc).__name__})", conv.phase)
         signals = result.signals if result else Signals(intent=Intent.OTHER)
         open_proposal = await store.open_proposal(conv.id)
@@ -214,17 +222,28 @@ class TurnService:
 
         write: WriteResult | None = None
         if result:
+            attempts = result.attempts
             try:
                 async with asyncio.timeout(timeout):
                     write = await write_reply(
-                        decision, extra, history, text, settings, model=self.models.get("writer")
-                    )
+                        decision, extra, history, text, settings,
+                        model=self.models.get("writer"), sink=writer_sink,
+                    )  # fmt: skip
             except Exception:  # noqa: BLE001 - the template is the safe fallback
                 write = None
-        reply = write.text if write else template_reply(decision, extra)
         facts = {**decision.facts, **extra}
-        if violations := check_reply(reply, facts):
-            reply = template_reply(decision, extra)
+        reply = write.text if write else ""
+        violations = check_reply(reply, facts)
+        if not write or violations:
+            try:
+                reply = template_reply(decision, extra)
+                template_bad = check_reply(reply, facts)
+            except Exception as exc:  # noqa: BLE001 - never leave the debtor without a reply
+                template_bad = [f"template_error:{type(exc).__name__}"]
+            if template_bad:
+                reply = SAFE_REPLY
+            violations += template_bad
+        if violations:
             payload = {"violations": violations}
             event = AuditEvent(conv.id, trace_id, conv.turn, "guardrail_blocked", payload, now)
             await store.add_event(event)
@@ -239,16 +258,9 @@ class TurnService:
                 policy_version=self.policy.version, now=now, model_specs=specs,
             )  # fmt: skip
 
-        if result:
-            rows += ledger(
-                result.messages, "interpreter", result.model_spec, interp_id, result.attempts
-            )
-        elif failed_messages:
-            rows += ledger(
-                failed_messages, "interpreter", failed_attempts[-1], interp_id, failed_attempts
-            )
-        if write:
-            rows += ledger(write.messages, "writer", write.model_spec, writer_id)
+        rows += ledger(interp_sink, "interpreter", attempts[-1], interp_id, attempts)
+        writer_spec = route("writer", settings).spec
+        rows += ledger(writer_sink, "writer", writer_spec, writer_id)
         for row in rows:
             await store.add_usage(row)
         latency = {"latency_ms": int((time.perf_counter() - started) * 1000)}

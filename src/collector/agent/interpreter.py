@@ -35,7 +35,7 @@ class InterpretResult:
 
 
 async def _run(
-    r: Route, content: str, settings: Settings, model: Model | None
+    r: Route, content: str, settings: Settings, model: Model | None, sink: list[ModelMessage] | None
 ) -> tuple[Signals | None, list[ModelMessage]]:
     prompt = load_prompt("interpreter", PROMPTS, settings.prompt_interpreter_version)
     agent = Agent(
@@ -50,22 +50,31 @@ async def _run(
             result = await agent.run(content)
         except (UnexpectedModelBehavior, ValidationError):
             return None, list(captured)  # failed runs still cost tokens
+        finally:  # also on cancellation (timeout): the caller bills what was captured
+            if sink is not None:
+                sink.extend(captured)
     return result.output, result.new_messages()
 
 
 async def interpret(
-    message: str, phase: Phase, context: str, settings: Settings, *, model: Model | None = None
+    message: str,
+    phase: Phase,
+    context: str,
+    settings: Settings,
+    *,
+    model: Model | None = None,
+    sink: list[ModelMessage] | None = None,
 ) -> InterpretResult:
     content = json.dumps(
         {"phase": phase.value, "context": context, "message": message}, ensure_ascii=False
     )
     first = route("interpreter", settings)
-    signals, messages = await _run(first, content, settings, model)
+    signals, messages = await _run(first, content, settings, model, sink)
     if signals is not None and (signals.intent != Intent.OTHER or phase in TERMINAL):
         return InterpretResult(signals, first.spec, False, first.note, messages, [first.spec])
     reason = "saída inválida" if signals is None else "intenção other com fase aberta"
     strong = route("interpreter", settings, escalate=True)
-    signals, more = await _run(strong, content, settings, model)
+    signals, more = await _run(strong, content, settings, model, sink)
     if signals is None:
         raise InterpretError(
             "intérprete forte devolveu saída inválida",

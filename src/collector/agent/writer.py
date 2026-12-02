@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, capture_run_messages
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
 
@@ -31,6 +31,7 @@ async def write_reply(
     settings: Settings,
     *,
     model: Model | None = None,
+    sink: list[ModelMessage] | None = None,
 ) -> WriteResult:
     r = route("writer", settings)
     prompt = load_prompt("writer", PROMPTS, settings.prompt_writer_version)
@@ -49,7 +50,12 @@ async def write_reply(
         },
         ensure_ascii=False,
     )
-    result = await agent.run(content)
+    with capture_run_messages() as captured:
+        try:
+            result = await agent.run(content)
+        finally:  # failed or cancelled runs still cost tokens
+            if sink is not None:
+                sink.extend(captured)
     if not result.output.strip():
         raise ValueError("redator devolveu texto vazio")
     return WriteResult(result.output, r.spec, result.new_messages())

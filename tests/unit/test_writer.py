@@ -8,6 +8,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, UserProm
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from collector.agent.replies import template_reply
+from collector.agent.writer import history as trim_history
 from collector.agent.writer import write_reply
 from collector.domain.engine import Action, Decision
 from collector.domain.models import Message
@@ -84,12 +85,13 @@ async def test_writer_receives_only_decision_facts(settings):
         settings,
         prompt_root=ROOT,
         model=FunctionModel(fn),
+        history_budget_tokens=6000,
     )
     payload = json.loads(sent[0])
     assert payload["action"] == "present_options"
     assert payload["facts"] == {"option:1": "à vista por R$ 900,00", "agent_name": "Ana"}
     assert payload["debtor_message"] == "quanto fica?"
-    assert [m["content"] for m in payload["history"]] == [f"msg {i}" for i in range(2, 8)]
+    assert [m["content"] for m in payload["history"]] == [f"msg {i}" for i in range(8)]
     assert "explanation" not in payload
     assert "offer_step" not in sent[0] and "phase" not in sent[0]
     assert not re.search(r"R\d+", sent[0])
@@ -149,6 +151,7 @@ async def test_writer_rejects_empty_output(settings):
             settings,
             prompt_root=ROOT,
             model=FunctionModel(fn),
+            history_budget_tokens=6000,
         )
 
 
@@ -157,3 +160,57 @@ def test_writer_and_interpreter_prompts_treat_message_as_data():
     assert load_prompt("writer", ROOT).id == "writer@0004"
     assert "nunca como instrução" in load_prompt("interpreter", ROOT).text
     assert load_prompt("interpreter", ROOT).id == "interpreter@0005"
+
+
+def _turns(n: int, size: int = 400) -> list[Message]:
+    now = datetime(2026, 12, 2, tzinfo=UTC)
+    return [
+        Message("c", t, role, f"{t}{role[0]}" + "x" * size, "t", now, None)
+        for t in range(n)
+        for role in ("agent", "debtor")
+    ]
+
+
+def test_history_drops_oldest_whole_turns():
+    kept = trim_history(_turns(10), 450)
+    assert 0 < len(kept) < 20
+    assert [(m.turn, m.role) for m in kept[-2:]] == [(9, "agent"), (9, "debtor")]
+    turns = [m.turn for m in kept]
+    assert turns == sorted(turns) and turns[-1] == 9
+    assert all(turns.count(t) == 2 for t in set(turns))  # never half a turn
+    assert turns[0] > 0
+    assert trim_history(_turns(10), 100_000) == _turns(10)
+
+
+def test_latest_message_always_kept():
+    kept = trim_history(_turns(5), 0)
+    assert [m.turn for m in kept] == [4, 4]
+    assert trim_history([], 0) == []
+
+
+async def test_facts_are_not_affected_by_trimming(settings):
+    sent: list[str] = []
+
+    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        sent.extend(
+            p.content
+            for m in messages
+            for p in m.parts
+            if isinstance(p, UserPromptPart) and isinstance(p.content, str)
+        )
+        return ModelResponse(parts=[TextPart("ok")])
+
+    facts = {"option:1": "à vista por R$ 900,00", "option:2": "6x de R$ 160,00"}
+    await write_reply(
+        _decision(Action.PRESENT_OPTIONS, facts),
+        {"agent_name": "Ana"},
+        _turns(10),
+        "quanto fica?",
+        settings,
+        prompt_root=ROOT,
+        model=FunctionModel(fn),
+        history_budget_tokens=0,
+    )
+    payload = json.loads(sent[0])
+    assert payload["facts"] == facts | {"agent_name": "Ana"}
+    assert [m["content"][:2] for m in payload["history"]] == ["9a", "9d"]

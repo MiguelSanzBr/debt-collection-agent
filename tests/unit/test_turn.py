@@ -8,12 +8,13 @@ import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from collector.agent.interpreter import InterpretError
 from collector.domain.models import UsageRow
 from collector.domain.phases import Phase
 from collector.domain.policy import load_policy
 from collector.infra.seed import seed
 from collector.settings import Settings
-from collector.turn import TurnResult, TurnService
+from collector.turn import SAFE_REPLY, TurnResult, TurnService
 from tests.fakes import FakePayment, FixedClock, InMemoryStore
 
 ROOT = Path(__file__).parents[2]
@@ -37,10 +38,19 @@ def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
     return Settings(_env_file=None)
 
 
-def interpreter(*scripted: dict, delay: float = 0.0, inflight: list[int] | None = None):
+def interpreter(
+    *scripted: dict,
+    delay: float = 0.0,
+    inflight: list[int] | None = None,
+    seen: list[str] | None = None,
+):
     calls = iter(scripted)
 
     async def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        if seen is not None:
+            seen.append(
+                next(p for p in messages[-1].parts if isinstance(p, UserPromptPart)).content
+            )
         if inflight is not None:
             inflight.append(inflight[-1] + 1)
         await asyncio.sleep(delay)
@@ -244,13 +254,125 @@ async def test_interpreter_failure_hands_off_and_records_cost(settings):
     assert len(await store.list_decisions(trace_id=r.trace_id)) == 1
 
 
-async def test_writer_failure_uses_template(settings):
-    models = {"interpreter": interpreter(IDENTITY), "writer": FunctionModel(boom)}
+async def test_writer_failure_uses_template_and_records_cost(settings):
+    def empty(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[TextPart("   ")])
+
+    models = {"interpreter": interpreter(IDENTITY), "writer": FunctionModel(empty)}
     service, store = await make(settings, models)
     cid = await opened(service)
     r = await service.handle(cid, "12/03/1985 e 012")
     assert "Loja Exemplo" in r.reply and r.decision["action"] == "present_offer"
-    assert {u.component for u in await store.list_usage(trace_id=r.trace_id)} == {"interpreter"}
+    rows = await store.list_usage(trace_id=r.trace_id)
+    assert {u.component for u in rows} == {"interpreter", "writer"}
+
+
+async def test_writer_provider_error_uses_template(settings):
+    models = {"interpreter": interpreter(IDENTITY), "writer": FunctionModel(boom)}
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    r = await service.handle(cid, "12/03/1985 e 012")
+    assert "Loja Exemplo" in r.reply
+
+
+async def test_escalation_timeout_keeps_first_call_cost(settings):
+    n = [0]
+
+    async def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        n[0] += 1
+        if n[0] > 2:  # escalated run
+            await asyncio.sleep(5)
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"intent": "x"})])
+
+    targets = {"runtime": TARGETS["runtime"] | {"turn_timeout_s": 0.2}}
+    models = {"interpreter": FunctionModel(fn), "writer": FunctionModel(boom)}
+    service, store = await make(settings, models, targets=targets)
+    cid = await opened(service)
+    r = await service.handle(cid, "oi")
+    assert r.phase == Phase.HUMAN_HANDOFF and r.decision["rule_ids"] == ["R25"]
+    rows = await store.list_usage(trace_id=r.trace_id)
+    assert len(rows) == 2 and {u.component for u in rows} == {"interpreter"}
+
+
+async def test_interpreter_provider_error_hands_off_and_records_nothing_extra(settings):
+    models = {"interpreter": FunctionModel(boom), "writer": FunctionModel(boom)}
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    r = await service.handle(cid, "oi")
+    assert r.decision["rule_ids"] == ["R25"] and r.phase == Phase.HUMAN_HANDOFF
+
+
+async def test_interpret_error_without_attempts_does_not_crash(settings, monkeypatch):
+    async def fail(*args, **kwargs):
+        raise InterpretError("sem tentativas", [], [])
+
+    monkeypatch.setattr("collector.turn.interpret", fail)
+    service, store = await make(settings, {})
+    cid = await opened(service)
+    r = await service.handle(cid, "oi")
+    assert r.decision["rule_ids"] == ["R25"]
+
+
+async def test_interpreter_context_has_options_proposal_and_offer_flags(settings):
+    seen: list[str] = []
+    models = {
+        "interpreter": interpreter(
+            IDENTITY,
+            {"intent": "prefer_cash"},
+            {"intent": "accept", "confirmation_quote": "sim"},
+            {"intent": "ask_info"},
+            seen=seen,
+        ),
+        "writer": writer(),
+    }
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    for text in ["12/03/1985 e 012", "quero à vista", "sim"]:
+        await service.handle(cid, text)
+    assert "opção" in seen[1] and "proposta aberta" not in seen[1]
+    assert "offer_human" not in seen[2]
+    store.decisions[-1].facts |= {"offer_human": "sim", "offer_callback": "sim"}
+    await service.handle(cid, "e agora?")
+    for expected in ("opção", "proposta aberta", "offer_human: sim", "offer_callback: sim"):
+        assert expected in seen[3]
+
+
+async def test_identification_messages_are_stored_redacted(settings):
+    models = {
+        "interpreter": interpreter(IDENTITY, {"intent": "prefer_cash"}, seen=(seen := [])),
+        "writer": writer(),
+    }
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    await service.handle(cid, "12/03/1985 e 012")
+    await service.handle(cid, "quero à vista")
+    debtor_msgs = [m.content for m in store.messages if m.role == "debtor"]
+    assert debtor_msgs == ["[dados de identificação omitidos]", "quero à vista"]
+    assert "12/03/1985" in seen[0]  # the interpreter still sees the raw text
+
+
+async def test_template_fallback_is_guarded(settings, monkeypatch):
+    models = {"interpreter": interpreter(IDENTITY), "writer": FunctionModel(boom)}
+    service, store = await make(settings, models)
+    monkeypatch.setattr("collector.turn.template_reply", lambda *a: "Pague R$ 9,99")
+    cid = await opened(service)
+    r = await service.handle(cid, "12/03/1985 e 012")
+    assert r.reply == SAFE_REPLY
+    kinds = [e.kind for e in await store.list_events(trace_id=r.trace_id)]
+    assert "guardrail_blocked" in kinds
+
+
+async def test_template_error_sends_safe_reply(settings, monkeypatch):
+    def broken(*a):
+        raise KeyError("fato ausente")
+
+    models = {"interpreter": interpreter(IDENTITY), "writer": FunctionModel(boom)}
+    service, store = await make(settings, models)
+    monkeypatch.setattr("collector.turn.template_reply", broken)
+    cid = await opened(service)
+    r = await service.handle(cid, "12/03/1985 e 012")
+    assert r.reply == SAFE_REPLY
+    assert store.messages[-1].content == SAFE_REPLY
 
 
 async def test_guardrail_replaces_invented_amount_with_template(settings):
@@ -259,6 +381,7 @@ async def test_guardrail_replaces_invented_amount_with_template(settings):
     cid = await opened(service)
     r = await service.handle(cid, "12/03/1985 e 012")
     assert "1,23" not in r.reply and "Loja Exemplo" in r.reply
+    assert all("1,23" not in m.content for m in store.messages)
     blocked = [
         e for e in await store.list_events(trace_id=r.trace_id) if e.kind == "guardrail_blocked"
     ]

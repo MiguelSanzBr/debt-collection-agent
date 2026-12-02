@@ -8,6 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from collector.bootstrap import ROOT, Container, build, reset
@@ -54,6 +55,11 @@ async def _require(c: Container, conversation_id: str) -> None:
     async with c.store_factory() as store:
         if await store.get_conversation(conversation_id) is None:
             raise HTTPException(404, "conversa não encontrada")
+
+
+@router.get("/metrics", include_in_schema=False)
+async def metrics() -> Response:
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @router.post("/conversations", status_code=201)

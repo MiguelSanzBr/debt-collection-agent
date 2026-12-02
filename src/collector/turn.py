@@ -26,6 +26,7 @@ from collector.domain.policy import Policy
 from collector.domain.ports import PaymentPort, Store
 from collector.domain.signals import Intent, Signals
 from collector.llm import route
+from collector.observability import metrics
 from collector.observability.redaction import hmac_id
 from collector.observability.tracing import tracer
 from collector.observability.usage import usage_rows
@@ -154,7 +155,10 @@ class TurnService:
             span.set_attribute("conversation.id", hmac_id(key, conversation_id))
             span.set_attribute("policy.version", self.policy.version)
             span.set_attribute("prompt.id", list(self._ids()))
+            started = time.perf_counter()
             result = await self._handle_locked(conversation_id, text)
+            metrics.LATENCY.observe(time.perf_counter() - started)
+            metrics.TURNS.labels(result.phase.value, result.decision["action"]).inc()
             span.set_attribute("conversation.phase", result.phase.value)
             span.set_attribute("decision.action", result.decision["action"])
             span.set_attribute("decision.rule_ids", result.decision["rule_ids"])
@@ -292,6 +296,7 @@ class TurnService:
                 reply = SAFE_REPLY
             violations += template_bad
         if violations:
+            metrics.GUARDRAIL_BLOCKS.inc()
             payload = {"violations": violations}
             event = AuditEvent(conv.id, trace_id, conv.turn, "guardrail_blocked", payload, now)
             await store.add_event(event)
@@ -317,6 +322,11 @@ class TurnService:
         rows += ledger(writer_sink, "writer", writer_spec, writer_id)
         for row in rows:
             await store.add_usage(row)
+        metrics.record_usage(rows)
+        if decision.action == Action.HANDOFF:
+            metrics.HANDOFFS.inc()
+        if conv.outcome and before[0].phase != conv.phase:
+            metrics.OUTCOMES.labels(conv.outcome.split(":")[0]).inc()
         latency = {"latency_ms": int((time.perf_counter() - started) * 1000)}
         await store.add_event(
             AuditEvent(conv.id, trace_id, conv.turn, "turn_completed", latency, now)

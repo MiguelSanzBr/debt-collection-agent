@@ -19,7 +19,7 @@ from collector.domain.money import Money
 from collector.domain.offers import Option
 from collector.domain.phases import Phase
 from collector.domain.ports import PaymentPort, Store
-from collector.infra.sql_store import init_db, make_engine, store_factory
+from collector.infra.sql_store import UtcDateTime, init_db, make_engine, store_factory
 from tests.fakes import FakePayment, InMemoryStore
 
 NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
@@ -300,4 +300,49 @@ async def test_sql_enforces_foreign_keys_and_roundtrips_utc(tmp_path):
         await sql_store.commit()
     async with store_factory(engine)() as other:
         assert (await other.get_debtor("d1")).locked_until == NOW
+    await engine.dispose()
+
+
+async def test_ties_fall_back_to_insertion_order(store):
+    await seed(store, "c1")
+    first = make_message(1, "agent")
+    second = Message("c1", 1, "agent", "second", "t1", NOW, None)
+    await store.add_message(first)
+    await store.add_message(second)
+    assert await store.list_messages("c1") == [first, second]
+    await store.save_proposal(make_proposal("p1", turn=2))
+    await store.save_proposal(make_proposal("p2", turn=2))
+    assert (await store.open_proposal("c1")).id == "p2"
+
+
+async def test_sql_naive_datetime_is_rejected():
+    with pytest.raises(ValueError):
+        UtcDateTime().process_bind_param(datetime(2026, 12, 1, 15, 0), None)
+
+
+async def test_sql_concurrent_create_agreement_returns_the_winner(tmp_path):
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'race.db'}")
+    await init_db(engine)
+    open_store = store_factory(engine)
+    async with open_store() as a, open_store() as b:
+        await seed(a, "c1")
+        await a.save_proposal(make_proposal("p1"))
+        await a.commit()
+        lookups = []
+        real_many = b._many
+
+        async def stale_first_lookup(cls, stmt):
+            lookups.append(cls)
+            return [] if len(lookups) == 1 else await real_many(cls, stmt)
+
+        b._many = stale_first_lookup  # B looked before A inserted
+        winner = make_agreement("a1", "p1")
+        await a.create_agreement(winner)
+        await a.commit()
+        assert await b.create_agreement(make_agreement("a2", "p1")) == winner
+        await b.save_debtor(make_debtor("d2"))
+        await b.commit()
+    async with open_store() as c:
+        assert await c.get_debtor("d2") is not None
+        assert await c.get_agreement("a2") is None
     await engine.dispose()

@@ -3,7 +3,7 @@ import secrets
 import time
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -110,6 +110,10 @@ class TurnService:
         reasons = opening_reasons(due_dates, debtor.opted_out, now, self.policy)
         if debtor.locked_until and debtor.locked_until > now:
             reasons.append("verification_locked")
+        # shortcut: reads every conversation, filter by debtor in the store if it grows
+        convs = await store.list_conversations()
+        if any(c.debtor_id == debtor_id and c.phase not in TERMINAL for c in convs):
+            reasons.append("conversation_already_open")
         if reasons:
             return reasons
         prompt = load_prompt(
@@ -181,7 +185,6 @@ class TurnService:
         history = await store.list_messages(conv.id)
         conv.turn += 1
         stored = REDACTED if conv.phase == Phase.IDENTIFICATION else text  # R9
-        await store.add_message(Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None))
         interp_id, writer_id = self._ids()
         timeout = rt["turn_timeout_s"]
 
@@ -208,17 +211,27 @@ class TurnService:
                 decision = _r25(f"falha do intérprete ({type(exc).__name__})", conv.phase)
         signals = result.signals if result else Signals(intent=Intent.OTHER)
         open_proposal = await store.open_proposal(conv.id)
-        if result:
-            today = local_now(self.clock).date()
-            debts = await store.list_debts(debtor.id)
-            state = build_state(conv, debtor, debts, open_proposal, self.policy, today, text)
-            decision = decide(state, signals, self.policy, now)
         ctx = TurnContext(
             store, self.clock, self.payment, self.policy, conv, debtor, open_proposal, trace_id,
             writer_id, signals, result.model_spec if result else "",
             result.note if result else decision.explanation,
         )  # fmt: skip
-        extra = await apply(decision, ctx)
+        before = replace(conv), replace(debtor)
+        try:
+            if result:
+                today = local_now(self.clock).date()
+                debts = await store.list_debts(debtor.id)
+                state = build_state(conv, debtor, debts, open_proposal, self.policy, today, text)
+                decision = decide(state, signals, self.policy, now)
+            extra = await apply(decision, ctx)
+        except Exception as exc:  # noqa: BLE001 - a failed decision hands off like a failed read
+            await store.rollback()  # drops what apply wrote before failing; nothing else is lost
+            conv, debtor = ctx.conversation, ctx.debtor = replace(before[0]), replace(before[1])
+            decision = _r25(f"falha ao decidir ({type(exc).__name__})", conv.phase)
+            if result:  # the template replies, as for a failed read
+                attempts, result = result.attempts, None
+            extra = await apply(decision, ctx)
+        await store.add_message(Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None))
 
         write: WriteResult | None = None
         if result:

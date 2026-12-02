@@ -224,14 +224,16 @@ async def _confirm(ctx: TurnContext, proposal: Proposal, now: datetime) -> str:
         now,
     )
     agreement = await store.create_agreement(mine)
+    debts = {d.id: d for d in await store.list_debts(ctx.debtor.id)}
     if agreement.id == mine.id:  # new: the charge is created once per proposal
+        if any(i not in debts or debts[i].status != "open" for i in proposal.debt_ids):
+            raise ValueError("CONFIRM with a debt no longer open")  # the turn rolls back
         pix = await ctx.payment.create_charge(
             agreement.id, proposal.option.down_payment, proposal.first_due
         )
         agreement = replace(agreement, pix_code=pix)
         await store.save_agreement(agreement)
     await store.save_proposal(replace(proposal, status="accepted"))
-    debts = {d.id: d for d in await store.list_debts(ctx.debtor.id)}
     await _set_status(store, [debts[i] for i in proposal.debt_ids if i in debts], "in_agreement")
     return agreement.pix_code
 

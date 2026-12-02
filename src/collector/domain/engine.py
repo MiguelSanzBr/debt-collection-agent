@@ -672,6 +672,15 @@ def decide(state: EngineState, signals: Signals, policy: Policy, now: datetime) 
         if signals.vulnerability is not None or signals.intent == Intent.VULNERABILITY:
             decision = replace(decision, mark_vulnerable=True)  # marks only; reveals nothing
         return decision
+    if not state.quotes:  # another conversation closed an agreement on the debt
+        return _decision(
+            Action.HANDOFF,
+            "R5",
+            "dívida não está mais em aberto; transfere para um atendente",
+            state,
+            signals,
+            trigger=Trigger.HUMAN_REQUESTED,
+        )
     if signals.intent in (Intent.DISPUTE, Intent.ALREADY_PAID):
         return _decision(
             Action.HANDOFF,

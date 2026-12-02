@@ -110,7 +110,7 @@ async def test_apply_propose_rejects_previous_open_proposal():
     assert (await store.get_proposal(old.id)).status == "rejected"
     new = await store.open_proposal(ctx.conversation.id)
     assert (new.id, new.option, new.first_due) == (extra["proposal_id"], CASH, date(2026, 12, 4))
-    assert (new.debt_ids, new.created_turn, new.policy_version) == (("d1-1",), 2, "0001")
+    assert (new.debt_ids, new.created_turn, new.policy_version) == (("d1-1",), 2, POLICY.version)
     assert ctx.conversation.phase == Phase.AWAITING_CONFIRMATION
 
 
@@ -225,7 +225,11 @@ async def test_every_apply_writes_decision_row_with_rule_ids():
     assert (row.inputs, row.facts) == (d.inputs, {"k": "v"})
     assert row.signals["intent"] == "reject" and row.signals["installments"] == 3
     assert (row.interpreter_model, row.router_note) == ("model-x", "note")
-    assert (row.policy_version, row.engine_version, row.created_at) == ("0001", ENGINE_VERSION, NOW)
+    assert (row.policy_version, row.engine_version, row.created_at) == (
+        POLICY.version,
+        ENGINE_VERSION,
+        NOW,
+    )
     events = await store.list_events(trace_id="t1")
     assert [e.kind for e in events] == ["decision", "phase_changed"]
     assert events[0].payload == {

@@ -1,4 +1,6 @@
+import re
 from decimal import Decimal
+from pathlib import Path
 
 from collector.agent.guardrails import amounts_in, check_reply, percents_in
 from collector.domain.engine import Action
@@ -82,3 +84,35 @@ def test_confirm_must_carry_the_pix_code_verbatim():
 
 def test_other_actions_require_nothing():
     assert check_reply("oi", {}, Action.INFO) == []
+
+
+TOTAL = {"summary": "Desconto: 10%\nTotal: R$ 1.650,00"}
+
+
+def test_bare_amounts_and_por_cento_need_a_source():
+    assert check_reply("o total fica 9.999,00 no pix", TOTAL) == ["amount_without_source:999900"]
+    assert check_reply("99 por cento de desconto", TOTAL) == ["percent_without_source:99"]
+    assert check_reply("fica 1.650,00, com 10 por cento de desconto", TOTAL) == []
+
+
+def test_dates_times_codes_and_counts_are_not_amounts():
+    text = (
+        "vence 04/12/2026 às 11:04, CNPJ 12.345.678/0001-90, 24x, prazos 10,20,30 dias, "
+        "Pix 00020126580014br.gov.bcb.pix45f62a2b265045f8829ceec708a86917, 12,50% ou 2,50 %"
+    )
+    assert amounts_in(text) == set()
+    assert amounts_in("1,50 mil") == {150000}
+
+
+def test_live_transcript_replies_pass_with_their_own_amounts_as_facts():
+    # every amount the live writer used came with R$, so anything else found is a false positive
+    transcripts = sorted((Path(__file__).parents[2] / "docs" / "transcripts").glob("*.md"))
+    assert transcripts
+    for path in transcripts:
+        for block in re.findall(r"(?m)(?:^>.*\n?)+", path.read_text()):
+            reply = re.sub(r"(?m)^> ?", "", block)
+            facts = {
+                "amounts": " ".join(re.findall(r"R\$ [\d.]+,\d{2}", reply)),
+                "percents": " ".join(re.findall(r"\d+(?:[.,]\d+)?%", reply)),
+            }
+            assert check_reply(reply, facts) == [], (path.name, reply)

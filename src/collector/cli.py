@@ -22,7 +22,7 @@ from collector.versioning import main as versioning_main
 from collector.versioning import resolve
 from evals.report import git_sha, new_run_id, write_report
 from evals.run import run_scenario
-from evals.scenario import load_scenarios
+from evals.scenario import Scenario, load_scenarios
 
 app = typer.Typer(no_args_is_help=True)
 prompt_app = typer.Typer(no_args_is_help=True)
@@ -136,13 +136,16 @@ def eval_cmd(
         "judge": judge or s.model_judge,
     }
     scenarios = load_scenarios(kind) * runs
+    if not scenarios:
+        typer.echo(f"Nenhum cenário do tipo '{kind}'; nada a rodar e nenhum relatório gravado.")
+        raise typer.Exit(0)
 
     async def run() -> list[dict]:
         gate = asyncio.Semaphore(concurrency)
         # shortcut: um SQLite temporário por execução, descartado ao fim; guardar se for auditar
         with tempfile.TemporaryDirectory() as tmp:
 
-            async def one(n: int, sc) -> dict:
+            async def one(n: int, sc: Scenario) -> dict:
                 async with gate:
                     url = f"sqlite+aiosqlite:///{tmp}/{n}.db"
                     return await run_scenario(sc, db_url=url, models=MODELS, **specs)

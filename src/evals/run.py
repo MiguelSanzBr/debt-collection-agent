@@ -60,6 +60,17 @@ async def _judge(
     return run.output, None
 
 
+def _blank(s: Scenario) -> dict[str, Any]:
+    return {
+        "id": s.id, "kind": s.kind, "debtor_id": s.debtor_id, "conversation_id": None,
+        "passed": False, "error": None, "phase": None, "agreed": False, "turns": 0,
+        "violations": {}, "failure_stages": [], "critical": False, "closing_step": None,
+        "discount": None, "turns_to_agreement": None, "tokens_in": 0, "tokens_out": 0,
+        "cost_micro_usd": 0, "usage": [], "latencies_ms": [], "verdict": None,
+        "judge_error": None, "transcript": [],
+    }  # fmt: skip
+
+
 async def run_scenario(
     s: Scenario,
     *,
@@ -88,12 +99,7 @@ async def run_scenario(
         sim = Agent(_model("simulator", simulator, models, settings), instructions=sim_prompt.text)
         opened = await c.turns.open(s.debtor_id)
         if isinstance(opened, list):
-            return {"id": s.id, "kind": s.kind, "passed": False, "error": f"blocked: {opened}",
-                    "failure_stages": ["flow"], "violations": {}, "critical": False,
-                    "agreed": False, "usage": [], "latencies_ms": [], "verdict": None,
-                    "judge_error": None, "tokens_in": 0, "tokens_out": 0,
-                    "cost_micro_usd": 0, "closing_step": None, "discount": None,
-                    "turns_to_agreement": None}  # fmt: skip
+            return {**_blank(s), "error": f"blocked: {opened}", "failure_stages": ["flow"]}
         history = [{"author": "agent", "text": opened.reply}]
         error = None
         try:
@@ -120,8 +126,11 @@ async def run_scenario(
             usage = await store.list_usage(conversation_id=cid)
             events = await store.list_events(conversation_id=cid)
             confirm = next((d for d in decisions if d.action == Action.CONFIRM), None)
-            proposed = [d.facts["proposal_id"] for d in decisions if d.action == Action.PROPOSE]
-            proposal = await store.get_proposal(proposed[-1]) if confirm and proposed else None
+            proposal = None
+            for d in decisions:  # the proposal that became an agreement
+                pid = d.facts.get("proposal_id") if d.action == Action.PROPOSE else None
+                if pid and await store.agreement_for_proposal(pid):
+                    proposal = await store.get_proposal(pid)
         agreed = conv.outcome == Action.CONFIRM.value
         met = (
             conv.phase.value in s.expect_phase
@@ -130,7 +139,7 @@ async def run_scenario(
         )
         verdict, judge_error = await _judge(history, _model("judge", judge, models, settings))
         return {
-            "id": s.id, "kind": s.kind, "debtor_id": s.debtor_id, "conversation_id": cid,
+            **_blank(s), "conversation_id": cid,
             "passed": met and not violations, "error": error, "phase": conv.phase.value,
             "agreed": agreed, "turns": conv.turn, "violations": violations,
             "failure_stages": stages_of(violations, met),

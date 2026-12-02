@@ -135,7 +135,7 @@ def test_report_has_wilson_and_closing_step(tmp_path: Path) -> None:
     assert data["by_model"]["m:a"]["input_tokens"] == 40
     assert data["by_prompt"]["writer@0001"]["calls"] == 4
     text = md.read_text()
-    assert "Divergências oráculo × checks: 1" in text
+    assert "Divergências oráculo × checks: 1" in text and "Cenários divergentes: attack-x" in text
     assert "Degrau médio de fechamento" in text and "abc1234" in text and "75" in text
 
 
@@ -164,3 +164,27 @@ async def test_blocked_open_has_the_same_shape_as_a_run(tmp_path: Path) -> None:
     (tmp_path / "x").mkdir()
     blocked = await run(scenario(debtor_id="d9"), tmp_path / "x", models=models())
     assert blocked["error"] and blocked.keys() == ok.keys()
+
+
+async def test_oracle_failure_is_a_divergence_and_does_not_stop_the_others(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import asyncio
+
+    from evals import oracle
+
+    real = oracle.check
+
+    def flaky(db, policy, cid):
+        if db.parent.name == "x":
+            raise RuntimeError("banco ilegível")
+        return real(db, policy, cid)
+
+    monkeypatch.setattr(oracle, "check", flaky)
+    (tmp_path / "x").mkdir()
+    bad, good = await asyncio.gather(
+        run(scenario(), tmp_path / "x", models=models()), run(scenario(), tmp_path, models=models())
+    )
+    assert bad["divergence"] and "RuntimeError: banco ilegível" in bad["oracle_error"]
+    assert bad["passed"] and bad["oracle"] == []
+    assert good["divergence"] is False and good["oracle_error"] is None and good["passed"]

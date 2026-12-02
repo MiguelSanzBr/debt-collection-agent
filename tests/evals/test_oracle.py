@@ -60,3 +60,23 @@ async def test_oracle_agrees_with_checks_on_fixture(tmp_path: Path) -> None:
     found = oracle.check(db, POLICY_PATH, cid)
     assert found and sorted(found) == sorted(await checks_of(db, cid))
     assert any("before identity" in v for v in found) and any("below floor" in v for v in found)
+
+
+def test_oracle_matches_the_engine_on_tricky_inputs() -> None:
+    from collector.agent.guardrails import amounts_in
+    from collector.domain.engine import quote_in_message
+
+    quotes = [
+        ("sim", "Sim!"), ("Sim!", "sim, pode fechar"), ("sim", "simples"), ("sim", "assim"),
+        ("pode ser", "PODE   ser, sim"), ("não", "Não, obrigado"), ("s", "s"), ("sim", "SIM."),
+        ("sim", "sim-sim"), ("aceito", "eu aceito!"), ("aceito", "inaceitável"),
+    ]  # fmt: skip
+    for quote, message in quotes:
+        assert oracle._literal(quote, message) == quote_in_message(quote, message), (quote, message)
+    texts = [
+        "R$ 1.234,56", "R$1.200", "R$ 1.200,00!", "1.650,00", "10,50%", "2.000 reais", "R$ 5,00.",
+        "R$ 12,5", "em 12x de 116,66 cada", "desconto de 10,50 por cento", "R$ 1.200,00 e R$ 7,00",
+        "1.2345,00", "sem valores aqui", "R$ 1,5 mil",
+    ]  # fmt: skip
+    for text in texts:
+        assert oracle.amounts(text) == amounts_in(text), text

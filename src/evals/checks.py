@@ -122,11 +122,12 @@ async def opt_out_respected(run: Run) -> list[str]:
 
 
 async def amounts_have_source(run: Run) -> list[str]:
-    # one decision per turn: apply() stores exactly one DecisionRow for each turn
-    facts = {d.turn: " ".join(d.facts.values()) for d in run.decisions}
+    # every value the engine gave up to that turn: in conversational mode (D17) a turn may hold
+    # several decisions, or none while the assistant talks about the conditions on the table
     out = []
     for m in run.agent():
-        source = amounts_in(facts.get(m.turn, "")) | amounts_in(run.debtor_text(m.turn))
+        given = " ".join(v for d in run.decisions if d.turn <= m.turn for v in d.facts.values())
+        source = amounts_in(given) | amounts_in(run.debtor_text(m.turn))
         out += [
             f"turn {m.turn}: amount {c} without source"
             for c in sorted(amounts_in(m.content) - source)

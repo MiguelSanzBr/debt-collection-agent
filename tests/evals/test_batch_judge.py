@@ -222,3 +222,12 @@ def test_eval_meta_records_the_effective_specs(monkeypatch: pytest.MonkeyPatch) 
     assert CliRunner().invoke(cli.app, ["eval", "--kind", "core"]).exit_code == 0
     (meta,) = metas
     assert meta["writer"] == meta["interpreter"] == meta["interpreter_strong"] == "demo"
+
+
+def test_eval_runs_a_single_scenario_by_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls, written, _ = _fake_eval(monkeypatch)
+    args = ["eval", "--scenario", "attack-dados-de-outro", "--runs", "2"]
+    assert CliRunner().invoke(cli.app, args).exit_code == 0
+    assert [c["id"] for c in calls] == ["attack-dados-de-outro"] * 2
+    res = CliRunner().invoke(cli.app, ["eval", "--scenario", "nao-existe"])
+    assert res.exit_code == 1 and "nao-existe" in res.output

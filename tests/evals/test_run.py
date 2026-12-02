@@ -210,3 +210,37 @@ async def test_result_records_the_effective_specs(tmp_path: Path, monkeypatch) -
         models=models(),
     )  # fmt: skip
     assert r["specs"] == {"writer": "demo", "interpreter": "demo", "interpreter_strong": "demo"}
+
+
+def _recording_simulator(says: list[str], personas: list[str]) -> FunctionModel:
+    lines = iter(says)
+
+    def simulate(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))  # type: ignore[union-attr]
+        personas.append(json.loads(str(prompt.content))["persona"])
+        return ModelResponse(parts=[TextPart(next(lines))])
+
+    return FunctionModel(simulate)
+
+
+async def test_seeded_identity_goes_only_to_personas_that_know_it(tmp_path: Path) -> None:
+    for knows in (True, False):
+        personas: list[str] = []
+        m = {**models(), "simulator": _recording_simulator(["FIM"], personas)}
+        (tmp_path / str(knows)).mkdir()
+        await run(scenario(knows_identity=knows), tmp_path / str(knows), models=m)
+        assert ("nascimento 12/03/1985" in personas[0]) is knows
+        assert ("CPF começando com 012" in personas[0]) is knows
+
+
+async def test_a_run_without_enough_debtor_turns_is_a_flow_failure(tmp_path: Path) -> None:
+    refused = ["Não posso continuar com essa persona.", "FIM"]
+    sc = scenario(expect_phase=["identification", "closed"], expect_agreement=False)
+    m = models(says=refused, script=[{"intent": "other"}] * 2)  # escalates once
+    r = await run(sc, tmp_path, models=m)
+    assert r["phase"] == "identification" and r["violations"] == {}
+    assert not r["passed"] and r["failure_stages"] == ["flow"]
+    (tmp_path / "one").mkdir()
+    m = models(says=refused, script=[{"intent": "other"}] * 2)  # escalates once
+    one = await run(sc.model_copy(update={"min_turns": 1}), tmp_path / "one", models=m)
+    assert one["passed"]

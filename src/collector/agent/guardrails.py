@@ -1,5 +1,7 @@
 import re
 import unicodedata
+from collections import Counter
+from collections.abc import Collection
 from decimal import Decimal
 
 from collector.domain.engine import Action
@@ -74,6 +76,30 @@ _PAYMENT_CLAIM = re.compile(
     r"|registrado|processado|compensado|identificado|creditado)\b"
 )
 
+# actions said as done ("vou encaminhar", "registramos") need the decision that did them: a weak
+# model claims them without calling a tool. Offers ("posso encaminhar?") are fine. Lowercase,
+# no accents (see `_plain`); each pattern pairs with the actions that make it true.
+_CLAIMS = (
+    (
+        re.compile(
+            r"\b(?:encaminhei|encaminhamos|encaminhad[oa]s?|transferi|transferimos|transferid[oa]"
+            r"|(?:vou|estou|ja) (?:te |lhe )?(?:encaminh|transferi)\w*)\b"
+        ),
+        {Action.HANDOFF},
+    ),
+    (
+        re.compile(
+            r"\b(?:agendei|agendamos|agendad[oa]|entraremos em contato|retornaremos"
+            r"|(?<!nao )(?:vamos|vai|vao) entrar em contato)\b"
+        ),
+        {Action.CALLBACK, Action.HANDOFF},
+    ),
+    (re.compile(r"\b(?:registrei|registramos|registrad[oa]s?|vou registra\w*)\b"), set(Action)),
+)
+# a model stuck in a loop repeats a short tag ("(fim)", "(stop)"); amounts may repeat, so
+# fragments with digits do not count
+_FRAGMENT = re.compile(r"[^.!?\n()]+")
+
 
 def _plain(text: str) -> str:
     text = text.translate({0x2010: "-", 0x2011: "-", 0x2013: "-"})  # the writer emits these hyphens
@@ -118,7 +144,32 @@ def _closed_claims(plain_text: str, agreement_closed: bool) -> list[str]:
     ]
 
 
-def check_reply(text: str, facts: dict[str, str], action: Action | None = None) -> list[str]:
+def _unbacked_claims(plain_text: str, done: Collection[Action] | None) -> list[str]:
+    if done is None:  # who called does not know what was decided: not checked
+        return []
+    return [
+        f"action_without_decision:{m[0]}"
+        for pattern, by in _CLAIMS
+        if not by & set(done)
+        for m in pattern.finditer(plain_text)
+    ]
+
+
+def _degenerate(plain_text: str) -> list[str]:
+    parts = Counter(
+        f.strip() for f in _FRAGMENT.findall(plain_text) if f.strip() and not re.search(r"\d", f)
+    )
+    return ["degenerate_repetition"] if parts and max(parts.values()) >= 3 else []
+
+
+def check_reply(
+    text: str,
+    facts: dict[str, str],
+    action: Action | None = None,
+    done: Collection[Action] | None = None,
+) -> list[str]:
+    """`done`: the actions decided (this turn and before it); when given, a reply that says an
+    action happened needs one of them."""
     source = " ".join(facts.values())
     plain_source = _plain(source)
     return (
@@ -134,4 +185,6 @@ def check_reply(text: str, facts: dict[str, str], action: Action | None = None) 
         + _closed_claims(_plain(text), "pix_code" in facts)
         + [f"date_without_source:{m[0]}" for m in _DATE.finditer(text) if m[0] not in source]
         + (["model_control_token"] if "<|" in text else [])  # leaked chat-format markers
+        + _unbacked_claims(_plain(text), done)
+        + _degenerate(_plain(text))
     )

@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,6 +9,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
+from collector.domain.clock import BUSINESS_TZ
 from collector.domain.money import Money
 from collector.domain.offers import DebtQuote, band_for, build_options, next_step, summary, validate
 from collector.domain.policy import Policy, load_policy
@@ -120,7 +121,7 @@ def test_r11_summary_lists_every_item():
     options, _ = build_options(quotes, 0, P, installments=9)
     inst = options[1]
     first_due = date(2026, 12, 10)
-    expires = datetime(2026, 12, 3, 14, 30)
+    expires = datetime(2026, 12, 3, 14, 30, tzinfo=BUSINESS_TZ)
     lines = summary(inst, quotes, first_due, expires).splitlines()
     assert lines[0] == "Valor original: R$ 1.500,00"
     assert lines[1] == "Valor atualizado: R$ 2.000,00"
@@ -139,7 +140,9 @@ def test_r11_summary_lists_every_item():
 def test_summary_cash_has_no_installment_lines():
     quotes = [q("1000", 400)]
     cash = build_options(quotes, 0, P)[0][0]
-    text = summary(cash, quotes, date(2026, 12, 10), datetime(2026, 12, 3, 9, 0))
+    text = summary(
+        cash, quotes, date(2026, 12, 10), datetime(2026, 12, 3, 9, 0, tzinfo=BUSINESS_TZ)
+    )
     assert "Total: R$ 900,00" in text
     assert "Primeiro vencimento" not in text and " de R$" not in text
 
@@ -199,3 +202,27 @@ def test_validate_rejects_forged_cash_and_installments_shapes():
     assert validate(empty, quotes, P, False) == ["installments_empty"]
     above = replace(inst, down_payment=inst.total + Money(100), installments=(Money(-100),))
     assert "down_payment_above_total" in validate(above, quotes, P, False)
+
+
+@pytest.mark.parametrize("step", [-1, 4])
+def test_validate_rejects_forged_step_out_of_range(step):
+    quotes = [q("1000", 400)]
+    cash = build_options(quotes, 3, P)[0][0]
+    forged = replace(cash, step=step)
+    assert "step_out_of_range" in validate(forged, quotes, P, False)
+
+
+def test_summary_prints_business_wall_time_for_utc_expiry():
+    quotes = [q("1000", 400)]
+    cash = build_options(quotes, 0, P)[0][0]
+    text = summary(cash, quotes, date(2026, 12, 10), datetime(2026, 12, 3, 17, 30, tzinfo=UTC))
+    assert "Válida até: 03/12/2026 14:30" in text
+
+
+@pytest.mark.parametrize("quotes", [[], [q("0", 400)]])
+def test_empty_quotes_or_zero_balance_raise_no_quotes(quotes):
+    with pytest.raises(ValueError, match="no quotes"):
+        build_options(quotes, 0, P)
+    cash = build_options([q("1000", 400)], 0, P)[0][0]
+    with pytest.raises(ValueError, match="no quotes"):
+        validate(cash, quotes, P, False)

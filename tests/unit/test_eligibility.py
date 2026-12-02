@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -79,3 +79,22 @@ def test_updated_balance_rounds_once():
         int(exact.to_integral_value(ROUND_HALF_UP))
     )
     assert updated_balance(Money.of("1.01"), 44, POLICY) == Money(105)
+
+
+def test_contact_window_converts_utc_to_business_tz():
+    # sexta 2026-12-04: 22:30 UTC = 19:30 BRT (abre); 23:30 UTC = 20:30 BRT (fecha)
+    open_ = datetime(2026, 12, 4, 22, 30, tzinfo=UTC)
+    closed = datetime(2026, 12, 4, 23, 30, tzinfo=UTC)
+    assert contact_reasons(open_, False, POLICY) == []
+    assert contact_reasons(closed, False, POLICY) == ["outside_contact_window"]
+    dues = [date(2024, 1, 1)]
+    assert opening_reasons(dues, False, open_, POLICY) == []
+    assert "outside_contact_window" in opening_reasons(dues, False, closed, POLICY)
+
+
+def test_naive_datetime_rejected():
+    naive = datetime(2026, 12, 4, 10, 0)
+    with pytest.raises(ValueError):
+        contact_reasons(naive, False, POLICY)
+    with pytest.raises(ValueError):
+        opening_reasons([date(2024, 1, 1)], False, naive, POLICY)

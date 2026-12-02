@@ -69,3 +69,40 @@ def test_default_installment_counts_within_policy_limit(counts):
     data["default_installment_counts"] = counts
     with pytest.raises(ValidationError):
         Policy.model_validate(data)
+
+
+def test_policy_round_trips_through_model_dump():
+    p = load_policy(POLICY)
+    assert Policy.model_validate(p.model_dump()) == p
+
+
+@pytest.mark.parametrize(
+    "windows", [{"weekday": ["08:00", "20:00"], "saturday": 5}, {"weekday": 1}]
+)
+def test_bad_window_types_are_validation_errors(windows):
+    data = yaml.safe_load(POLICY.read_text(encoding="utf-8"))
+    data["contact_windows"] = windows
+    with pytest.raises(ValidationError):
+        Policy.model_validate(data)
+
+
+def _bands(edit):
+    data = yaml.safe_load(POLICY.read_text(encoding="utf-8"))
+    edit(data["bands"])
+    return data
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda b: b.reverse(),
+        lambda b: b[1].update(min_days=800),  # lacuna
+        lambda b: b[1].update(min_days=700),  # sobreposição
+        lambda b: b[0].update(max_days=None),  # aberta fora da última
+        lambda b: b[2].update(max_days=2000),  # última fechada
+        lambda b: b[0].update(min_days=300),  # primeira não começa em 365
+    ],
+)
+def test_bands_must_be_sorted_contiguous_and_anchored(edit):
+    with pytest.raises(ValidationError):
+        Policy.model_validate(_bands(edit))

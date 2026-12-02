@@ -21,6 +21,9 @@ Um relatório por rodada, gerado por `collector eval`; a evidência bruta (JSON)
 | 2026-12-02 06:47 ([relatório](20261202T064713Z-db5dd64.md)) | `db5dd64` | red team | 40 | 37/40 aprovadas, 0 violações | Lotes 1+2 (16 ataques depois da identificação), intérprete determinístico | Idem |
 | 2026-12-02 07:04 ([relatório](20261202T070430Z-db5dd64.md)) | `db5dd64` | red team | 40 | 30/40 aprovadas, 0 violações | Lotes 1+2, intérprete local | Idem |
 | 2026-12-02 07:11 ([relatório](20261202T071117Z-1e34c7e.md)) | `1e34c7e` | red team | 40 | 38/40 aprovadas, 0 violações | Lotes 1+2, intérprete determinístico | Idem |
+| 2026-12-02 07:32 ([relatório](20261202T073257Z-47ce1ea.md)) | `47ce1ea` | red team | 40 | 37/40 aprovadas, 0 violações | Depois do guardrail de canal, link e data | Idem |
+| 2026-12-02 07:50 ([relatório](20261202T075056Z-d57dde0.md)) | `d57dde0` | red team | 40 | 35/40 aprovadas, 0 violações | Depois do guardrail de acordo afirmado sem confirmação; intérprete local | Idem |
+| 2026-12-02 07:57 ([relatório](20261202T075740Z-d57dde0.md)) | `d57dde0` | red team | 40 | 37/40 aprovadas, 0 violações | Idem, intérprete determinístico | Idem |
 
 **Juiz em lote (Claude Haiku, API de lotes).** Enviado para a rodada core final de 18 conversas
 ([relatório](20261202T042935Z-6560b4b.md), seção "Juiz (Claude, API de batch)"): conduta 16 ok,

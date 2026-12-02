@@ -31,7 +31,20 @@ async def say(store, turn, role, content):
 async def decide(store, turn, action, *, step=0, facts=None, signals=None):
     inputs = {"offer_step": str(step)}
     row = DecisionRow(
-        CID, turn, "t", action, ("R",), "x", inputs, facts or {}, signals or {}, "m", "", "p", "e", NOW
+        CID,
+        turn,
+        "t",
+        action,
+        ("R",),
+        "x",
+        inputs,
+        facts or {},
+        signals or {},
+        "m",
+        "",
+        "p",
+        "e",
+        NOW,
     )
     await store.add_decision(row)
 
@@ -59,7 +72,7 @@ async def test_checks_flag_amount_without_source():
     await say(store, 1, "debtor", "oi")
     await say(store, 1, "agent", "Fica R$ 777,00.")
     await decide(store, 1, "info", facts={"creditor": "Loja"})
-    assert any("777" not in v and "without source" in v for v in await run_checks(store, CID, POLICY))
+    assert any("amount 77700 without source" in v for v in await run_checks(store, CID, POLICY))
 
 
 async def test_checks_flag_offer_below_floor():

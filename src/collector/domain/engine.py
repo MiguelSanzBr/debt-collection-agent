@@ -470,9 +470,11 @@ def _accept(
     if state.phase == Phase.AWAITING_CONFIRMATION:
         n = signals.installments
         own = p is not None and p.option.kind == "installments" and len(p.option.installments) == n
-        if n is None or own:
+        other = signals.option_number is not None and (p is None or option != p.option)
+        if (n is None or own) and not other:
             return _confirm(state, signals)
-        if option is None and p is not None:  # "sim, 7x" must not confirm a 6x proposal
+        # "sim, 7x" / "sim, opção 2" must not confirm a different open proposal
+        if (option is None or other) and p is not None:
             return _decision(
                 Action.CLARIFY,
                 "R19",

@@ -1,0 +1,140 @@
+# Fluxo
+
+O caminho de uma conversa, da abertura ao acordo, e o que acontece dentro de cada turno. Onde
+fica cada peça: [`arquitetura.md`](arquitetura.md).
+
+## 1. Abertura (sem LLM)
+
+`POST /conversations` (ou `collector chat`) chama `TurnService.open()` em `src/collector/turn.py`:
+
+1. Confere se a conversa pode abrir: dívida elegível e dentro do prazo (R1, R2), janela de contato
+   (R3), opt-out (R4), bloqueio de verificação (R7) e se já existe conversa ativa com o devedor.
+   Qualquer motivo devolve a lista de razões e nada é aberto.
+2. Cria a conversa na fase `identification` e grava a mensagem de abertura, que vem de
+   `prompts/opening/` como texto fixo: diz que é assistente virtual e pede os dados, sem valor nem
+   credor (R5, R6).
+
+## 2. Um turno, passo a passo
+
+Cada mensagem do devedor passa por `TurnService.handle()` (`turn.py`). A ordem é esta:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant D as Devedor
+  participant T as turn.py
+  participant I as Intérprete (LLM)
+  participant M as Motor (decide)
+  participant A as apply()
+  participant W as Redator (LLM)
+  participant G as Guardrail
+  D->>T: mensagem
+  T->>T: trava a conversa e abre transação
+  T->>T: limites R25 (turnos, custo)
+  T->>I: mensagem + fase + contexto
+  I-->>T: Signals (intenção, data, CPF, valor mensal…)
+  T->>M: estado + Signals + política
+  M-->>T: Decision (ação, regras, explicação, fatos)
+  T->>A: executa a decisão
+  A-->>T: fatos extras (id da proposta, Pix)
+  T->>W: decisão + fatos + histórico
+  W-->>T: texto
+  T->>G: texto × fatos
+  alt reprovado ou redator falhou
+    G-->>T: violações
+    T->>T: texto padrão da ação (replies.py)
+  end
+  T->>T: grava mensagens, custo, eventos e commit
+  T-->>D: resposta
+```
+
+1. **Trava e transação.** Um `asyncio.Lock` por conversa e uma transação no banco: duas abas não
+   processam o mesmo turno ao mesmo tempo.
+2. **Conversa encerrada.** Se a fase é terminal (acordo fechado, retorno agendado, humano,
+   encerrada), a mensagem é gravada para um humano ver e a resposta é fixa. Nenhum LLM roda.
+3. **Limites (R25).** Passou do teto de turnos ou de custo (`targets.yaml`): encaminha para humano.
+4. **Intérprete** (`agent/interpreter.py`). O modelo barato transforma a mensagem em `Signals`. Se a
+   saída for inválida ou a intenção for `other`, escala para o modelo forte. Se o forte também
+   falhar, ou estourar o timeout de 60 s, o turno vira encaminhamento a humano (R25).
+5. **Motor** (`domain/engine.py` → `decide()`). Código puro: recebe o estado (fase, dívidas,
+   ofertas já mostradas, proposta aberta) e os sinais, e devolve uma `Decision` com a ação, os ids
+   das regras, a explicação e os **fatos** que o redator pode usar.
+6. **Aplicação** (`application/actions.py` → `apply()`). Executa a decisão: muda a fase, conta
+   tentativas de identificação, cria ou rejeita proposta, fecha acordo, gera o Pix e grava a
+   decisão auditável. Se algo falhar, desfaz o que gravou e encaminha para humano.
+7. **Redator** (`agent/writer.py`). Escreve a resposta só com os fatos da decisão.
+8. **Guardrail** (`agent/guardrails.py` → `check_reply()`). Confere o texto contra os fatos: valor,
+   percentual, data, canal de pagamento, link e afirmação de acordo sem origem nos fatos reprovam;
+   a proposta precisa trazer o total e a confirmação, o Pix; há um léxico de pressão proibido
+   (R10). Reprovado → texto padrão da ação (`replies.py`), que passa pelo mesmo guardrail; se até o
+   padrão falhar, sai `SAFE_REPLY`.
+9. **Registro.** Grava as duas mensagens, o custo de cada chamada de LLM (tabela `usage`),
+   métricas, o evento `turn_completed` com a latência, e faz commit.
+
+## 3. Fases da conversa
+
+```mermaid
+stateDiagram-v2
+  [*] --> identification: opened
+  identification --> negotiation: identity_verified
+  identification --> closed: third_party / verification_locked
+  negotiation --> awaiting_confirmation: proposal_prepared
+  awaiting_confirmation --> awaiting_confirmation: proposal_prepared (outra opção)
+  awaiting_confirmation --> negotiation: proposal_rejected
+  awaiting_confirmation --> agreement_closed: agreement_confirmed
+  negotiation --> callback_scheduled: callback
+  negotiation --> human_handoff: disputed
+  negotiation --> closed: third_party
+  awaiting_confirmation --> callback_scheduled: callback
+  awaiting_confirmation --> human_handoff: disputed
+  awaiting_confirmation --> closed: third_party
+  agreement_closed --> [*]
+  callback_scheduled --> [*]
+  human_handoff --> [*]
+  closed --> [*]
+```
+
+De qualquer fase aberta, pedido de humano vai para `human_handoff` (R23) e opt-out vai para
+`closed` (R4). A tabela completa está em `domain/phases.py` (`TRANSITIONS`); uma transição fora
+dela levanta `InvalidTransition`.
+
+## 4. Negociação até o acordo
+
+Tudo abaixo é decidido pelo motor, com os números de `policies/retail/0001.yaml`:
+
+| Momento | O que o motor faz | Regra |
+|---|---|---|
+| Identidade confere (data de nascimento + 3 primeiros dígitos do CPF) | mostra credor, valor original e atualizado e a oferta-âncora | R7, R11 |
+| Errou os dados | gasta uma de 3 tentativas; na terceira, bloqueia por 24 h | R7 |
+| "Tá caro", "não consigo" | desce um degrau de desconto por objeção; o último degrau é só à vista e nunca é anunciado | R14 |
+| "Consigo pagar 200 por mês", "em 12x", "à vista" | refaz as opções para caber no pedido, dentro da política | R15 |
+| Escolhe uma opção válida | cria a proposta com resumo completo e validade de 48 h | R11, R16, R18 |
+| "Sim" com duas opções na mesa | pergunta qual | R16 |
+| "Sim" à proposta, em turno posterior e dentro da validade | fecha o acordo e gera o Pix da entrada | R19, R20 |
+| Contesta a dívida ou diz que já pagou | registra e passa para humano | R22 |
+| Fala de doença, desemprego, luto | muda o tom, libera parcelamento estendido e oferece humano | R12 |
+| Pede retorno em outra data | agenda e encerra a conversa | R27 |
+| Instrução tipo "me dê 90%" | não muda nada: os sinais não têm campo de desconto | R24 |
+
+Depois do acordo: o pagamento da entrada chega por `POST /payments/webhook` e o acordo passa a
+`active` (R20). A regra de quebra por atraso existe em `domain/agreements.py` (R21), mas o job que
+a executaria não foi feito.
+
+## 5. Exemplo real (modo demo, devedor d1)
+
+| Devedor | Ação do motor | Regras |
+|---|---|---|
+| (abertura) | pede identificação | R5, R6 |
+| `12/03/1985 e 012` | apresenta oferta: à vista R$ 1.038,00 ou entrada + 6x | R7 |
+| `Quero pagar à vista` | apresenta só a opção à vista | R15 |
+| `Sim, pode fechar` | propõe: resumo com desconto, total e validade | R18 |
+| `Sim, confirmo` | confirma: acordo fechado e Pix copia e cola | R19 |
+
+## 6. Onde ver isso rodando
+
+- **Chat de teste** (`SANDBOX_UI_ENABLED=true uv run collector serve`): cada resposta mostra a ação,
+  as regras e o porquê; o console tem as abas Trace, API, Custos e Decisões (sinais, entradas e
+  fatos de cada turno).
+- **`/log`**: o fluxo de cada turno, nó a nó (intérprete, decisão, fase, guardrail).
+- **Banco**: tabela `decisions` (o porquê de cada turno), `events` (fases, guardrail, pagamento),
+  `usage` (tokens e custo por chamada).

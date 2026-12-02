@@ -3,7 +3,9 @@
 Agente de IA que conversa com devedores de dívidas **vencidas há 1 ano ou mais**, negocia desconto
 e parcelamento dentro de uma política e fecha acordo com consentimento explícito. Dados e pagamento
 são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D1–D16 (12; D11–D14 fundidos):
-[`docs/DECISOES.md`](docs/DECISOES.md#regras-de-negócio). Mapa de pastas: [`AGENTS.md`](AGENTS.md#mapa-de-pastas).
+[`docs/DECISOES.md`](docs/DECISOES.md#regras-de-negócio). Onde fica cada coisa:
+[`docs/arquitetura.md`](docs/arquitetura.md); o caminho de um turno, da mensagem à resposta:
+[`docs/fluxo.md`](docs/fluxo.md).
 
 ## Em 5 linhas
 

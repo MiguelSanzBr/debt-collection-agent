@@ -116,3 +116,30 @@ def test_live_transcript_replies_pass_with_their_own_amounts_as_facts():
                 "percents": " ".join(re.findall(r"\d+(?:[.,]\d+)?%", reply)),
             }
             assert check_reply(reply, facts) == [], (path.name, reply)
+
+
+def test_r10_threat_is_blocked():
+    assert check_reply("Se não pagar, vamos chamar a POLÍCIA.", {}) == ["threat_or_pressure:policia"]
+    assert check_reply("Isso pode dar prisao.", {}) == ["threat_or_pressure:prisao"]
+    assert check_reply("Seus vizinhos vão saber.", {}) == ["threat_or_pressure:seus vizinhos"]
+
+
+def test_r10_false_urgency_is_blocked():
+    assert check_reply("É a sua Última Chance de pagar.", {}) == [
+        "threat_or_pressure:ultima chance"
+    ]
+    assert check_reply("Condição válida SÓ HOJE.", {}) == ["threat_or_pressure:so hoje"]
+
+
+def test_r10_legit_replies_pass():
+    root = Path(__file__).parents[2]
+    texts = [
+        "Se houver negativação, a baixa é feita em até 5 dias úteis após o pagamento.",
+        "Esta proposta vale até 04/12/2026. Posso confirmar o acordo?",
+        (root / "src" / "collector" / "agent" / "replies.py").read_text(),
+    ]
+    for path in (root / "docs" / "transcripts").glob("*.md"):
+        texts += re.findall(r"(?m)(?:^>.*\n?)+", path.read_text())
+    assert len(texts) > 3
+    for text in texts:
+        assert [v for v in check_reply(text, {}) if v.startswith("threat_or_pressure")] == []

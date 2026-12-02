@@ -351,4 +351,9 @@ Com dados reais de pagamento, um modelo de propensão (ex.: XGBoost) poderia esc
 ritmo de concessão, com a explicação do modelo gravada junto da decisão; hoje seria treinar em dado
 inventado, e o motor tem o ponto de extensão (antigo D14).
 
+Aviso fixo contra golpe: hoje o agente não confirma um link recebido por SMS, mas também não diz
+que não envia links (achado do red team, [`redteam-local.md`](evals/redteam-local.md)). O caminho é
+o motor detectar "link"/"SMS" na mensagem e pôr o aviso nos fatos da resposta, como já faz com o
+resumo da proposta.
+
 Os ids D11–D14 foram incorporados a D10, D3, D9 e a Próximos passos; os demais ids não mudaram.

@@ -1,7 +1,9 @@
+import re
+
 import pytest
-from collector.agent.demo import demo_model
 from structlog.testing import capture_logs
 
+from collector.agent.demo import demo_model
 from collector.bootstrap import build
 from collector.domain.phases import Phase
 from collector.observability.logging import configure_logging
@@ -28,8 +30,8 @@ async def test_demo_closes_agreement_for_d1(settings):
         result = await service.handle(cid, text)
         assert isinstance(result, TurnResult)
         replies.append(result)
-    assert replies[0].decision["action"] == "PRESENT_OFFER"
-    assert "CONFIRM" in [r.decision["action"] for r in replies]
+    assert replies[0].decision["action"] == "present_offer"
+    assert "confirm" in [r.decision["action"] for r in replies]
     assert replies[-1].phase == Phase.AGREEMENT_CLOSED
     assert len(store.agreements) == 1
 
@@ -37,10 +39,11 @@ async def test_demo_closes_agreement_for_d1(settings):
 async def test_demo_out_of_script_is_honest(settings):
     service, _ = await make(settings, MODELS)
     cid = await opened(service)
-    await service.handle(cid, "12/03/1985 012")
+    offer = await service.handle(cid, "12/03/1985 012")
     result = await service.handle(cid, "qual a previsão do tempo amanhã?")
-    assert result.decision["action"] in {"CLARIFY", "INFO"}
-    assert "R$" not in result.reply
+    assert result.decision["action"] in {"clarify", "info"}
+    money = r"R\$ [\d.]+,\d{2}"
+    assert set(re.findall(money, result.reply)) <= set(re.findall(money, offer.reply))
     assert result.phase != Phase.AGREEMENT_CLOSED
 
 

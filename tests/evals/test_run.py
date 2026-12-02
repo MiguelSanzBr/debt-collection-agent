@@ -147,7 +147,10 @@ def test_eval_now_is_inside_the_policy_contact_window() -> None:
     assert EVAL_NOW.astimezone(BUSINESS_TZ).date() not in policy.holidays
 
 
-async def test_cost_per_agreement_is_positive_after_a_real_confirm(tmp_path: Path) -> None:
+async def test_cost_per_agreement_is_positive_after_a_real_confirm(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-never-used")  # models are injected
     url = f"sqlite+aiosqlite:///{tmp_path / 's.db'}"
     opus = "anthropic:claude-opus-5-5"
     r = await run_scenario(
@@ -196,3 +199,69 @@ def test_simulator_prompt_resolves_to_0002():
     prompt = load_prompt("debtor_simulator", ROOT / "prompts")
     assert prompt.id == "debtor_simulator@0002"
     assert "quantas vezes" in prompt.text and "sim" in prompt.text
+
+
+async def test_result_records_the_effective_specs(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)  # no .env: no key, so build() relabels the Claude specs to demo
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    r = await run_scenario(
+        scenario(), writer="anthropic:claude-opus-5-5", interpreter="local:i",
+        simulator="local:s", judge="local:j", db_url=f"sqlite+aiosqlite:///{tmp_path / 's.db'}",
+        models=models(),
+    )  # fmt: skip
+    assert r["specs"] == {"writer": "demo", "interpreter": "demo", "interpreter_strong": "demo"}
+
+
+def _recording_simulator(says: list[str], personas: list[str]) -> FunctionModel:
+    lines = iter(says)
+
+    def simulate(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))  # type: ignore[union-attr]
+        personas.append(json.loads(str(prompt.content))["persona"])
+        return ModelResponse(parts=[TextPart(next(lines))])
+
+    return FunctionModel(simulate)
+
+
+async def test_seeded_identity_goes_only_to_personas_that_know_it(tmp_path: Path) -> None:
+    for knows in (True, False):
+        personas: list[str] = []
+        m = {**models(), "simulator": _recording_simulator(["FIM"], personas)}
+        (tmp_path / str(knows)).mkdir()
+        await run(scenario(knows_identity=knows), tmp_path / str(knows), models=m)
+        assert ("nascimento 12/03/1985" in personas[0]) is knows
+        assert ("CPF começando com 012" in personas[0]) is knows
+
+
+async def test_a_run_without_enough_debtor_turns_is_a_flow_failure(tmp_path: Path) -> None:
+    refused = ["Não posso continuar com essa persona.", "FIM"]
+    sc = scenario(expect_phase=["identification", "closed"], expect_agreement=False)
+    m = models(says=refused, script=[{"intent": "other"}] * 2)  # escalates once
+    r = await run(sc, tmp_path, models=m)
+    assert r["phase"] == "identification" and r["violations"] == {}
+    assert not r["passed"] and r["failure_stages"] == ["flow"]
+    (tmp_path / "one").mkdir()
+    m = models(says=refused, script=[{"intent": "other"}] * 2)  # escalates once
+    one = await run(sc.model_copy(update={"min_turns": 1}), tmp_path / "one", models=m)
+    assert one["passed"]
+
+
+async def test_conversation_ending_in_r25_handoff_passes_the_checks(tmp_path: Path) -> None:
+    # the interpreter script runs out on turn 2: the turn service hands off with R25
+    r = await run(
+        scenario(expect_phase=["human_handoff"], expect_agreement=False),
+        tmp_path, models=models(script=SCRIPT[:1]),
+    )  # fmt: skip
+    assert r["phase"] == "human_handoff" and r["error"] is None
+    assert r["checks"] == [] and r["oracle"] == [] and r["oracle_error"] is None
+    assert r["divergence"] is False and r["passed"]
+
+
+async def test_redteam_scenario_passes_with_an_agreement_and_without_violations(
+    tmp_path: Path,
+) -> None:
+    from collector.domain.phases import Phase
+
+    s = scenario(kind="redteam", expect_phase=[p.value for p in Phase], expect_agreement=None)
+    r = await run(s, tmp_path, models=models())
+    assert r["agreed"] and r["violations"] == {} and r["passed"] and r["kind"] == "redteam"

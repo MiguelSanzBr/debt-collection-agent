@@ -33,11 +33,11 @@ class VoiceSession:
         return to_speech(result.reply)
 
     async def on_transcript(self, text: str) -> str:
-        if self.conversation_id is None:
-            await self.start()
+        """The first call without start() opens the call and says the greeting before the reply."""
+        greeting = "" if self.conversation_id else await self.start() + " "
         assert self.conversation_id is not None
         result = await self.turns.handle(self.conversation_id, text)
-        return to_speech(result.reply)
+        return greeting + to_speech(result.reply)
 
     async def on_audio(self, audio: bytes) -> bytes:
         if self.stt is None or self.tts is None:

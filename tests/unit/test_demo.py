@@ -49,7 +49,8 @@ async def test_demo_out_of_script_is_honest(settings):
 
 async def test_build_without_key_uses_demo(tmp_path) -> None:
     url = f"sqlite+aiosqlite:///{tmp_path / 't.db'}"
-    base = Settings(_env_file=None, database_url=url)  # default anthropic specs, no key
+    # default anthropic specs; no key even if ANTHROPIC_API_KEY is exported
+    base = Settings(_env_file=None, database_url=url, anthropic_api_key=None)
     configure_logging()
     with capture_logs() as logs:
         container = await build(base)

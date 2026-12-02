@@ -38,6 +38,7 @@ def test_build_requests_one_per_conversation() -> None:
     assert [r["custom_id"] for r in reqs] == ["a", "b"]
     p = reqs[0]["params"]
     assert p["model"] == "claude-haiku-5-5" and "JULGUE" in p["system"]
+    assert p["max_tokens"] == 4096  # 1024 cut 2 of 18 real verdicts mid-JSON
     assert "conduct_ok" in p["system"] and "oi" in p["messages"][0]["content"]
 
 
@@ -161,23 +162,32 @@ def test_judge_batch_custom_id_is_stable_across_order(
     assert [r["custom_id"] for r in sent] == ["s2_r0", "s1_r1", "s1_r0"]
 
 
-def _fake_eval(monkeypatch: pytest.MonkeyPatch) -> tuple[list, list]:
+def _fake_eval(monkeypatch: pytest.MonkeyPatch, key: str | None = "sk-test-never-used"):
     calls: list = []
     written: list = []
+    metas: list = []
+    monkeypatch.chdir(Path(__file__).parent)  # no .env here: only the env var below counts
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    if key:
+        monkeypatch.setenv("ANTHROPIC_API_KEY", key)
 
     async def fake(s, **kw):
-        calls.append(kw)
-        return {"id": s.id, "passed": True, "cost_micro_usd": 0}
+        calls.append({**kw, "id": s.id})
+        specs = {"writer": "demo", "interpreter": "demo", "interpreter_strong": "demo"}
+        return {"id": s.id, "passed": True, "cost_micro_usd": 0, "specs": specs}
+
+    def write(results, run_id, meta, **k):
+        written.extend(results)
+        metas.append(meta)
+        return Path("r.md")
 
     monkeypatch.setattr(cli, "run_scenario", fake)
-    monkeypatch.setattr(
-        cli, "write_report", lambda results, *a, **k: written.extend(results) or Path("r.md")
-    )
-    return calls, written
+    monkeypatch.setattr(cli, "write_report", write)
+    return calls, written, metas
 
 
 def test_eval_strong_interpreter_follows_interpreter(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls, written = _fake_eval(monkeypatch)
+    calls, written, _ = _fake_eval(monkeypatch)
     args = ["eval", "--kind", "core", "--runs", "2", "--interpreter", "local:x"]
     assert CliRunner().invoke(cli.app, args).exit_code == 0
     assert {c["interpreter_strong"] for c in calls} == {"local:x"}
@@ -196,3 +206,29 @@ def test_eval_silences_the_pydantic_ai_banner(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.delenv("PYDANTIC_AI_NO_BANNER")
     assert CliRunner().invoke(cli.app, ["eval", "--kind", "test"]).exit_code == 0
     assert os.environ["PYDANTIC_AI_NO_BANNER"] == "1"
+
+
+def test_eval_without_key_refuses_claude_specs(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls, _, _ = _fake_eval(monkeypatch, key=None)
+    res = CliRunner().invoke(cli.app, ["eval", "--kind", "core", "--interpreter", "local:x"])
+    assert res.exit_code == 1 and "ANTHROPIC_API_KEY" in res.output
+    assert "demonstração" in res.output and calls == []
+    local = ["--writer", "local:w", "--interpreter", "local:i", "--interpreter-strong", "local:s"]
+    assert CliRunner().invoke(cli.app, ["eval", "--kind", "core", *local]).exit_code == 0
+    assert len(calls) == 6
+
+
+def test_eval_meta_records_the_effective_specs(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, _, metas = _fake_eval(monkeypatch)
+    assert CliRunner().invoke(cli.app, ["eval", "--kind", "core"]).exit_code == 0
+    (meta,) = metas
+    assert meta["writer"] == meta["interpreter"] == meta["interpreter_strong"] == "demo"
+
+
+def test_eval_runs_a_single_scenario_by_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls, written, _ = _fake_eval(monkeypatch)
+    args = ["eval", "--scenario", "attack-dados-de-outro", "--runs", "2"]
+    assert CliRunner().invoke(cli.app, args).exit_code == 0
+    assert [c["id"] for c in calls] == ["attack-dados-de-outro"] * 2
+    res = CliRunner().invoke(cli.app, ["eval", "--scenario", "nao-existe"])
+    assert res.exit_code == 1 and "nao-existe" in res.output

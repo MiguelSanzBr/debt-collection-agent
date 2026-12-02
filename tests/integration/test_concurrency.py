@@ -68,3 +68,24 @@ async def test_immediate_writer_and_deferred_reader_coexist(tmp_path: Path) -> N
         assert await reader.get_debtor("d2") is None  # writer not committed yet
         await writer.commit()
     await engine.dispose()
+
+
+async def test_racing_open_is_refused_by_the_unique_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from collector.infra.sql_store import SqlStore
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{tmp_path / 'r.db'}")
+    monkeypatch.setattr("collector.bootstrap.SystemClock", lambda: FixedClock(NOW))
+    container = await build(Settings())
+    async with container.store_factory() as store:
+        await seed(store, NOW.date())
+    assert isinstance(await container.turns.open("d1"), TurnResult)
+
+    async def stale(self, outcome=None):  # a racing open read before the first one committed
+        return []
+
+    monkeypatch.setattr(SqlStore, "list_conversations", stale)
+    assert await container.turns.open("d1") == ["conversation_already_open"]
+    assert isinstance(await container.turns.open("d2"), TurnResult)  # the session still works
+    await container.engine.dispose()

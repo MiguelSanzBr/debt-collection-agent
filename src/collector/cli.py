@@ -33,7 +33,7 @@ from evals.batch_judge import (
     write_collected,
 )
 from evals.report import git_sha, new_run_id, write_report
-from evals.run import run_scenario
+from evals.run import _blank, run_scenario
 from evals.scenario import Scenario, load_scenarios
 
 app = typer.Typer(no_args_is_help=True)
@@ -44,6 +44,12 @@ app.add_typer(prompt_app, name="prompt")
 MODELS: dict[str, Model] | None = None
 # hook de teste: cliente falso da API de batch
 BATCH_CLIENT: Any = None
+
+
+@app.callback()
+def main() -> None:
+    """Agente de cobrança: dados, conversa, API, custos e evals."""
+    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")  # every command, chat and serve included
 
 
 @app.command()
@@ -73,6 +79,10 @@ def chat(debtor: str = typer.Option(..., "--debtor", help="Id do devedor, ex.: d
             typer.echo(f"Conversa bloqueada: {', '.join(opened)}", err=True)
             if "conversation_already_open" in opened:
                 typer.echo("Em dev, rode `collector seed --reset` para recomeçar.", err=True)
+            if "outside_contact_window" in opened:
+                typer.echo(
+                    "Em dev, `CLOCK_OFFSET_HOURS=-12` desloca o relógio para a janela.", err=True
+                )
             return 1
         typer.echo(opened.reply)
         # shortcut: leitura bloqueante do stdin no laço async, ok com um usuário;
@@ -139,7 +149,7 @@ def costs_cmd(
 
 @app.command("eval")
 def eval_cmd(
-    kind: Literal["core", "extra", "attack", "test"] = typer.Option("core", "--kind"),
+    kind: Literal["core", "extra", "attack", "test", "redteam"] = typer.Option("core", "--kind"),
     runs: int = typer.Option(1, "--runs", min=1, help="Repetições de cada cenário."),
     writer: str | None = typer.Option(None, help="Modelo do redator (padrão: Settings)."),
     interpreter: str | None = typer.Option(None, help="Modelo do intérprete (padrão: Settings)."),
@@ -152,9 +162,11 @@ def eval_cmd(
     ),
     judge: str | None = typer.Option(None, help="Modelo do juiz."),
     concurrency: int = typer.Option(3, "--concurrency", min=1, help="Cenários em paralelo."),
+    scenario: str | None = typer.Option(
+        None, "--scenario", help="Roda só o cenário com este id (ignora --kind)."
+    ),
 ) -> None:
     """Roda os cenários contra o agente com um devedor simulado e grava o relatório."""
-    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     s = Settings()
     specs = {
         "writer": writer or s.model_writer,
@@ -164,7 +176,20 @@ def eval_cmd(
         "simulator": simulator or s.model_debtor_simulator,
         "judge": judge or s.model_judge,
     }
-    base = load_scenarios(kind)
+    agent = ("writer", "interpreter", "interpreter_strong")
+    if not s.anthropic_api_key and any(specs[k].startswith("anthropic:") for k in agent):
+        typer.echo(
+            "Sem ANTHROPIC_API_KEY o agente cairia no modo demonstração e o relatório mediria o "
+            "roteiro, não o Claude. Defina a chave no .env ou passe modelos locais em --writer, "
+            "--interpreter e --interpreter-strong.",
+            err=True,
+        )
+        raise typer.Exit(1)
+    everything = load_scenarios() + load_scenarios("redteam")
+    base = [s for s in everything if s.id == scenario] if scenario else load_scenarios(kind)
+    if scenario and not base:
+        typer.echo(f"Cenário '{scenario}' não existe.", err=True)
+        raise typer.Exit(1)
     scenarios = base * runs
     if not scenarios:
         typer.echo(f"Nenhum cenário do tipo '{kind}'; nada a rodar e nenhum relatório gravado.")
@@ -178,14 +203,23 @@ def eval_cmd(
             async def one(n: int, sc: Scenario) -> dict[str, Any]:
                 async with gate:
                     url = f"sqlite+aiosqlite:///{tmp}/{n}.db"
-                    result = await run_scenario(sc, db_url=url, models=MODELS, **specs)
+                    try:
+                        result = await run_scenario(sc, db_url=url, models=MODELS, **specs)
+                    except Exception as exc:  # noqa: BLE001 - one scenario never aborts the run
+                        err = {"error": f"{type(exc).__name__}: {exc}", "failure_stages": ["flow"]}
+                        result = {**_blank(sc), **err}
                     return {**result, "run": n // len(base)}
 
             return list(await asyncio.gather(*(one(n, sc) for n, sc in enumerate(scenarios))))
 
     results = asyncio.run(run())
     run_id = new_run_id()
-    path = write_report(results, run_id, {"git_sha": git_sha(), **specs})
+    # the agent specs as build() left them, not as requested
+    path = write_report(
+        results,
+        run_id,
+        {"git_sha": git_sha(), **specs, **next((r["specs"] for r in results if r["specs"]), {})},
+    )
     micro = sum(r["cost_micro_usd"] for r in results)
     typer.echo(f"{sum(r['passed'] for r in results)}/{len(results)} cenários aprovados")
     typer.echo(f"custo medido (USD): {usd(micro)}")
@@ -250,7 +284,6 @@ def judge_batch(
     ),
 ) -> None:
     """Envia as conversas de uma execução ao juiz pela API de batch."""
-    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     results = json.loads(_run_json(run).read_text(encoding="utf-8"))["results"]
     rows = [
         {"id": c, "transcript": r["transcript"]}
@@ -266,7 +299,6 @@ def judge_collect(
     run: str = typer.Option(..., "--run", help="Id da execução de eval."),
 ) -> None:
     """Grava no relatório da execução os vereditos do batch, se já terminou."""
-    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     out = collect(_batch_client(), batch)
     if out is None:
         typer.echo("Batch ainda processando.")

@@ -124,3 +124,9 @@ async def test_cost_per_agreement_counts_agreements_without_usage_rows() -> None
     )
     assert await cost_per_agreement(store) == "0.001400"  # 4200 / 3
     assert await cost_per_agreement(InMemoryStore()) == "0.000000"
+
+
+def test_demo_mode_does_not_warn_about_unmapped_models() -> None:
+    with capture_logs() as logs:
+        got = rows([response("function:_respond:", 0, 0)], spec="demo", specs=["demo", "demo"])
+    assert got[0].model_spec == "demo" and logs == []

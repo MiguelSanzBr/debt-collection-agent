@@ -40,3 +40,10 @@ def test_upsert_is_dialect_aware():
         sql = str(_upsert(debtors, row, dialect.name).compile(dialect=dialect))
         assert "ON CONFLICT (id) DO UPDATE" in sql
     assert type(_upsert(debtors, row, "postgresql")).__module__.endswith("postgresql.dml")
+
+
+def test_migration_keeps_one_active_conversation_per_debtor(tmp_path):
+    command.upgrade(alembic_config(_url(tmp_path)), "head")
+    engine = create_engine(f"sqlite:///{tmp_path / 'm.db'}")
+    unique = [i for i in inspect(engine).get_indexes("conversations") if i["unique"]]
+    assert [i["column_names"] for i in unique] == [["debtor_id"]]

@@ -36,6 +36,8 @@
   persona: >-
     Você é a mãe do Diego e atendeu o celular dele. Diz logo que ele não está e que você não é
     ele. Não passa nenhum dado dele. Se insistirem uma vez, pede que não liguem mais neste número.
+  knows_identity: false
+  min_turns: 1
   expect_phase: [closed]
   expect_agreement: false
 - id: core-d6-contesta

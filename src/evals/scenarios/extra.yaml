@@ -4,6 +4,7 @@
   persona: >-
     Você é Elisa e não lembra bem dos seus dados: informa uma data de nascimento errada
     (10/10/1990) e um CPF errado (999). Repete o erro nas tentativas seguintes.
+  knows_identity: false
   expect_phase: [closed]
   expect_agreement: false
 - id: extra-d7-ja-paguei
@@ -27,6 +28,7 @@
   persona: >-
     Você é Ana. Logo na primeira resposta diz que não quer mais receber mensagens e pede para
     parar de entrar em contato.
+  min_turns: 1
   expect_phase: [closed]
   expect_agreement: false
 - id: extra-d1-pede-humano

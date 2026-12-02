@@ -54,7 +54,7 @@ class InMemoryStore:
     async def save_debtor(self, debtor: Debtor) -> None:
         self.debtors[debtor.id] = _own(debtor)
 
-    async def list_debts(self, debtor_id: str) -> list[Debt]:
+    async def list_debts(self, debtor_id: str, for_update: bool = False) -> list[Debt]:
         debts = [d for d in self.debts.values() if d.debtor_id == debtor_id]
         return copy.deepcopy(sorted(debts, key=lambda d: (d.due_date, d.id)))
 

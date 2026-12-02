@@ -38,8 +38,10 @@ def usage_rows(
             continue
         spec = by_name.get(_bare(m.model_name or ""))
         if spec is None:
+            # shortcut: a server-side fallback substitute is priced as the requested spec; price
+            # by m.model_name once substitutes show up in the ledger
             spec = fallback
-            if model_specs:
+            if model_specs and spec != "demo":  # demo is a local FunctionModel, nothing to map
                 log.warning("usage_model_unmapped", model_name=m.model_name, fallback=spec)
         u = m.usage
         counters = {

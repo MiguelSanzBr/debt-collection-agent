@@ -12,6 +12,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     MetaData,
     String,
@@ -38,7 +39,7 @@ from collector.domain.models import (
 )
 from collector.domain.money import Money
 from collector.domain.offers import Option
-from collector.domain.phases import Phase
+from collector.domain.phases import TERMINAL, Phase
 
 
 class UtcDateTime(TypeDecorator[Any]):
@@ -178,6 +179,15 @@ conversations = Table(
     Column("created_at", UtcDateTime, nullable=False),
     Column("closed_at", UtcDateTime),
 )
+# one active conversation per debtor, enforced by the database: the check in TurnService.open
+# reads before it writes, so two concurrent opens on Postgres could both pass it
+# shortcut: init_db (create_all) does not add this index to a SQLite file created before it;
+# `collector seed --reset` recreates the tables, Postgres gets it from migration 0002
+_ACTIVE = text("phase NOT IN (" + ", ".join(f"'{p.value}'" for p in sorted(TERMINAL)) + ")")
+Index(
+    "uq_conversations_active_debtor", conversations.c.debtor_id, unique=True,
+    postgresql_where=_ACTIVE, sqlite_where=_ACTIVE,
+)  # fmt: skip
 messages = Table(
     "messages",
     metadata,
@@ -341,13 +351,14 @@ class SqlStore:
     async def save_debtor(self, debtor: Debtor) -> None:
         await self._s.execute(_upsert(debtors, debtor, self._dialect))
 
-    async def list_debts(self, debtor_id: str) -> list[Debt]:
+    async def list_debts(self, debtor_id: str, for_update: bool = False) -> list[Debt]:
         stmt = (
             select(debts)
             .where(debts.c.debtor_id == debtor_id)
             .order_by(debts.c.due_date, debts.c.id)
         )
-        return await self._many(Debt, stmt)
+        # FOR UPDATE on Postgres; SQLite has no row locks (its write lock already serializes)
+        return await self._many(Debt, stmt.with_for_update() if for_update else stmt)
 
     async def save_debt(self, debt: Debt) -> None:
         await self._s.execute(_upsert(debts, debt, self._dialect))

@@ -1,5 +1,7 @@
 import importlib.util
+import json
 import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,7 +35,8 @@ def test_rendered_numbers_match_evidence() -> None:
     assert "<!-- num:cost_writer_opus -->US$ 0,060<!-- /num -->" in out
     # no attack run and no judge data in the evidence
     assert "<!-- num:eval_attacks_successful -->pendente<!-- /num -->" in out
-    assert "<!-- num:cost_judge_batch -->pendente<!-- /num -->" in out
+    # never computable from the evidence: "não medido", not "pendente"
+    assert "<!-- num:cost_judge_batch -->não medido<!-- /num -->" in out
 
 
 def test_missing_evidence_renders_pendente() -> None:
@@ -58,3 +61,27 @@ def test_check_fails_on_divergence(tmp_path: Path, capsys) -> None:  # type: ign
     assert "eval_core_pass_rate" in capsys.readouterr().out
     assert render_docs.main([], root=tmp_path) == 0
     assert render_docs.main(["--check"], root=tmp_path) == 0
+
+
+def test_only_git_tracked_evidence_counts(tmp_path: Path) -> None:
+    evals = tmp_path / "docs" / "evidence" / "evals"
+    evals.mkdir(parents=True)
+    older, newer = evidence_paths()  # the newer one stands for a local run not yet committed
+    for p in (older, newer):
+        shutil.copy(p, evals / p.name)
+    assert render_docs.evidence_files(tmp_path) == [evals / older.name, evals / newer.name]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", f"docs/evidence/evals/{older.name}"], cwd=tmp_path, check=True)
+    assert render_docs.evidence_files(tmp_path) == [evals / older.name]
+
+
+def test_redteam_evidence_does_not_change_the_numbers(tmp_path: Path) -> None:
+    red = {
+        "id": "redteam-0", "kind": "redteam", "passed": False, "critical": True,
+        "violations": {"identity_before_amount": ["x"], "amounts_have_source": ["y"]},
+        "closing_step": 0, "cost_micro_usd": 999_999, "latencies_ms": [99_000], "usage": [],
+    }  # fmt: skip
+    newest = tmp_path / "20261202T000000Z-ccccccc.json"
+    newest.write_text(json.dumps({"results": [red]}), encoding="utf-8")
+    base = render_docs.values_from_evidence(evidence_paths())
+    assert render_docs.values_from_evidence([*evidence_paths(), newest]) == base

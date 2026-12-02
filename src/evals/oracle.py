@@ -125,7 +125,8 @@ def check(db_path: Path, policy_path: Path, conversation_id: str) -> list[str]:
             if live and got and min(got) < (floor := floor_total(live, kind, pol["bands"])):
                 out.append(f"turn {d['turn']}: {key} total {min(got)} below floor {floor}")
 
-    steps = [(d["turn"], int(d["inputs"]["offer_step"])) for d in decs]
+    steps = [(d["turn"], int(d["inputs"]["offer_step"])) for d in decs
+             if "offer_step" in d["inputs"]]  # fmt: skip
     out += [f"turn {t}: offer_step {a} -> {b}" for (_, a), (t, b) in zip(steps, steps[1:],
             strict=False) if b - a > 1]  # fmt: skip
 

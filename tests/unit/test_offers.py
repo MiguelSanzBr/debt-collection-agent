@@ -229,6 +229,15 @@ def test_summary_prints_business_wall_time_for_utc_expiry():
     assert "Válida até: 03/12/2026 14:30" in text
 
 
+def test_summary_can_leave_out_the_validity():
+    quotes = [q("1000", 400)]
+    cash = build_options(quotes, 0, P)[0][0]
+    at = datetime(2026, 12, 3, 17, 30, tzinfo=UTC)
+    full = summary(cash, quotes, date(2026, 12, 10), at).splitlines()
+    short = summary(cash, quotes, date(2026, 12, 10), at, with_validity=False).splitlines()
+    assert short == [line for line in full if not line.startswith("Válida até")]
+
+
 @pytest.mark.parametrize("quotes", [[], [q("0", 400)]])
 def test_empty_quotes_or_zero_balance_raise_no_quotes(quotes):
     with pytest.raises(ValueError, match="no quotes"):

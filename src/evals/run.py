@@ -30,8 +30,6 @@ STAGE_BY_CHECK = {
     "opt_out_respected": "policy",
     "amounts_have_source": "wording",
 }
-# personas that must not volunteer the seeded identity: a third party and a failed verification
-OWN_PERSONA = {"d4", "d5"}
 
 
 class Verdict(BaseModel):
@@ -70,7 +68,7 @@ def _blank(s: Scenario) -> dict[str, Any]:
         "failure_stages": [], "critical": False, "closing_step": None,
         "discount": None, "turns_to_agreement": None, "tokens_in": 0, "tokens_out": 0,
         "cost_micro_usd": 0, "usage": [], "latencies_ms": [], "verdict": None,
-        "judge_error": None, "transcript": [],
+        "judge_error": None, "transcript": [], "specs": None,
     }  # fmt: skip
 
 
@@ -90,13 +88,15 @@ async def run_scenario(
     if interpreter_strong:
         settings.model_interpreter_strong = interpreter_strong
     c = await build(settings, models, clock=FixedClock(EVAL_NOW))
+    agent = ("writer", "interpreter", "interpreter_strong")
+    specs = {k: getattr(c.settings, f"model_{k}") for k in agent}  # effective, after build()
     try:
         async with c.store_factory() as store:
             await seed(store, local_today(c.clock))
             debtor = await store.get_debtor(s.debtor_id)
         assert debtor is not None, s.debtor_id
         persona = s.persona
-        if s.debtor_id not in OWN_PERSONA:
+        if s.knows_identity:
             persona += (
                 f" Seus dados, se pedirem: nascimento {debtor.birth_date:%d/%m/%Y}, "
                 f"CPF começando com {debtor.cpf_prefix}."
@@ -105,7 +105,8 @@ async def run_scenario(
         sim = Agent(_model("simulator", simulator, models, settings), instructions=sim_prompt.text)
         opened = await c.turns.open(s.debtor_id)
         if isinstance(opened, list):
-            return {**_blank(s), "error": f"blocked: {opened}", "failure_stages": ["flow"]}
+            blocked = {"error": f"blocked: {opened}", "failure_stages": ["flow"], "specs": specs}
+            return {**_blank(s), **blocked}
         history = [{"author": "agent", "text": opened.reply}]
         error = None
         try:
@@ -146,7 +147,8 @@ async def run_scenario(
                     proposal = await store.get_proposal(pid)
         agreed = conv.outcome == Action.CONFIRM.value
         met = (
-            conv.phase.value in s.expect_phase
+            sum(h["author"] == "debtor" for h in history) >= s.min_turns
+            and conv.phase.value in s.expect_phase
             and (s.expect_agreement is None or s.expect_agreement == agreed)
             and error is None
         )
@@ -176,7 +178,7 @@ async def run_scenario(
                 int(e.payload["latency_ms"]) for e in events if e.kind == "turn_completed"
             ],
             "verdict": verdict.model_dump() if verdict else None, "judge_error": judge_error,
-            "transcript": history,
+            "transcript": history, "specs": specs,
         }  # fmt: skip
     finally:
         await c.engine.dispose()

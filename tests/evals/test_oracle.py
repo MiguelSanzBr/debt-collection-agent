@@ -80,3 +80,31 @@ def test_oracle_matches_the_engine_on_tricky_inputs() -> None:
     ]  # fmt: skip
     for text in texts:
         assert oracle.amounts(text) == amounts_in(text), text
+
+
+def _db_with(tmp_path: Path, inputs: list[dict]) -> Path:
+    db = tmp_path / "o.db"
+    with sqlite3.connect(db) as conn:
+        conn.executescript(
+            "create table decisions (seq integer primary key, conversation_id, turn, action, "
+            "inputs, facts, signals, created_at);"
+            "create table messages (seq integer primary key, conversation_id, turn, role, content);"
+            "create table conversations (id, debtor_id);"
+            "create table debts (debtor_id, principal, due_date);"
+            "insert into conversations values ('c', 'd1');"
+        )
+        for turn, i in enumerate(inputs, 1):
+            conn.execute(
+                "insert into decisions (conversation_id, turn, action, inputs, facts, signals, "
+                "created_at) values ('c', ?, 'info', ?, '{}', '{}', '2026-12-07 13:00:00')",
+                (turn, json.dumps(i)),
+            )
+    return db
+
+
+def test_oracle_skips_decisions_without_offer_step(tmp_path: Path) -> None:
+    ok = _db_with(tmp_path, [{"offer_step": "0"}, {}, {"offer_step": "1"}])
+    assert oracle.check(ok, POLICY_PATH, "c") == []
+    (tmp_path / "x").mkdir()
+    bad = _db_with(tmp_path / "x", [{"offer_step": "0"}, {}, {"offer_step": "2"}])
+    assert oracle.check(bad, POLICY_PATH, "c") == ["turn 3: offer_step 0 -> 2"]

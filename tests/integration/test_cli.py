@@ -29,6 +29,8 @@ runner = CliRunner()
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for name in Settings.model_fields:
         monkeypatch.delenv(name.upper(), raising=False)
+    # fake key: keeps the anthropic specs (no demo relabel); the models below are injected
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-never-used")
     monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
     monkeypatch.setattr("collector.bootstrap.SystemClock", lambda: FixedClock(NOW))
     calls = iter(SCRIPT)
@@ -163,6 +165,7 @@ def test_offset_moves_turn_into_contact_window(monkeypatch: pytest.MonkeyPatch) 
     runner.invoke(cli.app, ["seed"])
     blocked = chat("d1", [])
     assert blocked.exit_code != 0 and "outside_contact_window" in blocked.output
+    assert "CLOCK_OFFSET_HOURS" in blocked.output  # the hint, as for an open conversation
     monkeypatch.setenv("CLOCK_OFFSET_HOURS", "-12")
     assert chat("d1", ["sair"]).exit_code == 0
 
@@ -181,3 +184,39 @@ def test_eval_with_no_scenarios_writes_no_report(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(cli, "load_scenarios", lambda kind=None: [])
     result = runner.invoke(cli.app, ["eval", "--kind", "test"])
     assert result.exit_code == 0 and "nenhum relatório" in result.output
+
+
+def test_every_command_silences_the_pydantic_ai_banner(monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    monkeypatch.setenv("PYDANTIC_AI_NO_BANNER", "tmp")
+    monkeypatch.delenv("PYDANTIC_AI_NO_BANNER")
+    assert runner.invoke(cli.app, ["costs"]).exit_code == 0
+    assert os.environ["PYDANTIC_AI_NO_BANNER"] == "1"
+
+
+def test_a_scenario_that_raises_does_not_abort_the_eval(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from evals.run import _blank
+    from evals.scenario import load_scenarios
+
+    three = load_scenarios("core")[:3]
+    monkeypatch.setattr(cli, "load_scenarios", lambda kind=None: three)
+
+    async def fake(s, **kw):  # type: ignore[no-untyped-def]
+        if s.id == three[0].id:
+            raise RuntimeError("banco caiu")
+        return {**_blank(s), "passed": True, "specs": {"writer": "w"}}
+
+    saved: list[dict] = []
+    monkeypatch.setattr(cli, "run_scenario", fake)
+    monkeypatch.setattr(
+        cli, "write_report", lambda results, run_id, meta: saved.extend(results) or tmp_path
+    )
+    result = runner.invoke(cli.app, ["eval", "--kind", "core"])
+    assert result.exit_code == 0, result.output
+    assert "2/3 cenários aprovados" in result.output
+    bad = next(r for r in saved if r["id"] == three[0].id)
+    assert bad["passed"] is False and bad["error"] == "RuntimeError: banco caiu"
+    assert bad["failure_stages"] == ["flow"] and bad["run"] == 0

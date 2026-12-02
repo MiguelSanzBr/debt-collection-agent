@@ -37,7 +37,7 @@ def build_requests(rows: list[dict[str, Any]], model: str, prompt: Prompt) -> li
             "custom_id": r["id"],
             "params": {
                 "model": name,
-                "max_tokens": 1024,
+                "max_tokens": 4096,  # 1024 cut verdicts mid-JSON (2 of 18 in the core run)
                 "system": prompt.text + FORMAT,
                 "messages": [
                     {

@@ -8,6 +8,7 @@ import httpx
 import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from collector.api import create_app
@@ -239,6 +240,8 @@ async def test_one_active_conversation_and_one_agreement_per_debtor() -> None:
         r = await client.post("/conversations", json={"debtor_id": "d1"})
         assert r.status_code == 409 and r.json() == {"reasons": ["conversation_already_open"]}
         container = client._transport.app.state.container  # type: ignore[attr-defined]
+        async with container.engine.begin() as conn:  # a database from before the unique index
+            await conn.execute(sql("DROP INDEX uq_conversations_active_debtor"))
         async with container.write_store_factory() as store:  # one left from before the guard
             await store.save_conversation(replace(await store.get_conversation(a), id="b"))
             await store.commit()

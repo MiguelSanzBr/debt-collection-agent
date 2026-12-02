@@ -13,6 +13,9 @@ from collector.llm import route
 from collector.prompts import load_prompt
 from collector.settings import Settings
 
+# default when targets.yaml has no runtime.history_budget_tokens (the value lives there)
+HISTORY_BUDGET_TOKENS = 6000
+
 
 def history(messages: list[Message], budget_tokens: int) -> list[Message]:
     """Drops the oldest whole turns until the estimate fits; the latest turn always stays."""

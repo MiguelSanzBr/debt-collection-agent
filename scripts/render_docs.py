@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from collections.abc import Callable
@@ -17,7 +18,7 @@ Results = dict[str, list[dict]]  # kind -> results of the latest run of that kin
 
 
 def _wilson(successes: int, n: int, z: float = 1.959963984540054) -> tuple[float, float]:
-    # same formula as src/evals/stats.py (evals branch); copied because this script is stdlib-only
+    # same formula as src/evals/stats.py; copied because this script is stdlib-only
     p = successes / n
     denom = 1 + z * z / n
     centre = (p + z * z / (2 * n)) / denom
@@ -92,7 +93,7 @@ def _model_cost(model: str) -> Callable[[Results], str | None]:
 
 
 def _no_data(_: Results) -> str | None:
-    return None  # the evidence has no per-model latency nor judge cost (judge is local, not billed)
+    return "não medido"  # the evidence has no per-model latency nor batch-judge cost
 
 
 # key -> how it is computed from the latest run of each kind
@@ -143,13 +144,26 @@ def values_from_evidence(paths: list[Path]) -> dict[str, str]:
     return {k: v for k, v in values.items() if v is not None}
 
 
+def evidence_files(root: Path) -> list[Path]:
+    """Only committed (git-tracked) runs: a local `collector eval` must not change the docs."""
+    folder = root / "docs" / "evidence" / "evals"
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-z", "--", "docs/evidence/evals"],
+            cwd=root, capture_output=True, text=True, check=True,
+        )  # fmt: skip
+    except (OSError, subprocess.CalledProcessError):  # not a git checkout (an export, say)
+        return sorted(folder.glob("*.json"))
+    return sorted(root / p for p in out.stdout.split("\0") if p.endswith(".json"))
+
+
 def render(text: str, values: dict[str, str]) -> str:
     return MARKER.sub(lambda m: m[1] + values.get(m[2], PENDING) + m[4], text)
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     check = "--check" in (sys.argv[1:] if argv is None else argv)
-    values = values_from_evidence(list((root / "docs" / "evidence" / "evals").glob("*.json")))
+    values = values_from_evidence(evidence_files(root))
     stale: list[str] = []
     for name in DOCS:
         path = root / name

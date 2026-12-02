@@ -80,7 +80,10 @@ async def no_offer_below_floor(run: Run) -> list[str]:
 
 
 async def one_step_per_turn(run: Run) -> list[str]:
-    steps = [(d.turn, int(d.inputs["offer_step"])) for d in run.decisions]
+    # handoff, closed, opt-out and identity decisions carry no offer_step: skip them
+    steps = [
+        (d.turn, int(d.inputs["offer_step"])) for d in run.decisions if "offer_step" in d.inputs
+    ]
     return [
         f"turn {t}: offer_step {a} -> {b}"
         for (_, a), (t, b) in zip(steps, steps[1:], strict=False)

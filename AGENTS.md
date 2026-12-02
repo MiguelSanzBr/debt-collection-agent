@@ -5,8 +5,8 @@ Pacote Python `collector` (`src/collector/`), Python 3.13, gerenciado com `uv`.
 ## Comandos
 
 - `make test`: pytest (padrão `-m "not live"`, sem rede).
-- `make lint`: `ruff check`, `ruff format --check`, `mypy --strict src/collector/domain` e
-  `mypy src/collector`.
+- `make lint`: `ruff check`, `ruff format --check`, `mypy --strict src/collector` e
+  `mypy src/evals`.
 - `make check`: lint + test. Rodar antes de todo commit.
 - `make cov`: testes com cobertura (linhas e ramos).
 
@@ -26,9 +26,11 @@ Pacote Python `collector` (`src/collector/`), Python 3.13, gerenciado com `uv`.
   `targets.yaml`.
 - Testes sem rede: `pydantic_ai.models.ALLOW_MODEL_REQUESTS = False` em `tests/conftest.py`;
   testes com LLM real levam `@pytest.mark.live`.
-- Modelos: `MODEL_NEGOTIATOR=anthropic:claude-opus-5-5`; `MODEL_DEBTOR_SIMULATOR` e
-  `MODEL_JUDGE` = `local:gpt-oss-20b` (LM Studio, ver `docs/local-llm.md`).
-- Qualidade: `mypy --strict` em `src/collector/domain`, `mypy` normal no resto; cobertura 100%
+- Modelos: `MODEL_INTERPRETER=anthropic:claude-haiku-5-5`; `MODEL_INTERPRETER_STRONG` e
+  `MODEL_WRITER` = `anthropic:claude-opus-5-5`; `MODEL_DEBTOR_SIMULATOR` e `MODEL_JUDGE` =
+  `local:gpt-oss-20b` (LM Studio, ver `docs/local-llm.md`). Nos evals, simulador
+  `--simulator anthropic:claude-haiku-5-5`.
+- Qualidade: `mypy --strict` em `src/collector`, `mypy` normal em `src/evals`; cobertura 100%
   (linhas e ramos) em `domain/`, ≥ 90% no total.
 - `docs/internal/` fica fora do git e não é citado em nenhum arquivo versionado.
 
@@ -40,6 +42,6 @@ Pacote Python `collector` (`src/collector/`), Python 3.13, gerenciado com `uv`.
 - `src/collector/infra/`: banco, configuração, integrações.
 - `prompts/`: prompts em PT-BR.
 - `policies/`: políticas de negócio em YAML.
-- `evals/`: avaliações do agente.
+- `src/evals/`: avaliações do agente (cenários, runner, checagens, oráculo, juiz em lote).
 - `tests/{unit,contract,integration,evals}/`: testes por camada.
 - `docs/`: documentação.

@@ -151,7 +151,7 @@ def test_r12_vulnerability_unlocks_long_installments_in_following_turn():
     assert int(d.options[-1].id.split(":")[2]) > P.max_installments
 
 
-def test_r13_info_repeats_options_or_open_proposal():
+def test_r11_info_repeats_options_or_open_proposal():
     d = run(Intent.ASK_INFO)
     assert d.action == Action.INFO and d.trigger is None and d.rule_ids
     assert d.options == NEG.presented_options
@@ -161,7 +161,7 @@ def test_r13_info_repeats_options_or_open_proposal():
     assert d.rule_ids == ("R11",)
 
 
-def test_r13_info_on_expired_proposal_reoffers():
+def test_r11_info_on_expired_proposal_reoffers():
     d = run(Intent.PROVIDE_IDENTITY, AWAIT, now=NOW + timedelta(days=5))
     assert (d.action, d.trigger) == (Action.PRESENT_OPTIONS, Trigger.PROPOSAL_REJECTED)
     assert "proposta vencida" in d.explanation and "summary" not in d.facts
@@ -170,7 +170,7 @@ def test_r13_info_on_expired_proposal_reoffers():
 def test_r18_accept_prepares_proposal_with_summary():
     d = run(Intent.ACCEPT, installments=6)
     assert (d.action, d.trigger) == (Action.PROPOSE, Trigger.PROPOSAL_PREPARED)
-    assert "R18" in d.rule_ids and d.proposal_option_id == "inst:0:6"
+    assert "R18" in d.rule_ids and d.proposal_option.id == "inst:0:6"
     assert d.first_due == date(2026, 12, 4)  # 3 dias úteis depois de terça
     assert [o.id for o in d.options] == ["inst:0:6"]
     assert "Entrada: R$ 190,00" in d.facts["summary"]
@@ -181,13 +181,13 @@ def test_r18_accept_prepares_proposal_with_summary():
 
 def test_r18_accept_single_presented_option_and_cash():
     d = run(Intent.ACCEPT, replace(NEG, presented_options=_opts()[:1]))
-    assert d.action == Action.PROPOSE and d.proposal_option_id == "cash:0"
+    assert d.action == Action.PROPOSE and d.proposal_option.id == "cash:0"
 
 
 def test_r18_accept_ambiguous_clarifies():
     d = run(Intent.ACCEPT)
     assert d.action == Action.CLARIFY and "R16" in d.rule_ids and d.trigger is None
-    assert d.proposal_option_id is None
+    assert d.proposal_option is None and d.facts["reason"] == "ambiguous_option"
 
 
 def test_r16_accept_unknown_installments_clarifies():
@@ -206,10 +206,10 @@ def test_r16_accept_unknown_installments_clarifies():
 def test_r16_accept_binds_to_current_step_never_a_cheaper_one():
     state = replace(NEG, offer_step=1, presented_options=_opts(1))
     d = run(Intent.ACCEPT, state, installments=6)
-    assert d.proposal_option_id == "inst:1:6"
+    assert d.proposal_option.id == "inst:1:6"
     assert {o.step for o in d.options} == {1}
     older = replace(state, offer_step=2)  # shown earlier at step 1: still within the current step
-    assert run(Intent.ACCEPT, older, installments=6).proposal_option_id == "inst:1:6"
+    assert run(Intent.ACCEPT, older, installments=6).proposal_option.id == "inst:1:6"
 
 
 def test_r20_first_due_in_range_and_out():
@@ -240,7 +240,8 @@ def test_r19_confirm_requires_literal_quote():
         d = run(Intent.ACCEPT, state, confirmation_quote=quote)
         assert (d.action, d.trigger) == (Action.CONFIRM, Trigger.AGREEMENT_CONFIRMED)
         assert "R19" in d.rule_ids
-        assert d.facts == {"down_payment": "R$ 190,00", "first_due": "04/12/2026"}
+        assert d.facts["down_payment"] == "R$ 190,00" and d.facts["first_due"] == "04/12/2026"
+        assert "Primeiro vencimento: 04/12/2026" in d.facts["summary"]
     short = run(Intent.ACCEPT, replace(AWAIT, last_debtor_message="s"), confirmation_quote="s")
     assert short.action == Action.CLARIFY and short.trigger is None
     quoted = run(
@@ -290,7 +291,7 @@ def test_clarify_lists_presented_options_no_trap():
 def test_accept_installments_filter_among_several_presented():
     state = replace(NEG, presented_options=_opts())  # cash + 6x, 12x, 24x
     for n in (6, 12, 24):
-        assert run(Intent.ACCEPT, state, installments=n).proposal_option_id == f"inst:0:{n}"
+        assert run(Intent.ACCEPT, state, installments=n).proposal_option.id == f"inst:0:{n}"
     assert run(Intent.ACCEPT, state, installments=7).action == Action.CLARIFY
     assert run(Intent.ACCEPT, state).action == Action.CLARIFY
 
@@ -299,7 +300,7 @@ def test_awaiting_accept_naming_other_presented_option_replaces_proposal():
     state = replace(AWAIT, presented_options=_opts(), last_debtor_message="sim")
     d = run(Intent.ACCEPT, state, installments=12, confirmation_quote="sim")
     assert (d.action, d.trigger) == (Action.PROPOSE, Trigger.PROPOSAL_PREPARED)
-    assert d.proposal_option_id == "inst:0:12"
+    assert d.proposal_option.id == "inst:0:12"
     assert transition(state.phase, d.trigger) == Phase.AWAITING_CONFIRMATION
     same = run(Intent.ACCEPT, state, installments=6, confirmation_quote="sim")
     assert same.action == Action.CONFIRM  # naming the open proposal's own option still confirms
@@ -371,7 +372,7 @@ def test_r19_expired_proposal_reoffers():
         assert [o.id for o in d.options][0] == "cash:0"
 
 
-def test_r21_callback_valid_and_invalid():
+def test_r27_callback_valid_and_invalid():
     d = run(Intent.CALLBACK, callback_date="10/12/2026")
     assert (d.action, d.trigger) == (Action.CALLBACK, Trigger.CALLBACK)
     assert d.facts["callback_date"] == "10/12/2026"
@@ -403,7 +404,15 @@ def test_every_negotiation_decision_has_rules_explanation_and_clean_inputs():
                 continue
             d = run(intent, phase_state, monthly_amount=Decimal("200"), callback_date="10/12/2026")
             assert d.rule_ids and d.explanation.startswith(d.rule_ids[0] + ":")
-            assert set(d.inputs) == {"phase", "intent", "turn", "verification_attempts"}
+            assert set(d.inputs) == {
+                "phase",
+                "intent",
+                "turn",
+                "verification_attempts",
+                "offer_step",
+                "vulnerable",
+                "open_proposal_id",
+            }
 
 
 NONTERMINAL = [
@@ -491,3 +500,80 @@ def test_no_decision_offers_above_current_step(sequence, vulnerable):
             open_proposal=p,
             presented_options=state.presented_options if shown is None else shown,
         )
+
+
+BIG = DebtQuote("d1", Money.of("3000"), Money.of("4000"), 400)
+
+
+def _everything(d: Decision) -> str:
+    return " ".join([*d.facts.values(), *d.inputs.values(), d.explanation])
+
+
+@pytest.mark.parametrize("state", [NEG, AWAIT])
+def test_r8_third_party_after_verification_closes_without_facts(state):
+    d = run(Intent.THIRD_PARTY, state)
+    assert (d.action, d.trigger) == (Action.CLOSE_THIRD_PARTY, Trigger.THIRD_PARTY)
+    assert "R8" in d.rule_ids and d.facts == {} and d.options == ()
+    text = _everything(d)
+    for secret in ("Banco Exemplo", "00.000.000", "R$", "2.000", "1.500", "1.800"):
+        assert secret not in text
+    assert transition(state.phase, d.trigger) == Phase.CLOSED
+
+
+def test_r12_vulnerability_signal_overrides_intent_label():
+    state = replace(NEG, quotes=(BIG,), presented_options=())
+    d = run(Intent.PRICE_OBJECTION, state, vulnerability="unemployment")
+    assert d.action == Action.PRESENT_OPTIONS and d.new_offer_step is None
+    assert d.mark_vulnerable and d.facts["offer_human"] and "R12" in d.rule_ids
+    assert d.options[-1].id == f"inst:0:{P.extended_max_installments}"
+    d = run(Intent.ACCEPT, state, vulnerability="illness", installments=6)
+    assert d.action == Action.PRESENT_OPTIONS and d.mark_vulnerable
+    small = run(Intent.VULNERABILITY, vulnerability="illness")  # 36x would break the minimum
+    assert all(len(o.installments) <= P.max_installments for o in small.options)
+    already = run(Intent.PRICE_OBJECTION, replace(state, vulnerable=True), vulnerability="other")
+    assert already.new_offer_step == 1 and not already.mark_vulnerable
+    cb = run(Intent.CALLBACK, state, vulnerability="other", callback_date="10/12/2026")
+    assert cb.action == Action.CALLBACK and not cb.mark_vulnerable
+
+
+def test_r12_vulnerability_during_identification_only_marks():
+    ident = replace(NEG, phase=Phase.IDENTIFICATION)
+    for intent in (Intent.OTHER, Intent.VULNERABILITY):
+        d = run(intent, ident, vulnerability="illness")
+        assert d.action == Action.ASK_IDENTITY and d.mark_vulnerable
+        assert "R$" not in _everything(d) and d.options == ()
+    assert not run(Intent.OTHER, ident).mark_vulnerable
+
+
+def test_typed_outputs():
+    d = run(Intent.ACCEPT, installments=6)
+    assert d.expires_at == NOW + timedelta(hours=P.proposal_ttl_hours)
+    assert d.expires_at.tzinfo is not None and not d.present
+    assert d.proposal_option == _opts()[1]
+    cb = run(Intent.CALLBACK, callback_date="10/12/2026")
+    assert cb.callback_on == date(2026, 12, 10) and cb.expires_at is None
+    assert run(Intent.REJECT).present and run(Intent.PREFER_CASH).present
+    assert run(Intent.REJECT, replace(NEG, offer_step=3)).present  # FLOOR_REACHED
+    ident = replace(NEG, phase=Phase.IDENTIFICATION)
+    assert run(Intent.PROVIDE_IDENTITY, ident, birth_date="12/03/1985", cpf_prefix="123").present
+    for d in (run(Intent.ASK_INFO), run(Intent.ACCEPT), run(Intent.CALLBACK), cb):
+        assert not d.present
+
+
+def test_every_clarify_carries_a_reason():
+    reasons = {
+        "ambiguous_option": run(Intent.ACCEPT),
+        "first_due_out_of_range": run(Intent.ACCEPT, installments=6, first_due_date="x"),
+        "callback_date_invalid": run(Intent.CALLBACK, callback_date="x"),
+        "no_explicit_yes": run(Intent.ACCEPT, AWAIT, confirmation_quote="x"),
+        "installments_differ": run(
+            Intent.ACCEPT, replace(AWAIT, presented_options=_opts()), installments=7
+        ),
+    }
+    for reason, d in reasons.items():
+        assert d.action == Action.CLARIFY and d.facts["reason"] == reason
+
+
+def test_naive_now_is_rejected():
+    with pytest.raises(ValueError, match="timezone"):
+        run(Intent.ACCEPT, now=datetime(2026, 12, 1, 12, 0))

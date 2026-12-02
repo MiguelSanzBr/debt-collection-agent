@@ -1,7 +1,9 @@
+from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from collector.infra.sql_store import init_db, make_engine, store_factory
 
 from collector.domain.models import (
     Agreement,
@@ -23,10 +25,16 @@ from tests.fakes import FakePayment, InMemoryStore
 NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
 
 
-@pytest.fixture(params=["memory"])
-def store(request) -> Store:
-    # a implementação SQL entra aqui como mais um parâmetro, sem mudar os testes
-    return InMemoryStore()
+@pytest.fixture(params=["memory", "sql"])
+async def store(request, tmp_path) -> AsyncIterator[Store]:
+    if request.param == "memory":
+        yield InMemoryStore()
+        return
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    await init_db(engine)
+    async with store_factory(engine)() as sql_store:
+        yield sql_store
+    await engine.dispose()
 
 
 def make_debtor(id="d1"):
@@ -276,3 +284,20 @@ async def test_rows_are_copied_on_write_and_on_read(store):
     stored_decision.signals["s"] = 42
     assert (await store.list_events(trace_id="t1"))[0].payload == make_event("t1").payload
     assert (await store.list_decisions(trace_id="t1"))[0] == make_decision("t1")
+
+
+async def test_sql_enforces_foreign_keys_and_roundtrips_utc(tmp_path):
+    from sqlalchemy.exc import IntegrityError
+
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'fk.db'}")
+    await init_db(engine)
+    async with store_factory(engine)() as sql_store:
+        with pytest.raises(IntegrityError):
+            await sql_store.save_debt(make_debt())
+            await sql_store.commit()
+    async with store_factory(engine)() as sql_store:
+        await sql_store.save_debtor(make_debtor())
+        await sql_store.commit()
+    async with store_factory(engine)() as other:
+        assert (await other.get_debtor("d1")).locked_until == NOW
+    await engine.dispose()

@@ -160,9 +160,9 @@ intérprete (Haiku) e o redator (Opus); a tabela por modelo vem dos evals.
 
 | Componente / modelo | Custo por conversa | Latência p50 / p95 |
 |---|---|---|
-| Intérprete (`claude-haiku-5-5`) | <!-- num:cost_interpreter_haiku -->US$ 0,001<!-- /num --> | <!-- num:latency_interpreter_haiku -->pendente<!-- /num --> |
-| Redator (`claude-opus-5-5`) | <!-- num:cost_writer_opus -->US$ 0,047<!-- /num --> | <!-- num:latency_writer_opus -->pendente<!-- /num --> |
-| Juiz em batch | <!-- num:cost_judge_batch -->pendente<!-- /num --> | não se aplica (assíncrono) |
+| Intérprete (`claude-haiku-5-5`) | <!-- num:cost_interpreter_haiku -->US$ 0,001<!-- /num --> | <!-- num:latency_interpreter_haiku -->não medido<!-- /num --> |
+| Redator (`claude-opus-5-5`) | <!-- num:cost_writer_opus -->US$ 0,047<!-- /num --> | <!-- num:latency_writer_opus -->não medido<!-- /num --> |
+| Juiz em batch | <!-- num:cost_judge_batch -->não medido<!-- /num --> | não se aplica (assíncrono) |
 
 Os turnos de abertura e de conversa encerrada não chamam o LLM (custo 0). A latência de 4 a 10 s
 é de texto completo, sem streaming.

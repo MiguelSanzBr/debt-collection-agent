@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from collector.agent.guardrails import check_reply
 from collector.agent.interpreter import InterpretError, InterpretResult, interpret
 from collector.agent.replies import template_reply
-from collector.agent.writer import WriteResult, write_reply
+from collector.agent.writer import HISTORY_BUDGET_TOKENS, WriteResult, write_reply
 from collector.application.actions import TurnContext, apply, build_state
 from collector.domain.clock import Clock, local_now
 from collector.domain.eligibility import opening_reasons
@@ -158,9 +158,10 @@ class TurnService:
         with tracer().start_as_current_span("turn") as span:
             span.set_attribute("conversation.id", hmac_id(key, conversation_id))
             span.set_attribute("policy.version", self.policy.version)
-            span.set_attribute("prompt.id", list(self._ids()))
+            ids = self._ids()  # resolved once per turn
+            span.set_attribute("prompt.id", list(ids))
             started = time.perf_counter()
-            result = await self._handle_locked(conversation_id, text)
+            result = await self._handle_locked(conversation_id, text, ids)
             metrics.LATENCY.observe(time.perf_counter() - started)
             metrics.TURNS.labels(result.phase.value, result.decision["action"]).inc()
             span.set_attribute("conversation.phase", result.phase.value)
@@ -168,11 +169,13 @@ class TurnService:
             span.set_attribute("decision.rule_ids", result.decision["rule_ids"])
             return result
 
-    async def _handle_locked(self, conversation_id: str, text: str) -> TurnResult:
+    async def _handle_locked(
+        self, conversation_id: str, text: str, ids: tuple[str, str]
+    ) -> TurnResult:
         lock = self._locks.setdefault(conversation_id, asyncio.Lock())
         async with lock, self.store_factory() as store:
             try:
-                result = await self._handle(store, conversation_id, text)
+                result = await self._handle(store, conversation_id, text, ids)
                 await store.commit()
                 return result
             except BaseException:
@@ -202,7 +205,9 @@ class TurnService:
         writ = load_prompt("writer", self.prompt_root, s.prompt_writer_version)
         return interp.id, writ.id
 
-    async def _handle(self, store: Store, conversation_id: str, text: str) -> TurnResult:
+    async def _handle(
+        self, store: Store, conversation_id: str, text: str, ids: tuple[str, str]
+    ) -> TurnResult:
         started = time.perf_counter()
         conv = await store.get_conversation(conversation_id)
         if conv is None:
@@ -224,7 +229,7 @@ class TurnService:
         assert debtor is not None
         history = await store.list_messages(conv.id)
         conv.turn += 1
-        interp_id, writer_id = self._ids()
+        interp_id, writer_id = ids
         timeout = rt["turn_timeout_s"]
 
         spent = sum(u.cost_micro_usd for u in await store.list_usage(conversation_id=conv.id))
@@ -283,7 +288,9 @@ class TurnService:
                         decision, extra, history, text, settings,
                         prompt_root=self.prompt_root, model=self.models.get("writer"),
                         sink=writer_sink,
-                        history_budget_tokens=rt.get("history_budget_tokens", 6000),
+                        history_budget_tokens=rt.get(
+                            "history_budget_tokens", HISTORY_BUDGET_TOKENS
+                        ),
                     )  # fmt: skip
             except Exception:  # noqa: BLE001 - the template is the safe fallback
                 write = None

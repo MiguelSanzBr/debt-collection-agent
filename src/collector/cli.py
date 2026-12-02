@@ -46,6 +46,12 @@ MODELS: dict[str, Model] | None = None
 BATCH_CLIENT: Any = None
 
 
+@app.callback()
+def main() -> None:
+    """Agente de cobrança: dados, conversa, API, custos e evals."""
+    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")  # every command, chat and serve included
+
+
 @app.command()
 def seed(reset: bool = typer.Option(False, help="Apaga as tabelas antes (só dev).")) -> None:
     """Cria os devedores de exemplo d1 a d10."""
@@ -73,6 +79,10 @@ def chat(debtor: str = typer.Option(..., "--debtor", help="Id do devedor, ex.: d
             typer.echo(f"Conversa bloqueada: {', '.join(opened)}", err=True)
             if "conversation_already_open" in opened:
                 typer.echo("Em dev, rode `collector seed --reset` para recomeçar.", err=True)
+            if "outside_contact_window" in opened:
+                typer.echo(
+                    "Em dev, `CLOCK_OFFSET_HOURS=-12` desloca o relógio para a janela.", err=True
+                )
             return 1
         typer.echo(opened.reply)
         # shortcut: leitura bloqueante do stdin no laço async, ok com um usuário;
@@ -157,7 +167,6 @@ def eval_cmd(
     ),
 ) -> None:
     """Roda os cenários contra o agente com um devedor simulado e grava o relatório."""
-    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     s = Settings()
     specs = {
         "writer": writer or s.model_writer,
@@ -266,7 +275,6 @@ def judge_batch(
     ),
 ) -> None:
     """Envia as conversas de uma execução ao juiz pela API de batch."""
-    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     results = json.loads(_run_json(run).read_text(encoding="utf-8"))["results"]
     rows = [
         {"id": c, "transcript": r["transcript"]}
@@ -282,7 +290,6 @@ def judge_collect(
     run: str = typer.Option(..., "--run", help="Id da execução de eval."),
 ) -> None:
     """Grava no relatório da execução os vereditos do batch, se já terminou."""
-    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     out = collect(_batch_client(), batch)
     if out is None:
         typer.echo("Batch ainda processando.")

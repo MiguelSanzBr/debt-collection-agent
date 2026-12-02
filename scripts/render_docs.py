@@ -18,7 +18,7 @@ Results = dict[str, list[dict]]  # kind -> results of the latest run of that kin
 
 
 def _wilson(successes: int, n: int, z: float = 1.959963984540054) -> tuple[float, float]:
-    # same formula as src/evals/stats.py (evals branch); copied because this script is stdlib-only
+    # same formula as src/evals/stats.py; copied because this script is stdlib-only
     p = successes / n
     denom = 1 + z * z / n
     centre = (p + z * z / (2 * n)) / denom
@@ -93,7 +93,7 @@ def _model_cost(model: str) -> Callable[[Results], str | None]:
 
 
 def _no_data(_: Results) -> str | None:
-    return None  # the evidence has no per-model latency nor judge cost (judge is local, not billed)
+    return "não medido"  # the evidence has no per-model latency nor batch-judge cost
 
 
 # key -> how it is computed from the latest run of each kind

@@ -35,6 +35,13 @@ def _clarify(facts: dict[str, str]) -> str:
     return "Não entendi bem. Pode explicar de outra forma?"
 
 
+def _payment(facts: dict[str, str]) -> str:
+    amount, due = facts.get("down_payment"), facts.get("first_due")
+    if facts.get("payment") == "à vista":
+        return f"Pagamento à vista de {amount}, com vencimento em {due}."
+    return f"Entrada de {amount}, com primeiro vencimento em {due}."
+
+
 def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
     f = decision.facts | extra_facts
     texts = {
@@ -55,8 +62,7 @@ def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
         f"{_offers(f)}",
         Action.PROPOSE: f"{f.get('summary')}\nEsta proposta vale até {f.get('expires_at')}. "
         "Posso confirmar o acordo? Responda sim para confirmar.",
-        Action.CONFIRM: f"Acordo confirmado! {f.get('summary')}\nEntrada de "
-        f"{f.get('down_payment')}, com primeiro vencimento em {f.get('first_due')}.\n"
+        Action.CONFIRM: f"Acordo confirmado! {f.get('summary')}\n{_payment(f)}\n"
         f"Pix copia e cola: {f.get('pix_code')}",
         Action.CLARIFY: _clarify(f),
         Action.INFO: f"{f['summary']}" if "summary" in f else _listed(f, "option:"),

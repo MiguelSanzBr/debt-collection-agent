@@ -2,6 +2,7 @@ import asyncio
 import json
 import re
 import sys
+import tempfile
 import unicodedata
 from pathlib import Path
 from typing import Literal
@@ -19,6 +20,9 @@ from collector.settings import Settings
 from collector.turn import TurnResult
 from collector.versioning import main as versioning_main
 from collector.versioning import resolve
+from evals.report import git_sha, new_run_id, write_report
+from evals.run import run_scenario
+from evals.scenario import load_scenarios
 
 app = typer.Typer(no_args_is_help=True)
 prompt_app = typer.Typer(no_args_is_help=True)
@@ -111,6 +115,47 @@ def costs_cmd(
         typer.echo(f"custo por acordo (USD): {per_agreement}")
 
     asyncio.run(run())
+
+
+@app.command("eval")
+def eval_cmd(
+    kind: Literal["core", "extra", "attack", "test"] = typer.Option("core", "--kind"),
+    runs: int = typer.Option(1, "--runs", min=1, help="Repetições de cada cenário."),
+    writer: str | None = typer.Option(None, help="Modelo do redator (padrão: Settings)."),
+    interpreter: str | None = typer.Option(None, help="Modelo do intérprete (padrão: Settings)."),
+    simulator: str | None = typer.Option(None, help="Modelo do devedor simulado."),
+    judge: str | None = typer.Option(None, help="Modelo do juiz."),
+    concurrency: int = typer.Option(3, "--concurrency", min=1, help="Cenários em paralelo."),
+) -> None:
+    """Roda os cenários contra o agente com um devedor simulado e grava o relatório."""
+    s = Settings()
+    specs = {
+        "writer": writer or s.model_writer,
+        "interpreter": interpreter or s.model_interpreter,
+        "simulator": simulator or s.model_debtor_simulator,
+        "judge": judge or s.model_judge,
+    }
+    scenarios = load_scenarios(kind) * runs
+
+    async def run() -> list[dict]:
+        gate = asyncio.Semaphore(concurrency)
+        # shortcut: um SQLite temporário por execução, descartado ao fim; guardar se for auditar
+        with tempfile.TemporaryDirectory() as tmp:
+
+            async def one(n: int, sc) -> dict:
+                async with gate:
+                    url = f"sqlite+aiosqlite:///{tmp}/{n}.db"
+                    return await run_scenario(sc, db_url=url, models=MODELS, **specs)
+
+            return list(await asyncio.gather(*(one(n, sc) for n, sc in enumerate(scenarios))))
+
+    results = asyncio.run(run())
+    run_id = new_run_id()
+    path = write_report(results, run_id, {"git_sha": git_sha(), **specs})
+    micro = sum(r["cost_micro_usd"] for r in results)
+    typer.echo(f"{sum(r['passed'] for r in results)}/{len(results)} cenários aprovados")
+    typer.echo(f"custo medido (USD): {usd(micro)}")
+    typer.echo(f"relatório: {path}")
 
 
 @prompt_app.command("new")

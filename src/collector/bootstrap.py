@@ -35,14 +35,19 @@ log = structlog.get_logger(__name__)
 ROOT = Path(__file__).resolve().parents[2]
 
 
-async def build(settings: Settings, models: dict[str, Model] | None = None) -> Container:
+async def build(
+    settings: Settings, models: dict[str, Model] | None = None, clock: Clock | None = None
+) -> Container:
     configure_logging()
     engine = make_engine(settings.database_url)
     await init_db(engine)
     factory = store_factory(engine)
     write_factory = store_factory(engine, immediate=True)
-    clock: Clock = SystemClock()
-    if settings.clock_offset_hours:  # só dev; sem exigir o sandbox, o chat da CLI também usa
+    injected = clock is not None  # an injected clock (evals) is final: no dev offset on top
+    clock = clock or SystemClock()
+    if (
+        settings.clock_offset_hours and not injected
+    ):  # só dev; sem exigir o sandbox, o chat da CLI também usa
         log.warning("clock_offset_active", hours=settings.clock_offset_hours)
         clock = ShiftedClock(clock, timedelta(hours=settings.clock_offset_hours))
     policy = load_policy(resolve(ROOT / "policies" / "retail", settings.policy_version))

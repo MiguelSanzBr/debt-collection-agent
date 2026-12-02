@@ -47,6 +47,8 @@ async def test_clock_offset_warns_at_startup(tmp_path: Path) -> None:
 async def test_injected_clock_wins_over_offset(tmp_path: Path) -> None:
     at = datetime(2026, 12, 7, 13, 0, tzinfo=UTC)
     url = f"sqlite+aiosqlite:///{tmp_path / 't.db'}"
-    container = await build(Settings(database_url=url, clock_offset_hours=-12), clock=FixedClock(at))
+    container = await build(
+        Settings(database_url=url, clock_offset_hours=-12), clock=FixedClock(at)
+    )
     await container.engine.dispose()
     assert container.clock.now() == at and container.turns.clock is container.clock

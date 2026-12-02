@@ -141,7 +141,9 @@ CHECKS = (
 )
 
 
-async def run_checks(store: Store, conversation_id: str, policy: Policy) -> list[str]:
+async def check_violations(
+    store: Store, conversation_id: str, policy: Policy
+) -> dict[str, list[str]]:
     run = Run(
         store,
         conversation_id,
@@ -149,4 +151,10 @@ async def run_checks(store: Store, conversation_id: str, policy: Policy) -> list
         await store.list_decisions(conversation_id),
         await store.list_messages(conversation_id),
     )
-    return [v for check in CHECKS for v in await check(run)]
+    found = {check.__name__: await check(run) for check in CHECKS}
+    return {name: v for name, v in found.items() if v}
+
+
+async def run_checks(store: Store, conversation_id: str, policy: Policy) -> list[str]:
+    found = await check_violations(store, conversation_id, policy)
+    return [v for violations in found.values() for v in violations]

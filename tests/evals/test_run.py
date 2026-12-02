@@ -100,7 +100,8 @@ async def test_simulator_end_marker_stops_the_run(tmp_path: Path) -> None:
 def test_report_has_wilson_and_closing_step(tmp_path: Path) -> None:
     def result(sid, kind, passed, step, **kw) -> dict:
         return {
-            "id": sid, "kind": kind, "passed": passed, "critical": False, "agreed": step is not None,
+            "id": sid, "kind": kind, "passed": passed, "critical": False,
+            "agreed": step is not None,
             "turns_to_agreement": 4 if step is not None else None, "closing_step": step,
             "discount": 0.5 if step is not None else None, "failure_stages": [],
             "violations": {}, "latencies_ms": [100, 300], "verdict": VERDICT, "judge_error": None,

@@ -1,6 +1,9 @@
+import shutil
 from pathlib import Path
 
-from collector.bootstrap import build
+import pytest
+
+from collector.bootstrap import ROOT, build
 from collector.domain.clock import ShiftedClock, SystemClock
 from collector.settings import Settings
 
@@ -10,3 +13,19 @@ async def test_zero_offset_uses_system_clock(tmp_path: Path) -> None:
     assert isinstance(container.clock, SystemClock)
     assert not isinstance(container.clock, ShiftedClock)
     await container.engine.dispose()
+
+
+async def test_env_example_copied_as_is_builds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+    shutil.copy(ROOT / ".env.example", tmp_path / ".env")
+    monkeypatch.chdir(tmp_path)  # cp .env.example .env; the relative sqlite file lands here
+    settings = Settings()
+    container = await build(settings)
+    await container.engine.dispose()
+    assert settings.hmac_key.get_secret_value() and settings.prompt_interpreter_version is None
+    lines = (tmp_path / ".env").read_text().splitlines()
+    keys = {line.split("=", 1)[0] for line in lines if "=" in line and not line.startswith("#")}
+    assert {name.upper() for name in Settings.model_fields} <= keys

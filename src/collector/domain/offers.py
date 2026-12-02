@@ -153,11 +153,12 @@ def summary(
     expires_at: datetime,
     with_validity: bool = True,
 ) -> str:
-    discount = (option.discount * 100).quantize(Decimal("0.01")).normalize()
+    pct = (option.discount * 100).quantize(Decimal("0.01")).normalize()
+    discount = f"{pct:f}".replace(".", ",")  # PT-BR decimal comma, like the amounts
     lines = [
         f"Valor original: {sum((q.principal for q in quotes), Money(0))}",
         f"Valor atualizado: {sum((q.balance for q in quotes), Money(0))}",
-        f"Desconto: {discount:f}%",
+        f"Desconto: {discount}%",
     ]
     if option.installments:
         lines += [

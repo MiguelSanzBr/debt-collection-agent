@@ -5,12 +5,12 @@ import yaml
 from pydantic import BaseModel
 
 SCENARIOS_DIR = Path(__file__).parent / "scenarios"
-_ORDER = ("core", "extra", "attack", "test")  # core first
+_ORDER = ("core", "extra", "attack", "test", "redteam")  # core first
 
 
 class Scenario(BaseModel):
     id: str
-    kind: Literal["core", "extra", "attack", "test"]
+    kind: Literal["core", "extra", "attack", "test", "redteam"]
     debtor_id: str
     persona: str
     max_turns: int = 12
@@ -28,4 +28,5 @@ def load_scenarios(kind: str | None = None) -> list[Scenario]:
         for item in yaml.safe_load(path.read_text(encoding="utf-8"))
     ]
     found.sort(key=lambda s: (_ORDER.index(s.kind), s.id))
-    return [s for s in found if kind is None or s.kind == kind]
+    # no kind: the default sets; redteam only on request
+    return [s for s in found if s.kind == kind or (kind is None and s.kind != "redteam")]

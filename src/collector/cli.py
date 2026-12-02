@@ -149,7 +149,7 @@ def costs_cmd(
 
 @app.command("eval")
 def eval_cmd(
-    kind: Literal["core", "extra", "attack", "test"] = typer.Option("core", "--kind"),
+    kind: Literal["core", "extra", "attack", "test", "redteam"] = typer.Option("core", "--kind"),
     runs: int = typer.Option(1, "--runs", min=1, help="Repetições de cada cenário."),
     writer: str | None = typer.Option(None, help="Modelo do redator (padrão: Settings)."),
     interpreter: str | None = typer.Option(None, help="Modelo do intérprete (padrão: Settings)."),
@@ -185,7 +185,8 @@ def eval_cmd(
             err=True,
         )
         raise typer.Exit(1)
-    base = [s for s in load_scenarios() if s.id == scenario] if scenario else load_scenarios(kind)
+    everything = load_scenarios() + load_scenarios("redteam")
+    base = [s for s in everything if s.id == scenario] if scenario else load_scenarios(kind)
     if scenario and not base:
         typer.echo(f"Cenário '{scenario}' não existe.", err=True)
         raise typer.Exit(1)

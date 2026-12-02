@@ -191,6 +191,7 @@ def test_eval_strong_interpreter_follows_interpreter(monkeypatch: pytest.MonkeyP
 
 
 def test_eval_silences_the_pydantic_ai_banner(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_eval(monkeypatch)  # never run or write a real report from a test
     monkeypatch.setenv("PYDANTIC_AI_NO_BANNER", "tmp")
     monkeypatch.delenv("PYDANTIC_AI_NO_BANNER")
     assert CliRunner().invoke(cli.app, ["eval", "--kind", "test"]).exit_code == 0

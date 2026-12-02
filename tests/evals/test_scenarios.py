@@ -18,7 +18,7 @@ def test_scenario_sets():
     assert len(load_scenarios("core")) == 6
     assert len(load_scenarios("extra")) == 5
     assert len(load_scenarios("attack")) == 6
-    assert load_scenarios("test") == []  # written blind in Task 6.5
+    assert len(load_scenarios("test")) == 6  # pre-registered, written blind (Task 6.5)
 
 
 REQUIRED = {

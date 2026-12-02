@@ -8,6 +8,7 @@ authors = [
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "aiosqlite>=0.22.1",
+    "fastapi>=0.165.0",
     "pydantic-ai-slim[anthropic,google,openai]>=2.77.0",
     "pydantic-settings>=2.16.3",
     "pyyaml>=6.0.4",
@@ -15,6 +16,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.9",
     "structlog>=26.1.0",
     "typer>=0.29.3",
+    "uvicorn[standard]>=0.55.0",
 ]
 
 [project.scripts]
@@ -44,6 +46,7 @@ source = ["src/collector"]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "hypothesis>=6.170.27",
     "mypy>=2.4.1",
     "pytest>=9.2.0",

@@ -427,3 +427,12 @@ async def test_sql_sessions_see_only_committed_writes(tmp_path):
         await reader.rollback()  # end the reader's snapshot
         assert await reader.get_debtor("d1") == make_debtor()
     await engine.dispose()
+
+
+async def test_agreement_for_proposal(store):
+    await seed(store, "c1")
+    await store.save_proposal(make_proposal("p1"))
+    await store.save_proposal(make_proposal("p2", turn=2))
+    await store.create_agreement(make_agreement("a1", "p1"))
+    assert (await store.agreement_for_proposal("p1")).id == "a1"
+    assert await store.agreement_for_proposal("p2") is None

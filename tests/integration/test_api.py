@@ -1,0 +1,201 @@
+import json
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pytest
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+from collector.api import create_app
+from collector.bootstrap import build
+from collector.infra.seed import seed
+from collector.settings import Settings
+from tests.fakes import FixedClock
+
+NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)  # terça 12:00 em São Paulo
+SCRIPT = [
+    {"intent": "provide_identity", "birth_date": "12/03/1985", "cpf_prefix": "012"},
+    {"intent": "prefer_cash"},
+    {"intent": "accept", "confirmation_quote": "sim"},
+    {"intent": "accept", "confirmation_quote": "sim, pode fechar"},
+]
+
+
+@pytest.fixture(autouse=True)
+def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setattr("collector.bootstrap.SystemClock", lambda: FixedClock(NOW))
+
+
+async def make_client() -> httpx.AsyncClient:
+    calls = iter(SCRIPT)
+
+    def interpret(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, next(calls))])
+
+    def write(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))  # type: ignore[union-attr]
+        facts = json.loads(str(prompt.content))["facts"]
+        return ModelResponse(parts=[TextPart(" ".join(facts.values()) or "ok")])
+
+    models = {"interpreter": FunctionModel(interpret), "writer": FunctionModel(write)}
+    container = await build(Settings(), models)
+    async with container.store_factory() as store:
+        await seed(store, NOW.date())
+    transport = httpx.ASGITransport(app=create_app(container))
+    return httpx.AsyncClient(transport=transport, base_url="http://test")
+
+
+@pytest.fixture
+async def client() -> AsyncIterator[httpx.AsyncClient]:
+    async with await make_client() as c:
+        yield c
+
+
+@pytest.fixture
+async def sandbox(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
+    monkeypatch.setenv("SANDBOX_UI_ENABLED", "true")
+    async with await make_client() as c:
+        yield c
+
+
+async def open_d1(client: httpx.AsyncClient) -> dict:
+    r = await client.post("/conversations", json={"debtor_id": "d1"})
+    assert r.status_code == 201
+    return r.json()
+
+
+async def say(client: httpx.AsyncClient, cid: str, text: str) -> dict:
+    r = await client.post(f"/conversations/{cid}/messages", json={"text": text})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def close_deal(client: httpx.AsyncClient) -> str:
+    cid = (await open_d1(client))["conversation_id"]
+    for text in ("12/03/1985 e 012", "à vista", "sim", "sim, pode fechar"):
+        last = await say(client, cid, text)
+    assert last["phase"] == "AGREEMENT_CLOSED"
+    return cid
+
+
+async def test_open_and_message_return_phase_and_trace(client) -> None:
+    opened = await open_d1(client)
+    assert set(opened) == {"conversation_id", "reply", "phase", "trace_id"}
+    assert opened["phase"] == "OPENING" and opened["trace_id"]
+    data = await say(client, opened["conversation_id"], "12/03/1985 e 012")
+    assert set(data) == {"reply", "phase", "trace_id", "cost_usd", "latency_ms", "decision"}
+    assert data["phase"] == "NEGOTIATION"
+    assert isinstance(data["cost_usd"], float) and data["latency_ms"] >= 0
+    assert set(data["decision"]) == {"action", "rule_ids", "explanation"}
+
+
+async def test_open_blocked_is_409_with_reasons(client) -> None:
+    r = await client.post("/conversations", json={"debtor_id": "d9"})
+    assert r.status_code == 409
+    assert "no_eligible_debt" in r.json()["reasons"]
+
+
+async def test_message_validation(client) -> None:
+    cid = (await open_d1(client))["conversation_id"]
+    for text in ("", "x" * 2001):
+        r = await client.post(f"/conversations/{cid}/messages", json={"text": text})
+        assert r.status_code == 422
+
+
+async def test_unknown_conversation_is_404(client) -> None:
+    for method, path in [
+        ("POST", "/conversations/nope/messages"),
+        ("GET", "/conversations/nope"),
+        ("GET", "/conversations/nope/decisions"),
+    ]:
+        r = await client.request(method, path, json={"text": "oi"} if method == "POST" else None)
+        assert r.status_code == 404, path
+
+
+async def test_r20_payment_webhook_activates_agreement(client) -> None:
+    cid = await close_deal(client)
+    agreement = (await client.get(f"/conversations/{cid}")).json()["agreement"]
+    assert agreement["status"] == "awaiting_down_payment" and agreement["pix_code"]
+    r = await client.post("/payments/webhook", json={"agreement_id": agreement["id"]})
+    assert r.status_code == 200 and r.json() == {"status": "active"}
+    after = (await client.get(f"/conversations/{cid}")).json()["agreement"]
+    assert after["status"] == "active"
+    assert (await client.post("/payments/webhook", json={"agreement_id": "x"})).status_code == 404
+
+
+async def test_conversation_detail_has_messages_and_proposal(client) -> None:
+    cid = (await open_d1(client))["conversation_id"]
+    for text in ("12/03/1985 e 012", "à vista"):
+        await say(client, cid, text)
+    detail = (await client.get(f"/conversations/{cid}")).json()
+    assert detail["debtor_id"] == "d1" and detail["agreement"] is None
+    assert [m["role"] for m in detail["messages"]][:2] == ["agent", "debtor"]
+    assert set(detail["messages"][0]) == {"turn", "role", "content", "created_at"}
+    assert set(detail["proposal"]) == {"id", "summary", "expires_at", "status"}
+    assert detail["proposal"]["status"] == "open"
+
+
+async def test_costs_endpoint(client) -> None:
+    await close_deal(client)
+    r = await client.get("/observability/costs", params={"group_by": "model"})
+    rows = r.json()
+    assert r.status_code == 200 and rows
+    assert set(rows[0]) == {"key", "calls", "input_tokens", "output_tokens", "cost_usd"}
+    assert isinstance(rows[0]["cost_usd"], float)
+    assert (await client.get("/observability/costs", params={"group_by": "x"})).status_code == 422
+
+
+async def test_decisions_endpoint_lists_every_turn(client) -> None:
+    cid = await close_deal(client)
+    rows = (await client.get(f"/conversations/{cid}/decisions")).json()
+    assert [r["turn"] for r in rows] == [1, 2, 3, 4]
+    assert set(rows[0]) == {
+        "turn", "action", "rule_ids", "explanation", "inputs", "facts", "signals",
+        "interpreter_model", "router_note", "created_at",
+    }  # fmt: skip
+    assert rows[-1]["action"] == "confirm" and "R19" in rows[-1]["rule_ids"]
+
+
+async def test_debug_trace_returns_events_and_usage(sandbox) -> None:
+    cid = (await open_d1(sandbox))["conversation_id"]
+    data = await say(sandbox, cid, "12/03/1985 e 012")
+    r = await sandbox.get(f"/debug/traces/{data['trace_id']}")
+    body = r.json()
+    assert body["trace_id"] == data["trace_id"]
+    assert {"phase_changed", "turn_completed"} <= {e["kind"] for e in body["events"]}
+    assert set(body["events"][0]) == {"kind", "payload", "created_at"}
+    assert body["usage"] and "cost_micro_usd" in body["usage"][0]
+    listed = (await sandbox.get("/debug/traces", params={"limit": 20})).json()
+    assert listed[0]["trace_id"] == data["trace_id"]  # most recent first
+    assert listed[0]["phase"] == "NEGOTIATION" and listed[0]["turn"] == 1
+    assert listed[0]["cost_usd"] == data["cost_usd"] and listed[0]["latency_ms"] >= 0
+    assert (await sandbox.get("/debug/traces/nope")).status_code == 404
+
+
+async def test_sandbox_routes_hidden_by_default(client) -> None:
+    for method, path in [
+        ("GET", "/"), ("GET", "/log"), ("GET", "/debtors"), ("POST", "/debug/seed"),
+        ("GET", "/debug/traces"), ("GET", "/debug/traces/x"), ("GET", "/app.mjs"),
+    ]:  # fmt: skip
+        assert (await client.request(method, path)).status_code == 404, path
+
+
+async def test_sandbox_serves_frontend_when_enabled(sandbox) -> None:
+    assert "<html" in (await sandbox.get("/")).text.lower()
+    assert "<html" in (await sandbox.get("/log")).text.lower()
+    assert (await sandbox.get("/app.mjs")).status_code == 200
+    debtors = (await sandbox.get("/debtors")).json()
+    d1 = next(d for d in debtors if d["id"] == "d1")
+    assert d1 == {
+        "id": "d1", "first_name": "Ana", "hint": "coopera, paga à vista",
+        "birth_date": "1985-03-12", "cpf_prefix": "012",
+    }  # fmt: skip
+    cid = (await open_d1(sandbox))["conversation_id"]
+    assert (await sandbox.post("/debug/seed")).status_code == 204
+    assert (await sandbox.get(f"/conversations/{cid}")).status_code == 404
+    assert len((await sandbox.get("/debtors")).json()) == 10

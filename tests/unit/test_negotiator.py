@@ -1,5 +1,6 @@
 """The negotiation agent: the assistant converses and calls tools; the engine decides each one."""
 
+import asyncio
 import json
 
 import pytest
@@ -480,6 +481,23 @@ async def test_a_handoff_is_not_undone_in_the_same_turn(settings):
     r = await service.handle(cid, "quero falar com alguém")
     assert r.phase == Phase.HUMAN_HANDOFF
     assert [d.action for d in await store.list_decisions(cid)][-1] == "handoff"
+
+
+async def test_tools_called_together_are_decided_one_at_a_time(settings):
+    # the model sent two calls in one response; run in parallel, both passed the phase check and
+    # the second tried to leave "closed": the turn failed and the opt-out became an R25 handoff
+    negotiator = agent([("parar_contato", {}), ("parar_contato", {})], lambda rs: "Tudo bem.")
+    service, store, cid = await identified(settings, negotiator)
+    real = store.open_proposal
+
+    async def like_a_database(conversation_id):  # a real store yields between check and apply
+        await asyncio.sleep(0)
+        return await real(conversation_id)
+
+    store.open_proposal = like_a_database
+    r = await service.handle(cid, "não me procure mais")
+    assert r.phase == Phase.CLOSED and r.decision["action"] == "opt_out"
+    assert [d.action for d in await store.list_decisions(cid)][-1] == "opt_out"
 
 
 async def test_opting_out_still_works_after_a_handoff(settings):

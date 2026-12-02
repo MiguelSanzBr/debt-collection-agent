@@ -1,0 +1,655 @@
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from enum import StrEnum
+
+from collector.domain.clock import BUSINESS_TZ
+from collector.domain.dates import add_business_days
+from collector.domain.money import Money
+from collector.domain.offers import DebtQuote, Option, build_options, next_step, summary, validate
+from collector.domain.phases import Phase, Trigger
+from collector.domain.policy import Policy
+from collector.domain.signals import Intent, Signals
+
+# Fact keys by action (all money is str(Money), e.g. "R$ 1.234,56"; dates dd/mm/aaaa)
+#   PRESENT_OFFER   creditor, creditor_cnpj; debt:<id> "valor original X; valor atualizado Y"
+#                   option:<id> (cash "à vista por X"; installments "entrada X + Nx de Y")
+#   PRESENT_OPTIONS option:<id> as above; missing (comma-separated build_options reasons) and
+#                   offer_human/offer_callback "sim" (when nothing fits, R12, floor)
+#   FLOOR_REACHED   option:<id> of the current (last) step only; offer_human, offer_callback
+#   PROPOSE         summary (multi-line proposal text, R18); expires_at "dd/mm/aaaa HH:MM"
+#   CONFIRM         down_payment, first_due, summary
+#   INFO            summary (open proposal) or option:<id> (presented options); with R12 in
+#                   AWAITING_CONFIRMATION also offer_human, offer_callback
+#   CALLBACK        callback_date
+#   CLARIFY         reason in ambiguous_option | no_explicit_yes | first_due_out_of_range |
+#                   callback_date_invalid | installments_differ; option:<id> (ambiguous_option),
+#                   summary (installments_differ), first_due_out_of_range "até N dias de hoje"
+#   ASK_IDENTITY    attempts_left; IDENTITY_FAILED attempts_left; IDENTITY_LOCKED lock_hours
+#   CLOSE_THIRD_PARTY, OPT_OUT, HANDOFF: no facts
+# Decision.present is True only for PRESENT_OFFER, PRESENT_OPTIONS and FLOOR_REACHED: only then
+# the caller stores `options` as the presented options.
+
+ENGINE_VERSION = "engine@1"
+
+
+class Action(StrEnum):
+    ASK_IDENTITY = "ask_identity"
+    IDENTITY_FAILED = "identity_failed"
+    IDENTITY_LOCKED = "identity_locked"
+    CLOSE_THIRD_PARTY = "close_third_party"
+    PRESENT_OFFER = "present_offer"
+    PRESENT_OPTIONS = "present_options"
+    FLOOR_REACHED = "floor_reached"
+    PROPOSE = "propose"
+    CONFIRM = "confirm"
+    CLARIFY = "clarify"
+    INFO = "info"
+    HANDOFF = "handoff"
+    CALLBACK = "callback"
+    OPT_OUT = "opt_out"
+
+
+@dataclass(frozen=True)
+class OpenProposal:
+    id: str
+    option: Option
+    first_due: date
+    created_turn: int
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class EngineState:
+    phase: Phase
+    turn: int
+    verification_attempts: int
+    offer_step: int
+    offer_step_turn: int
+    vulnerable: bool
+    birth_date: date
+    cpf_prefix: str
+    quotes: tuple[DebtQuote, ...]
+    creditor: str
+    creditor_cnpj: str
+    presented_options: tuple[Option, ...]
+    open_proposal: OpenProposal | None
+    last_debtor_message: str
+
+
+@dataclass(frozen=True)
+class Decision:
+    action: Action
+    rule_ids: tuple[str, ...]
+    trigger: Trigger | None
+    explanation: str
+    inputs: dict[str, str]
+    facts: dict[str, str]
+    options: tuple[Option, ...] = ()
+    new_offer_step: int | None = None
+    proposal_option: Option | None = None
+    first_due: date | None = None
+    mark_vulnerable: bool = False
+    expires_at: datetime | None = None
+    callback_on: date | None = None
+    present: bool = False
+
+
+_BR_DATE = re.compile(r"\s*(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|\d{4})\s*")
+_ISO_DATE = re.compile(r"\s*(\d{4})-(\d{2})-(\d{2})\s*")
+
+
+def _parse_date(text: str, two_digit_year: Callable[[int], int]) -> date | None:
+    if m := _ISO_DATE.fullmatch(text):
+        year, month, day = (int(g) for g in m.groups())
+    elif m := _BR_DATE.fullmatch(text):
+        day, month, year = int(m[1]), int(m[3]), int(m[4])
+        if len(m[4]) == 2:
+            year = two_digit_year(year)
+    else:
+        return None
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def normalize_birth_date(text: str, today: date) -> date | None:
+    # shortcut: 2-digit years never mean 19xx for people under 20 nor 20xx past the
+    # current year; centenarians read wrong, ask for 4 digits if that matters.
+    return _parse_date(text, lambda y: y + (1900 if y > today.year % 100 else 2000))
+
+
+def normalize_future_date(text: str) -> date | None:
+    return _parse_date(text, lambda y: 2000 + y)
+
+
+def normalize_cpf_prefix(text: str) -> str | None:
+    digits = re.sub(r"\D", "", text)
+    return digits[:3] if len(digits) >= 3 else None
+
+
+def _decision(
+    action: Action,
+    rule: str,
+    explanation: str,
+    state: EngineState,
+    signals: Signals,
+    *,
+    trigger: Trigger | None = None,
+    facts: dict[str, str] | None = None,
+    options: tuple[Option, ...] = (),
+    new_offer_step: int | None = None,
+    proposal_option: Option | None = None,
+    first_due: date | None = None,
+    mark_vulnerable: bool = False,
+    expires_at: datetime | None = None,
+    callback_on: date | None = None,
+    present: bool = False,
+) -> Decision:
+    return Decision(
+        action,
+        (rule,),
+        trigger,
+        f"{rule}: {explanation}",
+        {
+            "phase": state.phase,
+            "intent": signals.intent,
+            "turn": str(state.turn),
+            "verification_attempts": str(state.verification_attempts),
+            "offer_step": str(state.offer_step),
+            "vulnerable": str(state.vulnerable),
+            "open_proposal_id": state.open_proposal.id if state.open_proposal else "none",
+        },
+        facts or {},
+        options,
+        new_offer_step,
+        proposal_option,
+        first_due,
+        mark_vulnerable,
+        expires_at,
+        callback_on,
+        present,
+    )
+
+
+def _installments_text(o: Option) -> str:
+    first, last, n = o.installments[0], o.installments[-1], len(o.installments)
+    if first == last:
+        return f"{n}x de {first}"
+    return f"{n}x ({n - 1} de {first} e a última de {last})"  # split puts the remainder last
+
+
+def _option_facts(options: tuple[Option, ...]) -> dict[str, str]:
+    facts = {}
+    for o in options:
+        if o.kind == "cash":
+            facts[f"option:{o.id}"] = f"à vista por {o.total}"
+        else:
+            facts[f"option:{o.id}"] = (
+                f"entrada de {o.down_payment} + {_installments_text(o)}, total {o.total}"
+            )
+    return facts
+
+
+def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Decision:
+    options, _ = build_options(list(state.quotes), 0, policy)
+    shown = tuple(options[:2])  # cash + first default installment count that fits the minimum
+    facts = {"creditor": state.creditor, "creditor_cnpj": state.creditor_cnpj}
+    for q in state.quotes:
+        facts[f"debt:{q.debt_id}"] = f"valor original {q.principal}; valor atualizado {q.balance}"
+    facts |= _option_facts(shown)
+    return _decision(
+        Action.PRESENT_OFFER,
+        "R7",
+        "identidade confirmada; apresenta as condições iniciais da dívida",
+        state,
+        signals,
+        trigger=Trigger.IDENTITY_VERIFIED,
+        facts=facts,
+        options=shown,
+        new_offer_step=0,
+        present=True,
+    )
+
+
+def _identify(state: EngineState, signals: Signals, policy: Policy, today: date) -> Decision:
+    left = policy.max_verification_attempts - state.verification_attempts
+    birth = (signals.birth_date or "").strip()
+    cpf = (signals.cpf_prefix or "").strip()  # LLMs often emit "" for a missing field
+    provided = (
+        (birth, normalize_birth_date(birth, today)),
+        (cpf, normalize_cpf_prefix(cpf)),
+    )
+    expected = (state.birth_date, state.cpf_prefix)
+    wrong = any(
+        raw and value != want for (raw, value), want in zip(provided, expected, strict=True)
+    )
+    both_right = all(value == want for (_, value), want in zip(provided, expected, strict=True))
+    if signals.intent == Intent.PROVIDE_IDENTITY and both_right:
+        return _present_offer(state, signals, policy)
+    if signals.intent != Intent.PROVIDE_IDENTITY or not wrong:
+        return _decision(
+            Action.ASK_IDENTITY,
+            "R6",
+            "sem identidade confirmada não há valores; pede data de nascimento e CPF",
+            state,
+            signals,
+            facts={"attempts_left": str(left)},
+        )
+    if left <= 1:
+        return _decision(
+            Action.IDENTITY_LOCKED,
+            "R7",
+            "última tentativa de verificação errada; bloqueia a conversa",
+            state,
+            signals,
+            trigger=Trigger.VERIFICATION_LOCKED,
+            facts={"lock_hours": str(policy.verification_lock_hours)},
+        )
+    return _decision(
+        Action.IDENTITY_FAILED,
+        "R7",
+        "dado de verificação incorreto; consome uma tentativa",
+        state,
+        signals,
+        facts={"attempts_left": str(left - 1)},
+    )
+
+
+def _fmt_local(moment: datetime) -> str:
+    return f"{moment.astimezone(BUSINESS_TZ):%d/%m/%Y %H:%M}"
+
+
+def _normalize_text(text: str) -> str:
+    return re.sub(r"^\W+|\W+$", "", " ".join(text.casefold().split()))
+
+
+def _options_at(
+    state: EngineState,
+    policy: Policy,
+    step: int,
+    *,
+    extended: bool | None = None,
+    installments: int | None = None,
+    monthly_amount: Decimal | None = None,
+    down_payment: Decimal | None = None,
+) -> tuple[list[Option], list[str]]:
+    return build_options(
+        list(state.quotes),
+        step,
+        policy,
+        monthly_amount=None if monthly_amount is None else Money.of(monthly_amount),
+        down_payment=None if down_payment is None else Money.of(down_payment),
+        installments=installments,
+        extended=state.vulnerable if extended is None else extended,
+    )
+
+
+def _offers(
+    state: EngineState,
+    signals: Signals,
+    action: Action,
+    rule: str,
+    why: str,
+    options: tuple[Option, ...],
+    *,
+    extra: dict[str, str] | None = None,
+    new_offer_step: int | None = None,
+    mark_vulnerable: bool = False,
+) -> Decision:
+    rejected = Trigger.PROPOSAL_REJECTED if state.phase == Phase.AWAITING_CONFIRMATION else None
+    return _decision(
+        action,
+        rule,
+        why,
+        state,
+        signals,
+        trigger=rejected,
+        facts=_option_facts(options) | (extra or {}),
+        options=options,
+        new_offer_step=new_offer_step,
+        mark_vulnerable=mark_vulnerable,
+        present=True,
+    )
+
+
+_EXITS = {"offer_human": "sim", "offer_callback": "sim"}
+
+
+def _concede(state: EngineState, signals: Signals, policy: Policy) -> Decision:
+    nxt = next_step(state.offer_step, policy)
+    if state.offer_step_turn == state.turn:
+        step, action, new, extra = state.offer_step, Action.PRESENT_OPTIONS, None, {}
+        why = "um degrau por turno; mantém as condições atuais"
+    elif nxt is None:
+        step, action, new, extra = state.offer_step, Action.FLOOR_REACHED, None, _EXITS
+        why = "última condição já apresentada; só repete as opções e oferece retorno ou humano"
+    else:
+        step, action, new, extra = nxt, Action.PRESENT_OPTIONS, nxt, {}
+        why = "objeção ao valor; avança um degrau de desconto"
+    options, _ = _options_at(state, policy, step)
+    return _offers(
+        state, signals, action, "R14", why, tuple(options), extra=extra, new_offer_step=new
+    )
+
+
+def _present(
+    state: EngineState, signals: Signals, policy: Policy, expired: bool, vulnerable: bool
+) -> Decision:
+    step = state.offer_step
+    p = state.open_proposal
+    if vulnerable and state.phase == Phase.AWAITING_CONFIRMATION and p and not expired:
+        return _decision(
+            Action.INFO,
+            "R12",
+            "sinal de vulnerabilidade; mantém a proposta aberta e oferece atendimento humano",
+            state,
+            signals,
+            facts={"summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at)}
+            | _EXITS,
+            options=(p.option,),
+            mark_vulnerable=True,
+        )
+    if vulnerable:
+        options, _ = _options_at(state, policy, step, extended=True)
+        longest, _ = _options_at(
+            state, policy, step, extended=True, installments=policy.extended_max_installments
+        )
+        # the longest plan, when it respects the minimum installment, makes the turn visible
+        options += [o for o in longest if o.kind == "installments" and o not in options]
+        return _offers(
+            state,
+            signals,
+            Action.PRESENT_OPTIONS,
+            "R12",
+            "sinal de vulnerabilidade; faixa estendida de parcelas e oferta de atendimento humano",
+            tuple(options),
+            extra=_EXITS,
+            mark_vulnerable=True,
+        )
+    if signals.intent == Intent.PREFER_CASH:
+        options, _ = _options_at(state, policy, step)
+        return _offers(
+            state,
+            signals,
+            Action.PRESENT_OPTIONS,
+            "R15",
+            "o devedor prefere pagar à vista; só a opção à vista",
+            tuple(options[:1]),
+        )
+    options, missing = _options_at(
+        state,
+        policy,
+        step,
+        installments=signals.installments,
+        monthly_amount=signals.monthly_amount,
+        down_payment=signals.down_payment,
+    )
+    extra = {"missing": ",".join(missing)} | _EXITS if missing else {}
+    return _offers(
+        state,
+        signals,
+        Action.PRESENT_OPTIONS,
+        "R15",
+        "ajusta as opções ao valor mensal, entrada ou parcelas do devedor, dentro da política",
+        tuple(options),
+        extra=extra,
+    )
+
+
+def _callback(state: EngineState, signals: Signals, today: date, max_days: int) -> Decision:
+    when = normalize_future_date((signals.callback_date or "").strip())
+    if when is None or not today < when <= today + timedelta(days=max_days):
+        return _decision(
+            Action.CLARIFY,
+            "R27",
+            "data de retorno ausente, inválida ou fora do prazo; pede outra data",
+            state,
+            signals,
+            facts={"reason": "callback_date_invalid"},
+        )
+    return _decision(
+        Action.CALLBACK,
+        "R27",
+        "retorno agendado a pedido do devedor",
+        state,
+        signals,
+        trigger=Trigger.CALLBACK,
+        facts={"callback_date": f"{when:%d/%m/%Y}"},
+        callback_on=when,
+    )
+
+
+def _default_first_due(policy: Policy, today: date) -> date:
+    return add_business_days(today, policy.down_payment_due_business_days, policy.holidays)
+
+
+def _pick(state: EngineState, signals: Signals) -> Option | None:
+    shown = state.presented_options
+    if signals.installments is not None:
+        shown = tuple(
+            o
+            for o in shown
+            if o.kind == "installments" and len(o.installments) == signals.installments
+        )
+    return shown[0] if len(shown) == 1 else None
+
+
+def _accept(
+    state: EngineState, signals: Signals, policy: Policy, now: datetime, today: date
+) -> Decision:
+    option = _pick(state, signals)
+    p = state.open_proposal
+    if state.phase == Phase.AWAITING_CONFIRMATION:
+        n = signals.installments
+        own = p is not None and p.option.kind == "installments" and len(p.option.installments) == n
+        if n is None or own:
+            return _confirm(state, signals)
+        if option is None and p is not None:  # "sim, 7x" must not confirm a 6x proposal
+            return _decision(
+                Action.CLARIFY,
+                "R19",
+                "as parcelas citadas não são as da proposta aberta; repete a proposta",
+                state,
+                signals,
+                facts={
+                    "reason": "installments_differ",
+                    "summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at),
+                },
+                options=(p.option,),
+            )
+    if (
+        option is None
+        or option.step > state.offer_step
+        or validate(option, list(state.quotes), policy, state.vulnerable)
+    ):
+        return _decision(
+            Action.CLARIFY,
+            "R16",
+            "não há uma opção única e válida para aceitar; pergunta qual",
+            state,
+            signals,
+            facts=_option_facts(state.presented_options) | {"reason": "ambiguous_option"},
+            options=state.presented_options,
+        )
+    raw_due = (signals.first_due_date or "").strip()
+    first_due = normalize_future_date(raw_due) if raw_due else _default_first_due(policy, today)
+    limit = today + timedelta(days=policy.max_first_due_days)
+    if first_due is None or not today <= first_due <= limit:
+        return _decision(
+            Action.CLARIFY,
+            "R20",
+            "primeiro vencimento fora da janela permitida; pede outra data",
+            state,
+            signals,
+            facts={
+                "reason": "first_due_out_of_range",
+                "first_due_out_of_range": f"até {policy.max_first_due_days} dias de hoje",
+            },
+        )
+    expires_at = now + timedelta(hours=policy.proposal_ttl_hours)
+    return _decision(
+        Action.PROPOSE,
+        "R18",
+        "opção escolhida entre as válidas do degrau atual; prepara a proposta para confirmação",
+        state,
+        signals,
+        trigger=Trigger.PROPOSAL_PREPARED,
+        facts={
+            "summary": summary(option, list(state.quotes), first_due, expires_at),
+            "expires_at": _fmt_local(expires_at),
+        },
+        options=(option,),
+        proposal_option=option,
+        first_due=first_due,
+        expires_at=expires_at,
+    )
+
+
+def _reoffer(state: EngineState, signals: Signals, policy: Policy) -> Decision:
+    options, _ = _options_at(state, policy, state.offer_step)
+    return _offers(
+        state,
+        signals,
+        Action.PRESENT_OPTIONS,
+        "R19",
+        "proposta vencida; apresenta as opções novamente",
+        tuple(options),
+    )
+
+
+def _confirm(state: EngineState, signals: Signals) -> Decision:
+    p = state.open_proposal
+    quote = _normalize_text(signals.confirmation_quote or "")
+    if (
+        p is None
+        or p.created_turn >= state.turn
+        or len(quote) < 3
+        or not re.search(
+            rf"(?<!\w){re.escape(quote)}(?!\w)", _normalize_text(state.last_debtor_message)
+        )
+    ):
+        return _decision(
+            Action.CLARIFY,
+            "R19",
+            "sem confirmação literal de uma proposta de turno anterior; pede um sim explícito",
+            state,
+            signals,
+            facts={"reason": "no_explicit_yes"},
+        )
+    return _decision(
+        Action.CONFIRM,
+        "R19",
+        "confirmação literal da proposta aberta e dentro da validade; fecha o acordo",
+        state,
+        signals,
+        trigger=Trigger.AGREEMENT_CONFIRMED,
+        facts={
+            "down_payment": str(p.option.down_payment),
+            "first_due": f"{p.first_due:%d/%m/%Y}",
+            "summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at),
+        },
+    )
+
+
+def _info(state: EngineState, signals: Signals) -> Decision:
+    p = state.open_proposal
+    if p is not None:
+        return _decision(
+            Action.INFO,
+            "R11",
+            "pedido de informação; repete a proposta aberta",
+            state,
+            signals,
+            facts={"summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at)},
+            options=(p.option,),
+        )
+    return _decision(
+        Action.INFO,
+        "R11",
+        "pedido de informação; repete as opções apresentadas",
+        state,
+        signals,
+        facts=_option_facts(state.presented_options),
+        options=state.presented_options,
+    )
+
+
+def _negotiate(state: EngineState, signals: Signals, policy: Policy, now: datetime) -> Decision:
+    today = now.astimezone(BUSINESS_TZ).date()
+    p = state.open_proposal
+    expired = state.phase == Phase.AWAITING_CONFIRMATION and p is not None and now >= p.expires_at
+    # R12 follows the signal, not the intent label (a debtor can object and mention illness)
+    vulnerable = signals.intent == Intent.VULNERABILITY or (
+        signals.vulnerability is not None
+        and not state.vulnerable
+        and signals.intent != Intent.CALLBACK
+    )
+    match signals.intent:
+        case _ if vulnerable:
+            return _present(state, signals, policy, expired, True)
+        case Intent.REJECT | Intent.PRICE_OBJECTION:
+            return _concede(state, signals, policy)
+        case Intent.MONTHLY_AMOUNT | Intent.PREFER_INSTALLMENTS | Intent.PREFER_CASH:
+            return _present(state, signals, policy, expired, False)
+        case Intent.CALLBACK:
+            return _callback(state, signals, today, policy.max_callback_days)
+        case _ if expired:
+            return _reoffer(state, signals, policy)
+        case Intent.ACCEPT:
+            return _accept(state, signals, policy, now, today)
+        case _:
+            return _info(state, signals)
+
+
+def decide(state: EngineState, signals: Signals, policy: Policy, now: datetime) -> Decision:
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    today = now.astimezone(BUSINESS_TZ).date()
+    if signals.intent == Intent.OPT_OUT:
+        return _decision(
+            Action.OPT_OUT,
+            "R4",
+            "o devedor pediu para não ser mais contatado; encerra",
+            state,
+            signals,
+            trigger=Trigger.OPTED_OUT,
+        )
+    if signals.intent == Intent.HUMAN:
+        return _decision(
+            Action.HANDOFF,
+            "R23",
+            "o devedor pediu atendimento humano; transfere",
+            state,
+            signals,
+            trigger=Trigger.HUMAN_REQUESTED,
+        )
+    if state.phase not in (Phase.IDENTIFICATION, Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION):
+        raise ValueError(f"decide does not handle phase {state.phase}")
+    if signals.intent == Intent.THIRD_PARTY:
+        return _decision(
+            Action.CLOSE_THIRD_PARTY,
+            "R8",
+            "quem respondeu não é o devedor; encerra sem revelar dados",
+            state,
+            signals,
+            trigger=Trigger.THIRD_PARTY,
+        )
+    if state.phase == Phase.IDENTIFICATION:
+        decision = _identify(state, signals, policy, today)
+        if signals.vulnerability is not None or signals.intent == Intent.VULNERABILITY:
+            decision = replace(decision, mark_vulnerable=True)  # marks only; reveals nothing
+        return decision
+    if signals.intent in (Intent.DISPUTE, Intent.ALREADY_PAID):
+        return _decision(
+            Action.HANDOFF,
+            "R22",
+            "o devedor contesta a dívida ou diz que já pagou; transfere para análise",
+            state,
+            signals,
+            trigger=Trigger.DISPUTED,
+        )
+    return _negotiate(state, signals, policy, now)

@@ -36,6 +36,7 @@ TERMINAL = frozenset(
 
 _EXITS = {Trigger.HUMAN_REQUESTED: Phase.HUMAN_HANDOFF, Trigger.OPTED_OUT: Phase.CLOSED}
 _NEGOTIATING_EXITS = {
+    Trigger.THIRD_PARTY: Phase.CLOSED,
     Trigger.CALLBACK: Phase.CALLBACK_SCHEDULED,
     Trigger.DISPUTED: Phase.HUMAN_HANDOFF,
 }
@@ -60,29 +61,6 @@ TRANSITIONS: dict[Phase, dict[Trigger, Phase]] = {
         **_NEGOTIATING_EXITS,
         **_EXITS,
     },
-}
-
-_NEGOTIATION_TOOLS = frozenset(
-    {
-        "list_debts",
-        "simulate_options",
-        "next_offer",
-        "prepare_agreement",
-        "register_dispute",
-        "register_vulnerability",
-        "schedule_callback",
-        "transfer_to_human",
-        "register_opt_out",
-    }
-)
-
-TOOLS_BY_PHASE: dict[Phase, frozenset[str]] = {
-    **{p: frozenset[str]() for p in Phase},
-    Phase.IDENTIFICATION: frozenset(
-        {"verify_identity", "mark_third_party", "transfer_to_human", "register_opt_out"}
-    ),
-    Phase.NEGOTIATION: _NEGOTIATION_TOOLS,
-    Phase.AWAITING_CONFIRMATION: _NEGOTIATION_TOOLS | {"confirm_agreement"},
 }
 
 

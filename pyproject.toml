@@ -26,6 +26,11 @@ dependencies = [
 [project.scripts]
 collector = "collector.cli:app"
 
+[project.optional-dependencies]
+voice = [
+    "pipecat-ai>=1.17.0",
+]
+
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
@@ -62,3 +67,7 @@ dev = [
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
 ]
+
+[[tool.mypy.overrides]]
+module = ["pipecat.*"]
+ignore_missing_imports = true

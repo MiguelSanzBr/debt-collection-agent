@@ -1,4 +1,4 @@
-.PHONY: test lint check cov
+.PHONY: test lint check cov lock
 
 test:
 	uv run pytest
@@ -14,3 +14,6 @@ check: lint test
 
 cov:
 	uv run pytest --cov --cov-report=term-missing
+
+lock:
+	uv run python -m collector.versioning lock

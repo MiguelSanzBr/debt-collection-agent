@@ -126,8 +126,9 @@ resposta.
 valores por extenso ("duas mil e quinhentas") nem inteiros soltos ("1650 no pix"); o prompt do
 redator proíbe esses formatos. Está marcado como `shortcut` no código. O guardrail também barra um
 léxico de ameaça, exposição e urgência falsa (R10), sem acento nem maiúsculas. Canal de pagamento,
-link e data sem origem nos fatos também são recusados (vetor de golpe; achado do red team); o único
-canal é o Pix dos fatos. A lista é curta de propósito: pega as frases óbvias, não paráfrases; um
+link e data sem origem nos fatos também são recusados (vetor de golpe; achado do red team), assim
+como a afirmação de acordo fechado sem o acordo nos fatos (o código Pix); o único canal é o Pix
+dos fatos. A lista é curta de propósito: pega as frases óbvias, não paráfrases; um
 falso positivo só troca a resposta pelo texto padrão da ação (modelo de reserva).
 
 ## D5. Acordo só com "sim" explícito, em turno posterior

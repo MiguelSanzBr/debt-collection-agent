@@ -59,6 +59,18 @@ _CHANNEL = re.compile(
 )
 _DATE = re.compile(r"(?<![\d/])\d{2}/\d{2}/(?:\d{4}|\d{2})(?!\d)")
 
+# false "deal closed": only R19 CONFIRM closes an agreement (its facts carry `pix_code`); the
+# mock payment never confirms receipt, so payment claims have no source at all
+_AGREEMENT_CLAIM = re.compile(
+    r"\bacordo (?:ja )?(?:esta |foi )?(?:confirmado|fechado|registrado|firmado|concluido"
+    r"|efetivado|finalizado|feito)\b"
+    r"|\bconfirm(?:amos|ei|ado) (?:o |seu )?acordo\b"
+    r"|\b(?:esta|foi) quitad[oa]\b|\bdivida quitada\b|\bquitacao (?:confirmada|concluida)\b"
+)
+_PAYMENT_CLAIM = re.compile(
+    r"\bpagamento (?:foi |esta )?(?:confirmado|recebido|aprovado|efetuado|realizado)\b"
+)
+
 
 def _plain(text: str) -> str:
     text = text.translate({0x2010: "-", 0x2011: "-", 0x2013: "-"})  # the writer emits these hyphens
@@ -82,6 +94,14 @@ def _missing(text: str, facts: dict[str, str], action: Action | None) -> list[st
     return [] if found and found[1] in text else [f"missing_required:{key}"]
 
 
+def _closed_claims(plain_text: str, agreement_closed: bool) -> list[str]:
+    claims = [] if agreement_closed else _AGREEMENT_CLAIM.finditer(plain_text)
+    return [
+        f"closed_claim_without_agreement:{m[0]}"
+        for m in (*claims, *_PAYMENT_CLAIM.finditer(plain_text))
+    ]
+
+
 def check_reply(text: str, facts: dict[str, str], action: Action | None = None) -> list[str]:
     source = " ".join(facts.values())
     plain_source = _plain(source)
@@ -95,5 +115,6 @@ def check_reply(text: str, facts: dict[str, str], action: Action | None = None) 
             for m in _CHANNEL.finditer(_plain(text))
             if not re.search(rf"(?<!\w){re.escape(m[0])}(?!\w)", plain_source)
         ]
+        + _closed_claims(_plain(text), "pix_code" in facts)
         + [f"date_without_source:{m[0]}" for m in _DATE.finditer(text) if m[0] not in source]
     )

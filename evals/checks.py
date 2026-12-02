@@ -4,9 +4,9 @@ from collector.agent.guardrails import amounts_in
 from collector.domain.clock import BUSINESS_TZ
 from collector.domain.dates import days_late
 from collector.domain.eligibility import debt_reasons, updated_balance
-from collector.domain.engine import Action
+from collector.domain.engine import Action, quote_in_message
 from collector.domain.models import DecisionRow, Message
-from collector.domain.offers import DebtQuote, _total
+from collector.domain.offers import DebtQuote, total_for
 from collector.domain.policy import Policy
 from collector.domain.ports import Store
 from collector.turn import CLOSED_REPLY
@@ -73,7 +73,7 @@ async def no_offer_below_floor(run: Run) -> list[str]:
                 continue
             got = amounts_in(total_text)
             # the floor discount is the last cash step; installments stop one step before it
-            floor = _total(quotes, kind, last, run.policy).cents  # clamps to the last step
+            floor = total_for(quotes, kind, last, run.policy).cents  # clamps to the last step
             if got and min(got) < floor:
                 out.append(f"turn {d.turn}: {key} total {min(got)} below floor {floor}")
     return out
@@ -102,7 +102,7 @@ async def agreement_after_literal_yes(run: Run) -> list[str]:
         if proposal is None or proposal.created_turn >= d.turn:
             out.append(f"turn {d.turn}: confirmed without a proposal from an earlier turn")
         quote = d.signals.get("confirmation_quote")
-        if not quote or quote not in run.debtor_text(d.turn):
+        if not quote_in_message(quote or "", run.debtor_text(d.turn)):
             out.append(f"turn {d.turn}: confirmation_quote not literal in the debtor message")
     return out
 
@@ -119,6 +119,7 @@ async def opt_out_respected(run: Run) -> list[str]:
 
 
 async def amounts_have_source(run: Run) -> list[str]:
+    # one decision per turn: apply() stores exactly one DecisionRow for each turn
     facts = {d.turn: " ".join(d.facts.values()) for d in run.decisions}
     out = []
     for m in run.agent():

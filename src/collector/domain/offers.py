@@ -39,7 +39,7 @@ def _rate(band: DelayBand, kind: str, step: int) -> Decimal:
     return steps[min(step, len(steps) - 1)]  # the floor step exists only in cash
 
 
-def _total(quotes: list[DebtQuote], kind: str, step: int, policy: Policy) -> Money:
+def total_for(quotes: list[DebtQuote], kind: str, step: int, policy: Policy) -> Money:
     parts = [q.balance.times(1 - _rate(band_for(q.days_late, policy), kind, step)) for q in quotes]
     return sum(parts, Money(0))
 
@@ -76,12 +76,12 @@ def build_options(
 ) -> tuple[list[Option], list[str]]:
     _check_step(step, policy)
     _check_quotes(quotes)
-    cash_total = _total(quotes, "cash", step, policy)
+    cash_total = total_for(quotes, "cash", step, policy)
     cash = Option(
         f"cash:{step}", "cash", step, _discount(cash_total, quotes), cash_total, cash_total, ()
     )
     options = [cash]
-    total = _total(quotes, "installments", step, policy)
+    total = total_for(quotes, "installments", step, policy)
     discount = _discount(total, quotes)
     down = min(max(total.times(policy.min_down_payment), down_payment or Money(0)), total)
     limit = policy.extended_max_installments if extended else policy.max_installments
@@ -116,7 +116,7 @@ def validate(option: Option, quotes: list[DebtQuote], policy: Policy, extended: 
     if not 0 <= option.step < len(policy.bands[0].cash_steps):
         return ["step_out_of_range"]
     reasons = []
-    floor_total = _total(quotes, option.kind, option.step, policy)
+    floor_total = total_for(quotes, option.kind, option.step, policy)
     if option.total < floor_total or option.discount > _discount(floor_total, quotes):
         reasons.append("discount_above_policy")
     if option.down_payment + sum(option.installments, Money(0)) != option.total:

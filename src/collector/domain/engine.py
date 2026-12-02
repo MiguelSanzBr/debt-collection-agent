@@ -292,6 +292,13 @@ def _normalize_text(text: str) -> str:
     return re.sub(r"^\W+|\W+$", "", " ".join(text.casefold().split()))
 
 
+def quote_in_message(quote: str, message: str) -> bool:
+    q = _normalize_text(quote)
+    return len(q) >= 3 and bool(
+        re.search(rf"(?<!\w){re.escape(q)}(?!\w)", _normalize_text(message))
+    )
+
+
 def _options_at(
     state: EngineState,
     policy: Policy,
@@ -572,14 +579,11 @@ def _reoffer(
 
 def _confirm(state: EngineState, signals: Signals) -> Decision:
     p = state.open_proposal
-    quote = _normalize_text(signals.confirmation_quote or "")
+    quote = signals.confirmation_quote or ""
     if (
         p is None
         or p.created_turn >= state.turn
-        or len(quote) < 3
-        or not re.search(
-            rf"(?<!\w){re.escape(quote)}(?!\w)", _normalize_text(state.last_debtor_message)
-        )
+        or not quote_in_message(quote, state.last_debtor_message)
     ):
         return _decision(
             Action.CLARIFY,

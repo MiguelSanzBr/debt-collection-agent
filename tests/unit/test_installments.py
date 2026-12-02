@@ -1,5 +1,6 @@
 from decimal import ROUND_HALF_UP, Decimal
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -29,3 +30,21 @@ def test_r17_price_total_is_sum_of_installments(cents, n, rate):
     pmt = Decimal(cents) * rate / (1 - (1 + rate) ** -n)
     total = Money(int((pmt * n).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
     assert len(parts) == n and sum(parts, Money(0)) == total
+
+
+@pytest.mark.parametrize("n", [0, -1])
+def test_no_interest_rejects_n_below_one(n):
+    with pytest.raises(ValueError):
+        no_interest(Money(1000), n)
+
+
+@pytest.mark.parametrize("n", [0, -1])
+def test_price_table_rejects_n_below_one(n):
+    with pytest.raises(ValueError):
+        price_table(Money(1000), n, Decimal("0.01"))
+
+
+@pytest.mark.parametrize("rate", [Decimal("0"), Decimal("-0.01")])
+def test_price_table_rejects_non_positive_rate(rate):
+    with pytest.raises(ValueError):
+        price_table(Money(1000), 3, rate)

@@ -1,5 +1,7 @@
 # Decisões de arquitetura
 
+Os ids D11–D14 foram fundidos em D10, D3, D9 e Próximos passos; por isso a numeração pula.
+
 Cada decisão segue o mesmo formato: a pergunta difícil, o que foi decidido, as alternativas e o
 preço da escolha. O desenho em uma frase: **intérprete → motor de decisão → aplicação e auditoria →
 redator → guardrail**. O LLM interpreta e escreve; quem decide é código.
@@ -9,7 +11,8 @@ redator → guardrail**. O LLM interpreta e escreve; quem decide é código.
 - **Intérprete** (`agent/interpreter.py`): LLM barato que lê a mensagem e devolve sinais estruturados.
 - **Motor de decisão** (`domain/engine.py`): código puro e determinístico; decide ação, regras e fatos.
 - **Redator** (`agent/writer.py`): LLM principal que escreve a resposta usando só os fatos liberados.
-- **Guardrail** (`agent/guardrails.py`): confere valores e percentuais da resposta e o léxico de R10.
+- **Guardrail** (`agent/guardrails.py`): confere contra os fatos valores, percentuais, datas, canais e
+  links e afirmação de acordo; exige o total na proposta e o Pix na confirmação; barra o léxico de R10.
 - **Política** (`policies/`): YAML versionado com os números de negócio; o motor só lê dele.
 
 ## Regras de negócio
@@ -106,7 +109,7 @@ liberados. A aplicação (`application/actions.py`) **executa** a decisão (prop
 Pix) e grava a auditoria. Um **redator** (LLM principal) escreve a resposta usando só os fatos da
 decisão. Um **guardrail** confere que todo valor em R$ ou percentual da resposta está nos fatos e
 que a ação carrega o que obrigatoriamente deve mostrar (proposta → total; confirmação → código
-Pix); se não, a resposta é trocada pelo texto padrão da ação, que não usa LLM (o modelo de reserva).
+Pix); se não, a resposta é trocada pelo texto padrão da ação, que não usa LLM (o texto padrão, sem LLM).
 
 **Alternativas.** Agente com ferramentas (o LLM escolhe quando ceder, propor e confirmar, e as
 ferramentas só limitam valores); fluxo inteiro em regras, sem LLM.
@@ -129,7 +132,7 @@ léxico de ameaça, exposição e urgência falsa (R10), sem acento nem maiúscu
 link e data sem origem nos fatos também são recusados (vetor de golpe; achado do red team), assim
 como a afirmação de acordo fechado sem o acordo nos fatos (o código Pix); o único canal é o Pix
 dos fatos. A lista é curta de propósito: pega as frases óbvias, não paráfrases; um
-falso positivo só troca a resposta pelo texto padrão da ação (modelo de reserva).
+falso positivo só troca a resposta pelo texto padrão da ação (texto padrão, sem LLM).
 
 ## D5. Acordo só com "sim" explícito, em turno posterior
 
@@ -183,7 +186,7 @@ o devedor duro não chegue ao piso depressa demais?
 primeira oferta é a âncora; a cada objeção de preço ou recusa o motor sobe **um** degrau por turno
 (R14); nenhum texto que o redator recebe contém o piso (a decisão devolve só as opções do degrau ou
 `floor_reached`). O piso é o último degrau à vista e só existe à vista; o parcelado tem escada mais curta. À vista e parcelado usam escadas diferentes com o
-mesmo índice de degrau (R13a).
+mesmo índice de degrau (R14).
 
 **Por que uma dívida de 3+ anos chega a 60% em duas objeções.** O desconto incide sobre o saldo
 **atualizado** (principal mais multa de 2% e juros de 1% ao mês, ver tabela), não sobre o
@@ -220,8 +223,8 @@ Tema 1264, ainda sem tese fixada. Por isso o bloqueio é um parâmetro da polít
 
 **Decisão.** Pydantic AI escolhe o fornecedor pelo nome (`anthropic:...`, `openai:...`,
 `google:...`, `local:...`). Claude é o padrão do intérprete e do redator. Nos evals, o juiz de cada rodada roda num
-modelo local (LM Studio), a custo zero (o juiz Claude em lote rodou uma vez, na rodada core final), e o devedor simulado é o Claude Haiku: o modelo local
-ignorava a persona.
+modelo local (LM Studio), a custo zero (o juiz Claude em lote rodou uma vez, na rodada core final), e o devedor simulado é o Claude Haiku nas rodadas oficiais (o modelo local
+ignorava a persona); no red team e na reexecução do impostor, o modelo local, de propósito.
 
 **Alternativas.** SDKs de cada fornecedor com adaptadores próprios; um framework de grafos.
 
@@ -255,8 +258,8 @@ chamada pede a reserva do servidor: se o modelo pedido falhar, a API responde co
 
 | Componente / modelo | Custo por conversa (evals core) |
 |---|---|
-| Intérprete (`claude-haiku-5-5`) | <!-- num:cost_interpreter_haiku -->US$ 0,001<!-- /num --> |
-| Redator (`claude-opus-5-5`) | <!-- num:cost_writer_opus -->US$ 0,047<!-- /num --> |
+| Haiku (`claude-haiku-5-5`, intérprete) | <!-- num:cost_interpreter_haiku -->US$ 0,001<!-- /num --> |
+| Opus (`claude-opus-5-5`, redator e escalonamento) | <!-- num:cost_writer_opus -->US$ 0,047<!-- /num --> |
 | Total por conversa | <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num --> |
 
 Latência por turno nos evals core: <!-- num:eval_latency_p50_p95 -->p50 7,1 s · p95 9,7 s<!-- /num -->

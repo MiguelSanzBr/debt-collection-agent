@@ -65,3 +65,7 @@ dev = [
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
 ]
+
+[[tool.mypy.overrides]]
+module = ["pipecat.*"]
+ignore_missing_imports = true

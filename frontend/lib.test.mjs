@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  blockReasons, costRows, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
+  actionLabel, blockReasons, costRows, decisionText, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
   shortcutTexts,
   timeline, traceSummary, usageTotals,
 } from "./lib.mjs";
@@ -170,4 +170,39 @@ test("timeline never throws on malformed events", () => {
   }
   const [single] = timeline([{ kind: "guardrail_blocked", payload: { violations: "ameaça" } }]);
   assert.equal(single.detail, "ameaça");
+});
+
+const ACTION_LABELS = {
+  ask_identity: "Pedir identificação", identity_failed: "Identidade não confirmada",
+  identity_locked: "Identidade bloqueada", close_third_party: "Encerrar com terceiro",
+  present_offer: "Apresentar oferta", present_options: "Apresentar opções",
+  floor_reached: "Piso atingido", propose: "Propor acordo", confirm: "Confirmar acordo",
+  clarify: "Esclarecer", info: "Informar", handoff: "Passar para humano",
+  callback: "Agendar retorno", opt_out: "Encerrar a pedido",
+};
+
+test("decisionText labels every engine action in PT-BR", () => {
+  for (const [action, label] of Object.entries(ACTION_LABELS)) {
+    assert.equal(actionLabel(action), label);
+    const text = decisionText({ action, rule_ids: ["R14", "R2"], explanation: "porque sim" });
+    assert.equal(text, `Ação: ${label} · Regras: R14, R2 · Porque: porque sim`);
+  }
+});
+
+test("decisionText falls back to the raw action and tolerates missing parts", () => {
+  assert.equal(decisionText({ action: "novo", rule_ids: [], explanation: "" }),
+    "Ação: novo · Regras: nenhuma · Porque: sem explicação");
+  assert.equal(decisionText({}), "Ação: - · Regras: nenhuma · Porque: sem explicação");
+});
+
+test("timeline renders a decision event with action, rules, explanation and inputs", () => {
+  const payload = { action: "present_options", rule_ids: ["R14"], explanation: "x",
+    inputs: { turn: 3 } };
+  const [item] = timeline([{ kind: "decision", payload }]);
+  assert.equal(item.kind, "decision");
+  assert.equal(item.title, "Decisão: Apresentar opções");
+  assert.equal(item.detail, 'Regras: R14 · Porque: x · Entradas: {"turn":3}');
+  assert.deepEqual(filterEvents([{ kind: "decision" }, { kind: "turn_completed" }], "decision"),
+    [{ kind: "decision" }]);
+  assert.equal(timeline([{ kind: "decision", payload: null }])[0].kind, "decision");
 });

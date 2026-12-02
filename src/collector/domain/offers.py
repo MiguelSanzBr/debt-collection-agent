@@ -106,6 +106,24 @@ def build_options(
             )
             if monthly_amount is not None:
                 break
+    if not found and down_payment is not None and installments is None and monthly_amount is None:
+        # a big down payment leaves too little for the usual counts: the most installments that fit
+        for n in range(limit, 0, -1):
+            parts = (total - down).split(n)
+            if min(parts) >= Money.of(policy.min_installment):
+                found = True
+                options.append(
+                    Option(
+                        f"inst:{step}:{n}",
+                        "installments",
+                        step,
+                        discount,
+                        total,
+                        down,
+                        tuple(parts),
+                    )
+                )
+                break
     if found:
         return options, []
     return options, ["monthly_amount_too_low" if monthly_amount else "installments_not_allowed"]

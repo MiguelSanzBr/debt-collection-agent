@@ -34,6 +34,7 @@ from collector.observability.usage import usage_rows
 from collector.prompts import load_prompt
 from collector.settings import Settings
 
+FIXED_TEXT = frozenset({Action.ASK_IDENTITY, Action.IDENTITY_FAILED, Action.IDENTITY_LOCKED})
 SAFE_REPLY = (
     "Desculpe, tive um problema para montar a resposta. Vou te passar para uma pessoa da equipe."
 )
@@ -280,7 +281,10 @@ class TurnService:
         await store.add_message(Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None))
 
         write: WriteResult | None = None
-        if result:
+        # the identity request has a fixed format (R6/R7), like the opening: the template says
+        # exactly what is missing, where a weak writer just asked for everything again
+        fixed_text = decision.action in FIXED_TEXT
+        if result and not fixed_text:
             attempts = result.attempts
             try:
                 async with asyncio.timeout(timeout):
@@ -296,7 +300,7 @@ class TurnService:
                 write = None
         facts = {**decision.facts, **extra}
         reply = write.text if write else ""
-        violations = check_reply(reply, facts, decision.action)
+        violations = [] if fixed_text else check_reply(reply, facts, decision.action)
         if not write or violations:
             try:
                 reply = template_reply(decision, extra)

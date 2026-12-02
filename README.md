@@ -47,6 +47,17 @@ uv run collector chat --debtor d1       # d1: nascimento 12/03/1985, CPF começa
 
 Alternativa: `CLOCK_OFFSET_HOURS=<horas>` desloca o relógio real; `CLOCK_FIXED` vence se ambos existirem.
 
+Com um LLM local no lugar do Claude (LM Studio ou outro servidor compatível com a API da OpenAI em
+`LOCAL_LLM_BASE_URL`, padrão `http://localhost:1234/v1`), sem custo:
+
+```bash
+export MODEL_INTERPRETER=local:gpt-oss-20b MODEL_INTERPRETER_STRONG=local:gpt-oss-20b
+export MODEL_WRITER=local:gpt-oss-20b
+SANDBOX_UI_ENABLED=true uv run collector serve   # chat de teste em http://127.0.0.1:8000
+```
+
+Um modelo pequeno erra mais o texto; quando ele foge dos fatos, o guardrail troca pelo texto padrão.
+
 Saída real de uma execução sem chave, digitando, nesta ordem, `12/03/1985 e 012`,
 `Quero pagar à vista`, `Sim, pode fechar` e `Sim, confirmo` (avisos de log omitidos; o código Pix
 muda a cada execução):

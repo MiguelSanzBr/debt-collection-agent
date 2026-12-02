@@ -114,20 +114,34 @@ class Decision:
     identity_known: tuple[bool, bool] | None = None  # set: the caller stores the flags
 
 
-_BR_DATE = re.compile(r"\s*(\d{1,2})([/.\s-])(\d{1,2})\2(\d{2}|\d{4})\s*")
-_COMPACT_DATE = re.compile(r"\s*(\d{2})()(\d{2})(\d{4})\s*")  # "12031985"
 _ISO_DATE = re.compile(r"\s*(\d{4})-(\d{2})-(\d{2})\s*")
+MONTHS = {
+    name: number
+    for number, name in enumerate(
+        "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro "
+        "dezembro".split(),
+        1,
+    )
+} | {"marco": 3}
+
+
+def _month_number(word: re.Match[str]) -> str:
+    return f" {MONTHS.get(word[0].lower(), '')} "  # other words drop out
 
 
 def _parse_date(text: str, two_digit_year: Callable[[int], int]) -> date | None:
     if m := _ISO_DATE.fullmatch(text):
         year, month, day = (int(g) for g in m.groups())
-    elif m := _BR_DATE.fullmatch(text) or _COMPACT_DATE.fullmatch(text):
-        day, month, year = int(m[1]), int(m[3]), int(m[4])
-        if len(m[4]) == 2:
-            year = two_digit_year(year)
     else:
-        return None
+        # written many ways: "12/03/1985", "12 03 e 1985", "12 de março de 85", "12031985"
+        groups = re.findall(r"\d+", re.sub(r"[^\W\d_]+", _month_number, text))
+        if len(groups) == 1 and len(groups[0]) == 8:
+            groups = [groups[0][:2], groups[0][2:4], groups[0][4:]]
+        if len(groups) != 3 or max(map(len, groups[:2])) > 2 or len(groups[2]) not in (2, 4):
+            return None
+        day, month, year = (int(g) for g in groups)
+        if len(groups[2]) == 2:
+            year = two_digit_year(year)
     try:
         return date(year, month, day)
     except ValueError:

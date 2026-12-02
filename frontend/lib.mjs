@@ -39,6 +39,8 @@ export const blockReasons = (reasons) =>
 
 export const isDebtor = (role) => role === "debtor";
 
+export const authorLabel = (role) => (isDebtor(role) ? "Você (devedor)" : "Agente");
+
 export const phaseLabel = (phase) => PHASES[phase] ?? phase;
 
 export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;
@@ -124,7 +126,7 @@ const eventCategory = (kind) =>
 export const filterEvents = (events, filter) =>
   filter === "all" ? events : events.filter((e) => eventCategory(e.kind) === filter);
 
-const brDate = (iso) => iso.split("-").reverse().join("/");
+export const brDate = (iso) => iso.split("-").reverse().join("/");
 
 export function shortcutTexts(debtor) {
   const identity = debtor

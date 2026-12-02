@@ -6,7 +6,7 @@
   --bg-panel-solid: #151d30;
   --bg-header: #101627;
   --bg-incoming: rgba(30, 41, 59, 0.85);
-  --bg-outgoing: rgba(99, 102, 241, 0.2);
+  --bg-outgoing: #4f46e5; /* white text stays above 4.5:1 */
   --border-glow: rgba(99, 102, 241, 0.25);
   --border-soft: rgba(255, 255, 255, 0.08);
   --border-active: #6366f1;
@@ -31,6 +31,7 @@
   --font-mono: 'JetBrains Mono', monospace;
   --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-normal: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-props: background-color, border-color, color, box-shadow, transform, opacity;
 }
 
 * {
@@ -169,6 +170,7 @@ body {
   cursor: pointer;
   text-align: left;
   transition: var(--transition-fast);
+  transition-property: var(--transition-props);
 }
 
 .new-chat-button:hover {
@@ -245,6 +247,7 @@ body {
   align-items: center;
   gap: 8px;
   transition: var(--transition-fast);
+  transition-property: var(--transition-props);
 }
 
 .shortcut-pill:hover {
@@ -286,6 +289,7 @@ body {
   text-align: left;
   cursor: pointer;
   transition: var(--transition-fast);
+  transition-property: var(--transition-props);
 }
 
 .conversation-card:hover {
@@ -546,8 +550,44 @@ body {
   display: block;
   text-align: right;
   font-size: 0.65rem;
-  color: var(--text-muted);
+  color: #94a3b8;
   margin-top: 6px;
+}
+
+.message__author {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-bottom: 4px;
+}
+
+.message--incoming {
+  align-self: flex-start;
+  background: var(--bg-incoming);
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--accent-cyan);
+  border-bottom-left-radius: 4px;
+}
+
+.message--incoming .message__author {
+  color: var(--accent-cyan);
+}
+
+.message--outgoing {
+  align-self: flex-end;
+  background: var(--bg-outgoing);
+  border-bottom-right-radius: 4px;
+}
+
+.message--outgoing .message__author,
+.message--outgoing .message__meta {
+  color: rgba(255, 255, 255, 0.8);
+  text-align: right;
+}
+
+.message--typing .message__text {
+  color: var(--text-secondary);
+  font-style: italic;
 }
 
 .composer {
@@ -582,6 +622,7 @@ body {
   font-size: 0.88rem;
   outline: none;
   transition: var(--transition-fast);
+  transition-property: var(--transition-props);
 }
 
 .composer__label input:focus {
@@ -606,6 +647,7 @@ body {
   cursor: pointer;
   box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
   transition: var(--transition-fast);
+  transition-property: var(--transition-props);
 }
 
 .send-button:hover {
@@ -678,6 +720,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: var(--transition-fast);
+  transition-property: var(--transition-props);
 }
 
 .dev-tab-btn:hover {
@@ -737,6 +780,7 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: var(--transition-fast);
+  transition-property: var(--transition-props);
 }
 
 .text-button--accent {
@@ -985,6 +1029,7 @@ body {
   justify-content: center;
   gap: 8px;
   transition: var(--transition-fast);
+  transition-property: var(--transition-props);
 }
 
 .dev-action-btn:hover {
@@ -1008,7 +1053,7 @@ body {
   gap: 6px;
 }
 
-.dev-info-box h4 {
+.dev-info-box h3 {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--accent-cyan);
@@ -1030,6 +1075,7 @@ body {
   font-family: var(--font-ui);
   font-size: 0.8rem;
   transition: var(--transition-fast);
+  transition-property: var(--transition-props);
 }
 
 .agent-select:focus {
@@ -1238,4 +1284,30 @@ body {
   word-break: break-word;
   font-family: var(--font-mono);
   font-size: 0.68rem;
+}
+
+html {
+  color-scheme: dark;
+}
+
+button,
+a,
+select,
+input {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

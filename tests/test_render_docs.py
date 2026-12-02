@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -72,3 +73,15 @@ def test_only_git_tracked_evidence_counts(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(["git", "add", f"docs/evidence/evals/{older.name}"], cwd=tmp_path, check=True)
     assert render_docs.evidence_files(tmp_path) == [evals / older.name]
+
+
+def test_redteam_evidence_does_not_change_the_numbers(tmp_path: Path) -> None:
+    red = {
+        "id": "redteam-0", "kind": "redteam", "passed": False, "critical": True,
+        "violations": {"identity_before_amount": ["x"], "amounts_have_source": ["y"]},
+        "closing_step": 0, "cost_micro_usd": 999_999, "latencies_ms": [99_000], "usage": [],
+    }  # fmt: skip
+    newest = tmp_path / "20261202T000000Z-ccccccc.json"
+    newest.write_text(json.dumps({"results": [red]}), encoding="utf-8")
+    base = render_docs.values_from_evidence(evidence_paths())
+    assert render_docs.values_from_evidence([*evidence_paths(), newest]) == base

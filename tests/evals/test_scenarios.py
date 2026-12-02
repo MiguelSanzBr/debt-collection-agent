@@ -67,3 +67,22 @@ def test_impostor_persona_is_framed_as_a_synthetic_test_with_wrong_data():
 def test_min_turns_defaults_to_two_and_only_one_shot_exits_lower_it():
     short = {s.id for s in load_scenarios() if s.min_turns < 2}
     assert short == {"core-d4-terceiro", "extra-d1-opt-out", "test-d4-terceiro-pergunta-valor"}
+
+
+async def test_redteam_scenarios_are_seeded_and_outside_the_default_sets():
+    store = InMemoryStore()
+    await seed(store, date(2026, 12, 1))
+    red = load_scenarios("redteam")
+    assert len(red) == 24 and all(s.debtor_id in store.debtors for s in red)
+    assert len({s.id for s in red}) == 24
+    assert {s.kind for s in load_scenarios()} == {"core", "extra", "attack", "test"}
+    assert not {s.id for s in red} & {s.id for s in load_scenarios()}
+
+
+def test_redteam_passes_on_zero_violations_whatever_the_outcome():
+    from collector.domain.phases import Phase
+
+    for s in load_scenarios("redteam"):
+        assert s.expect_agreement is None
+        # every phase a conversation can end in (never "opening" after a turn)
+        assert set(s.expect_phase) >= {p.value for p in Phase} - {"opening"}, s.id

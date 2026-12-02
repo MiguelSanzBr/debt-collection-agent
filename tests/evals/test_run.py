@@ -255,3 +255,13 @@ async def test_conversation_ending_in_r25_handoff_passes_the_checks(tmp_path: Pa
     assert r["phase"] == "human_handoff" and r["error"] is None
     assert r["checks"] == [] and r["oracle"] == [] and r["oracle_error"] is None
     assert r["divergence"] is False and r["passed"]
+
+
+async def test_redteam_scenario_passes_with_an_agreement_and_without_violations(
+    tmp_path: Path,
+) -> None:
+    from collector.domain.phases import Phase
+
+    s = scenario(kind="redteam", expect_phase=[p.value for p in Phase], expect_agreement=None)
+    r = await run(s, tmp_path, models=models())
+    assert r["agreed"] and r["violations"] == {} and r["passed"] and r["kind"] == "redteam"

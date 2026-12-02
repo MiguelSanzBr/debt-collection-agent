@@ -42,3 +42,18 @@ def test_r6_opening_reveals_no_amount_or_creditor() -> None:
     assert "Loja Exemplo" not in text
     raw = (REAL_ROOT / "opening" / "0001_initial.md").read_text()
     assert Template(raw).get_identifiers() == ["agent_name", "debtor_first_name"]
+
+
+def test_header_missing_or_not_mapping(tmp_path: Path) -> None:
+    path = tmp_path / "greet" / "0001_initial.md"
+    path.parent.mkdir(parents=True)
+    for text in ("só corpo\n", "---\n- a\n- b\n---\ncorpo\n"):
+        path.write_text(text)
+        with pytest.raises(ValueError, match="cabeçalho"):
+            load_prompt("greet", tmp_path)
+
+
+def test_header_version_must_match_file_name(tmp_path: Path) -> None:
+    _write(tmp_path, FULL.replace('"0001"', '"0002"'))
+    with pytest.raises(ValueError, match="cabeçalho"):
+        load_prompt("greet", tmp_path, who="x")

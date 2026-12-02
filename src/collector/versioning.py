@@ -1,15 +1,22 @@
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOTS = [Path("prompts"), Path("policies")]
 LOCK = Path("versions.lock")
+VERSIONED = re.compile(r"^\d{4}(_[^/]*)?\.(md|yaml)$")
 
 
 def resolve(directory: Path, pinned: str | None = None) -> Path:
-    pattern = f"{pinned}_*" if pinned else "[0-9][0-9][0-9][0-9]_*"
-    found = sorted(directory.glob(pattern)) if directory.is_dir() else []
+    if pinned is not None and not re.fullmatch(r"\d{4}", pinned):
+        raise ValueError(f"versão fixada inválida: {pinned!r} (esperado NNNN)")
+    found = sorted(
+        path
+        for path in (directory.iterdir() if directory.is_dir() else [])
+        if VERSIONED.match(path.name) and (pinned is None or path.name.startswith(pinned))
+    )
     if not found:
         raise FileNotFoundError(f"{directory}: versão {pinned or 'alguma'} não existe")
     return found[-1]
@@ -22,7 +29,7 @@ def compute_lock(roots: list[Path]) -> dict[str, str]:
         for root in roots
         if root.is_dir()
         for path in sorted(root.rglob("*"))
-        if path.is_file()
+        if path.is_file() and path.suffix in (".md", ".yaml")
     }
 
 
@@ -41,6 +48,9 @@ def main(argv: list[str]) -> int:
         write_lock(ROOTS, LOCK)
         return 0
     if argv == ["check"]:
+        if not LOCK.exists():
+            print(f"{LOCK} não existe; rode: python -m collector.versioning lock", file=sys.stderr)
+            return 2
         bad = check_lock(ROOTS, LOCK)
         for name in bad:
             print(f"publicado foi alterado ou removido: {name}", file=sys.stderr)

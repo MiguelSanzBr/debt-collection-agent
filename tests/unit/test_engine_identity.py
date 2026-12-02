@@ -180,3 +180,62 @@ def test_every_decision_has_rule_ids_and_explanation():
     assert all(d.rule_ids and d.explanation for d in decisions)
     assert all(r in d.explanation for d in decisions for r in d.rule_ids[:1])
     assert ENGINE_VERSION == "engine@1"
+
+
+@pytest.mark.parametrize("blank", ["", "  ", "\t"])
+def test_r6_blank_field_is_missing_not_wrong(blank):
+    for d in (verify(blank, "123"), verify("12/03/1985", blank), verify(blank, blank)):
+        assert d.action == Action.ASK_IDENTITY
+        assert d.facts["attempts_left"] == "3"
+
+
+def test_r7_wrong_piece_plus_missing_piece_consumes_attempt():
+    d = verify("13/03/1985", "")
+    assert d.action == Action.IDENTITY_FAILED and d.facts["attempts_left"] == "2"
+
+
+@pytest.mark.parametrize("birth", ["12-03-1985", "12.03.1985", "12-03-85", "  12/03/1985  "])
+def test_r7_more_date_formats(birth):
+    assert verify(birth, " 123 ").action == Action.PRESENT_OFFER
+
+
+def test_r7_cpf_with_leading_zero():
+    state = replace(STATE, cpf_prefix="012")
+    d = run(Intent.PROVIDE_IDENTITY, state, birth_date="12/03/1985", cpf_prefix="012.3")
+    assert d.action == Action.PRESENT_OFFER
+    assert (
+        run(Intent.PROVIDE_IDENTITY, state, birth_date="12/03/1985", cpf_prefix="12").action
+        == Action.IDENTITY_FAILED
+    )
+
+
+def _everything(d: Decision) -> str:
+    return " ".join([*d.facts.values(), *d.inputs.values(), d.explanation])
+
+
+def test_r8_leaks_no_creditor_or_cnpj():
+    text = _everything(run(Intent.THIRD_PARTY))
+    assert "Banco Exemplo" not in text and "00.000.000" not in text and "R$" not in text
+
+
+def test_failed_and_locked_leak_nothing():
+    locked = replace(STATE, verification_attempts=2)
+    for state in (STATE, locked):
+        d = run(Intent.PROVIDE_IDENTITY, state, birth_date="01/01/1990", cpf_prefix="123")
+        text = _everything(d)
+        assert "Banco Exemplo" not in text and "00.000.000" not in text and "R$" not in text
+
+
+def test_inputs_record_attempts_before_decision():
+    d = run(Intent.OTHER, replace(STATE, verification_attempts=1))
+    assert d.inputs["verification_attempts"] == "1"
+
+
+def test_installment_fact_text_even_and_uneven():
+    even = verify().facts["option:inst:0:6"]
+    assert "6x de R$ 285,00" in even
+    odd = replace(STATE, quotes=(DebtQuote("d1", Money.of("1500"), Money.of("2003"), 400),))
+    d = run(Intent.PROVIDE_IDENTITY, odd, birth_date="12/03/1985", cpf_prefix="123")
+    parts = d.options[1].installments
+    assert parts[0] != parts[-1]
+    assert f"6x (5 de {parts[0]} e a última de {parts[-1]})" in d.facts["option:inst:0:6"]

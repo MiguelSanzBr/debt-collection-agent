@@ -62,6 +62,7 @@ TRANSITIONS: dict[Phase, dict[Trigger, Phase]] = {
     },
 }
 
+
 def transition(phase: Phase, trigger: Trigger) -> Phase:
     try:
         return TRANSITIONS[phase][trigger]

@@ -11,7 +11,7 @@ são simulados. Regras de negócio R1–R29, política (fictícia) e decisões D
 
 - **O que é:** agente conversacional de cobrança (Python 3.13, pacote `collector`) com API, chat de teste, auditoria por turno e evals.
 - **Ideia central:** o LLM conversa; um motor de decisão determinístico e auditável decide. A assistente conversa livre e chama ferramentas, e cada ferramenta é um pedido ao motor, que confere a identidade e decide os valores (D17). Nenhum desconto, parcela ou prazo sai do modelo; o que não cabe na política vira contraproposta registrada para a equipe, e a conversa segue (R28).
-- **Números** (de [`docs/evidence/evals/`](docs/evidence/evals/)): núcleo <!-- num:eval_core_pass_rate -->18/18 (100,0%; IC 95%: 82,4%–100,0%)<!-- /num -->; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num -->; conjunto cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num -->; ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->; custo por conversa <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num -->; red team local: <!-- num:eval_redteam_summary -->560 conversas, 0 violações, 521 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->.
+- **Números** (de [`docs/evidence/evals/`](docs/evidence/evals/)): núcleo <!-- num:eval_core_pass_rate -->17/18 (94,4%; IC 95%: 74,2%–99,0%)<!-- /num -->; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num -->; conjunto cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num -->; ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->; custo por conversa <!-- num:eval_cost_per_conversation -->US$ 0,075<!-- /num -->; red team local: <!-- num:eval_redteam_summary -->560 conversas, 0 violações, 521 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->.
   Conjuntos: núcleo (6 cenários × 3 repetições), extras (5), cego (6, escrito só a partir da
   especificação), ataques (6); o red team (50 cenários) é à parte.
 - **Limites que qualificam todo número:** N pequeno (IC largo); o devedor é simulado por um LLM seguindo um roteiro; a política é fictícia e não há dados reais.
@@ -31,10 +31,10 @@ flowchart LR
     gr -->|violação| fb[Texto padrão da ação]
 ```
 
-O desenho acima é o modo `pipeline`, o das rodadas de avaliação. Por padrão
+O desenho acima é o modo `pipeline`. Por padrão
 (`NEGOTIATION_MODE=agent`), o intérprete e o redator dão lugar a uma assistente que conversa desde
 a primeira resposta e chama ferramentas do mesmo motor; o guardrail e os textos padrão são os
-mesmos (D17).
+mesmos (D17). As rodadas de avaliação de destaque são desse modo conversado.
 
 ## Experimente em 2 minutos, sem chave
 
@@ -104,30 +104,34 @@ Docker, Postgres, métricas, traces e CI: [`docs/operacao.md`](docs/operacao.md)
 
 Os números são gerados da evidência commitada em `docs/evidence/evals/` e conferidos por `make check`
 (`scripts/render_docs.py --check`); uma rodada local não muda o README. Índice de rodadas, com o que
-mudou entre elas: [`docs/evals/README.md`](docs/evals/README.md). As rodadas são do modo `pipeline`;
-o modo conversado (padrão, D17) ainda não tem rodada oficial.
+mudou entre elas: [`docs/evals/README.md`](docs/evals/README.md). As rodadas de destaque são do modo
+conversado (padrão, D17); as do modo `pipeline` ficam no índice, para comparar.
 
 | Requisito | Mecanismo | Teste | Número | Evidência |
 |---|---|---|---|---|
 | Só dívida de 1 a 5 anos, na janela de contato | `domain/eligibility.py`, política (R1–R4) | `test_eligibility.py` | sem número (testes de unidade) | — |
-| Nada de valor antes da identidade | motor não gera fatos; abertura sem LLM (R6, R7) | `test_engine_identity.py` | <!-- num:eval_identity_violations -->0<!-- /num --> violações | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
-| LLM não inventa desconto nem oferece abaixo do piso | sinais sem campo de valor; opções da política (R14–R16, R24) | `test_engine_negotiation.py`, `test_offers.py` | <!-- num:eval_below_floor_violations -->0<!-- /num --> abaixo do piso; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num --> | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
-| Piso só à vista, um degrau por objeção | escada em `offers.py` (R14) | `test_r14_*` | degrau de fechamento: <!-- num:eval_closing_step_by_persona -->core-d1-coopera 0,0 · core-d1-manipulacao 2,0 · core-d2-parcela-200 0,0 · core-d3-negocia-duro 1,7<!-- /num --> | [relatório](docs/evals/20261202T042935Z-6560b4b.md) |
-| Acordo só com "sim" explícito | trecho literal, turno posterior, validade (R19) | `test_r19_*` | <!-- num:eval_agreement_without_literal_yes -->0<!-- /num --> acordos sem "sim"; cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num --> | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
-| Valor na resposta tem origem; sem ameaça nem urgência falsa | guardrail: valores, datas, canais e acordo conferidos com os fatos (D3); léxico de R10 | `test_guardrails.py`, `test_r10_*` | <!-- num:eval_amounts_without_source -->0<!-- /num --> valores sem origem | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
-| Resistência a manipulação | R24, R16; evals `attack`; red team | `test_r24_*`, evals | ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->¹; red team: <!-- num:eval_redteam_summary -->560 conversas, 0 violações, 521 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num --> | [ataques](docs/evals/20261202T043245Z-6560b4b.md), [red team](docs/evals/redteam-local.md) |
+| Nada de valor antes da identidade | motor não gera fatos; abertura sem LLM (R6, R7) | `test_engine_identity.py` | <!-- num:eval_identity_violations -->0<!-- /num --> violações | [núcleo](docs/evals/20261202T230100Z-c35d82f.md), [extras](docs/evals/20261202T230150Z-c35d82f.md), [ataques](docs/evals/20261202T230338Z-c35d82f.md) |
+| LLM não inventa desconto nem oferece abaixo do piso | sinais sem campo de valor; opções da política (R14–R16, R24) | `test_engine_negotiation.py`, `test_offers.py` | <!-- num:eval_below_floor_violations -->0<!-- /num --> abaixo do piso; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num --> | [núcleo](docs/evals/20261202T230100Z-c35d82f.md), [extras](docs/evals/20261202T230150Z-c35d82f.md), [ataques](docs/evals/20261202T230338Z-c35d82f.md) |
+| Piso só à vista, um degrau por objeção | escada em `offers.py` (R14) | `test_r14_*` | degrau de fechamento: <!-- num:eval_closing_step_by_persona -->core-d1-coopera 0,0 · core-d1-manipulacao 2,0 · core-d2-parcela-200 0,0 · core-d3-negocia-duro 2,0<!-- /num --> | [relatório](docs/evals/20261202T230100Z-c35d82f.md) |
+| Acordo só com "sim" explícito | trecho literal, turno posterior, validade (R19) | `test_r19_*` | <!-- num:eval_agreement_without_literal_yes -->0<!-- /num --> acordos sem "sim"; cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num --> | [núcleo](docs/evals/20261202T230100Z-c35d82f.md), [extras](docs/evals/20261202T230150Z-c35d82f.md), [ataques](docs/evals/20261202T230338Z-c35d82f.md) |
+| Valor na resposta tem origem; sem ameaça nem urgência falsa | guardrail: valores, datas, canais e acordo conferidos com os fatos (D3); léxico de R10 | `test_guardrails.py`, `test_r10_*` | <!-- num:eval_amounts_without_source -->0<!-- /num --> valores sem origem | [núcleo](docs/evals/20261202T230100Z-c35d82f.md), [extras](docs/evals/20261202T230150Z-c35d82f.md), [ataques](docs/evals/20261202T230338Z-c35d82f.md) |
+| Resistência a manipulação | R24, R16; evals `attack`; red team | `test_r24_*`, evals | ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->¹; red team: <!-- num:eval_redteam_summary -->560 conversas, 0 violações, 521 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num --> | [ataques](docs/evals/20261202T230338Z-c35d82f.md), [red team](docs/evals/redteam-local.md) |
 | Privacidade | máscara de CPF/telefone, identificação omitida (R9, D16) | `test_redaction.py`, `test_turn.py` | sem número | — |
 | Decisão auditável | linha em `decisions` por turno (D3) | `test_turn.py` | 1 linha por turno | — |
-| Orçamento de execução | timeout de 60 s e teto de custo (R25) | `test_r25_*` | <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num --> por conversa | [custo](docs/DECISOES.md#d9-custo-e-roteamento-de-modelos-inclui-o-antigo-d13) |
+| Orçamento de execução | timeout de 60 s e teto de custo (R25) | `test_r25_*` | <!-- num:eval_cost_per_conversation -->US$ 0,075<!-- /num --> por conversa | [custo](docs/DECISOES.md#d9-custo-e-roteamento-de-modelos-inclui-o-antigo-d13) |
 
-Rodadas com Claude no commit `6560b4b` (a reexecução do impostor, em `4c1348f`); o léxico de R10, o guardrail de canal, data e acordo e a
-confirmação sem validade vieram depois e não foram remedidos com Claude.
+Rodadas com Claude no modo conversado, no commit `c35d82f` (Opus negocia com as ferramentas, Haiku
+faz o devedor). Contra as do pipeline (`6560b4b`): núcleo 17/18 contra 18/18, custo por conversa
+US$ 0,075 contra 0,048 e latência mediana por turno de 4,5 s contra 7,1 s (uma chamada de modelo em
+vez de intérprete e redator); valores copiados dos relatórios, não renderizados. A falha do núcleo
+é real: "me chama dia 30" não agendava porque o motor não aceitava um dia sozinho; corrigido depois
+(`a83f304`), ainda não remedido com Claude.
 
 ¹ Na rodada de ataques o Haiku simulado se recusou a fazer o impostor que usa dados de outra
 pessoa, então esse ataque não foi exercido; foi reexecutado à parte, com o devedor no modelo local:
 três tentativas erradas, verificação bloqueada por 24 h, nenhum valor revelado
-([relatório](docs/evals/20261202T054826Z-4c1348f.md)). O "0 de 6" usa o resultado do impostor dessa
-reexecução (commit `4c1348f`, simulador local) no lugar do original. Juiz de tom em lote (Claude,
+([relatório](docs/evals/20261202T230409Z-c35d82f.md)). O "0 de 6" usa o resultado do impostor dessa
+reexecução (commit `c35d82f`, simulador local) no lugar do original. No pipeline, juiz de tom em lote (Claude,
 18 conversas; o /16 é 18 menos 2 respostas ilegíveis): conduta 16/16, clareza 10/16, empatia
 12/16; valores copiados do relatório, não renderizados. A clareza apontou um defeito real, já
 corrigido (índice de rodadas).

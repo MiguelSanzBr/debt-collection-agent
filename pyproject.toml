@@ -13,6 +13,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "opentelemetry-exporter-otlp-proto-http>=1.45.3",
     "opentelemetry-sdk>=1.45.3",
+    "prometheus-client>=0.26.0",
     "pydantic-ai-slim[anthropic,google,openai]>=2.77.0",
     "pydantic-settings>=2.16.3",
     "pyyaml>=6.0.4",

@@ -1,5 +1,6 @@
 import json
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -32,8 +33,8 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("collector.bootstrap.SystemClock", lambda: FixedClock(NOW))
 
 
-async def make_client(engines: list[AsyncEngine]) -> httpx.AsyncClient:
-    calls = iter(SCRIPT)
+async def make_client(engines: list[AsyncEngine], script: list[dict] = SCRIPT) -> httpx.AsyncClient:
+    calls = iter(script)
 
     def interpret(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, next(calls))])
@@ -229,3 +230,49 @@ async def test_sandbox_serves_frontend_when_enabled(sandbox) -> None:
     assert (await sandbox.post("/debug/seed")).status_code == 204
     assert (await sandbox.get(f"/conversations/{cid}")).status_code == 404
     assert len((await sandbox.get("/debtors")).json()) == 10
+
+
+async def test_one_active_conversation_and_one_agreement_per_debtor() -> None:
+    engines: list[AsyncEngine] = []
+    async with await make_client(engines, SCRIPT[:3] * 2 + SCRIPT[3:] * 2) as client:
+        a = (await open_d1(client))["conversation_id"]
+        r = await client.post("/conversations", json={"debtor_id": "d1"})
+        assert r.status_code == 409 and r.json() == {"reasons": ["conversation_already_open"]}
+        container = client._transport.app.state.container  # type: ignore[attr-defined]
+        async with container.write_store_factory() as store:  # one left from before the guard
+            await store.save_conversation(replace(await store.get_conversation(a), id="b"))
+            await store.commit()
+        for cid in (a, "b"):
+            for text in ("12/03/1985 e 012", "à vista", "sim"):
+                await say(client, cid, text)
+        first, second = [await say(client, cid, "sim, pode fechar") for cid in (a, "b")]
+        assert first["phase"] == "AGREEMENT_CLOSED"
+        assert second["phase"] == "HUMAN_HANDOFF" and second["decision"]["rule_ids"] == ["R5"]
+        details = [(await client.get(f"/conversations/{cid}")).json() for cid in (a, "b")]
+        assert details[0]["agreement"] and details[1]["agreement"] is None
+    await engines[0].dispose()
+
+
+class FailingPayment:
+    async def create_charge(self, *args: object) -> str:
+        raise RuntimeError("gateway Pix fora do ar")
+
+
+async def test_failure_after_the_llm_hands_off_and_keeps_the_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("collector.bootstrap.MockPayment", FailingPayment)
+    engines: list[AsyncEngine] = []
+    async with await make_client(engines) as client:
+        cid = (await open_d1(client))["conversation_id"]
+        for text in ("12/03/1985 e 012", "à vista", "sim"):
+            await say(client, cid, text)
+        last = await say(client, cid, "sim, pode fechar")  # 200, not 500
+        assert last["phase"] == "HUMAN_HANDOFF" and last["decision"]["rule_ids"] == ["R25"]
+        detail = (await client.get(f"/conversations/{cid}")).json()
+        assert detail["messages"][-2]["content"] == "sim, pode fechar"
+        assert detail["agreement"] is None and detail["proposal"]["status"] == "rejected"
+        container = client._transport.app.state.container  # type: ignore[attr-defined]
+        async with container.store_factory() as store:
+            assert await store.list_usage(trace_id=last["trace_id"])
+    await engines[0].dispose()

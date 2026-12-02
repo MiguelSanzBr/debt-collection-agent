@@ -155,6 +155,18 @@ async def test_apply_confirm_is_idempotent():
     assert second["pix_code"] == first["pix_code"]
 
 
+async def test_confirm_with_a_debt_no_longer_open_raises():
+    store, ctx = await make(Phase.AWAITING_CONFIRMATION, open_proposal=proposal())
+    (debt,) = await store.list_debts("d1")
+    await store.save_debt(replace(debt, status="in_agreement"))  # closed by another conversation
+    with pytest.raises(ValueError, match="no longer open"):
+        await apply(_confirm(), ctx)
+    assert ctx.payment.calls == []
+    _, ctx = await make(Phase.AWAITING_CONFIRMATION, open_proposal=proposal(debt_ids=("gone",)))
+    with pytest.raises(ValueError, match="no longer open"):
+        await apply(_confirm(), ctx)
+
+
 async def test_apply_locked_sets_locked_until():
     store, ctx = await make(Phase.IDENTIFICATION)
     await apply(decision(Action.IDENTITY_LOCKED, Trigger.VERIFICATION_LOCKED), ctx)

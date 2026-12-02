@@ -661,3 +661,12 @@ def test_option_number_in_awaiting_never_confirms_another_proposal():
     other = replace(state, presented_options=_opts())
     d = run(Intent.ACCEPT, other, option_number=1, confirmation_quote="sim")
     assert d.action == Action.CLARIFY and "R19" in d.rule_ids
+
+
+@pytest.mark.parametrize("state", [NEG, AWAIT])
+def test_r5_no_open_debt_left_hands_off(state):
+    # another conversation closed an agreement on the same debt
+    gone = replace(state, quotes=(), last_debtor_message="sim")
+    d = run(Intent.ACCEPT, gone, confirmation_quote="sim")
+    assert (d.action, d.rule_ids, d.trigger) == (Action.HANDOFF, ("R5",), Trigger.HUMAN_REQUESTED)
+    assert "dívida não está mais em aberto" in d.explanation

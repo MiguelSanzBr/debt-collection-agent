@@ -129,6 +129,15 @@ async def test_open_blocked_when_verification_locked(settings):
     assert await service.open("d1") == ["verification_locked"]
 
 
+async def test_open_refuses_a_second_active_conversation(settings):
+    service, store = await make(settings, {})
+    first = await opened(service)
+    assert await service.open("d1") == ["conversation_already_open"]
+    assert len(store.conversations) == 1
+    store.conversations[first].phase = Phase.CLOSED
+    assert isinstance(await service.open("d1"), TurnResult)
+
+
 async def test_happy_path_cash_agreement(settings):
     models = {
         "interpreter": interpreter(
@@ -428,3 +437,31 @@ async def test_writer_omitting_total_and_pix_falls_back_to_template(settings):
             e for e in await store.list_events(trace_id=r.trace_id) if e.kind == "guardrail_blocked"
         ]
         assert events[0].payload["violations"] == [f"missing_required:{key}"]
+
+
+CASH_DEAL = (
+    IDENTITY,
+    {"intent": "prefer_cash"},
+    {"intent": "accept", "confirmation_quote": "sim"},
+    {"intent": "accept", "confirmation_quote": "sim, pode fechar"},
+)
+
+
+async def test_confirm_on_a_debt_closed_elsewhere_hands_off_and_keeps_the_turn(settings):
+    service, store = await make(
+        settings, {"interpreter": interpreter(*CASH_DEAL), "writer": writer()}
+    )
+    cid = await opened(service)
+    for text in ["12/03/1985 e 012", "quero à vista", "sim"]:
+        await service.handle(cid, text)
+    debt = store.debts["d1-1"]
+    store.debts["d1-1"] = replace(debt, status="in_agreement")  # agreement in another conversation
+    store.debts["d1-2"] = replace(debt, id="d1-2")  # a newer open debt keeps the quotes non-empty
+    await store.commit()
+    r = await service.handle(cid, "sim, pode fechar")
+    assert r.phase == Phase.HUMAN_HANDOFF and r.decision["rule_ids"] == ["R25"]
+    assert not store.agreements and store.debts["d1-2"].status == "open"
+    assert [p.status for p in store.proposals.values()] == ["rejected"]
+    assert [m.content for m in store.messages[-2:]] == ["sim, pode fechar", r.reply]
+    assert {u.component for u in await store.list_usage(trace_id=r.trace_id)} == {"interpreter"}
+    assert store.conversations[cid].turn == 4

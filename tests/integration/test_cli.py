@@ -5,6 +5,7 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import click
 import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -197,7 +198,8 @@ def test_eval_command_is_importable_by_the_installed_cli(tmp_path: Path) -> None
     )
     assert proc.returncode == 0, proc.stderr
     result = runner.invoke(cli.app, ["eval", "--help"])
-    assert result.exit_code == 0 and "--concurrency" in result.output
+    # CI forces color (GITHUB_ACTIONS), and rich splits the option name with ANSI codes
+    assert result.exit_code == 0 and "--concurrency" in click.unstyle(result.output)
 
 
 def test_eval_with_no_scenarios_writes_no_report(monkeypatch: pytest.MonkeyPatch) -> None:

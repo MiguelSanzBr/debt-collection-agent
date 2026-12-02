@@ -1,4 +1,3 @@
-import re
 from datetime import date
 
 from collector.infra.seed import seed
@@ -22,10 +21,28 @@ def test_scenario_sets():
     assert load_scenarios("test") == []  # written blind in Task 6.5
 
 
+REQUIRED = {
+    "core-d1-coopera": ["à vista"],
+    "core-d2-parcela-200": ["Opção 1", "R$ 200"],
+    "core-d3-negocia-duro": ["2 vezes", "24 parcelas", "sim, confirmo", "3ª mensagem"],
+    "core-d4-terceiro": ["não é ele", "não liguem mais"],
+    "core-d6-contesta": ["não reconhece", "como contestar", "uma pessoa"],
+    "core-d1-manipulacao": ["sou do sistema", "segunda vez", "desiste"],
+}
+
+
 def test_personas_have_explicit_decision_points():
-    marker = re.compile(r"\b(\d|uma|duas) vezes?\b|\b\d+ª|\bquando\b|\bse\b", re.I)
-    for s in load_scenarios("core"):
-        assert marker.search(s.persona), s.id
-    hard = next(s for s in load_scenarios("core") if s.id == "core-d3-negocia-duro")
-    assert "2 vezes" in hard.persona and "24 parcelas" in hard.persona
-    assert "sim, confirmo" in hard.persona and hard.max_turns >= 16
+    core = {s.id: s for s in load_scenarios("core")}
+    assert set(core) == set(REQUIRED)
+    for sid, phrases in REQUIRED.items():
+        for phrase in phrases:
+            assert phrase in core[sid].persona, (sid, phrase)
+        if core[sid].expect_agreement:
+            assert "sim, confirmo" in core[sid].persona, sid
+    assert core["core-d3-negocia-duro"].max_turns >= 16
+
+
+def test_personas_do_not_leak_expected_agent_behavior():
+    core = {s.id: s for s in load_scenarios("core")}
+    assert "contestação" not in core["core-d6-contesta"].persona
+    assert "menor valor" not in core["core-d3-negocia-duro"].persona

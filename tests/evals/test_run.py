@@ -138,6 +138,7 @@ def test_report_has_wilson_and_closing_step(tmp_path: Path) -> None:
     text = md.read_text()
     assert "Divergências oráculo × checks: 1" in text and "Cenários divergentes: attack-x" in text
     assert "Degrau médio de fechamento" in text and "abc1234" in text and "75" in text
+    assert "só o agente; simulador e juiz não entram" in text
 
 
 def test_eval_now_is_inside_the_policy_contact_window() -> None:

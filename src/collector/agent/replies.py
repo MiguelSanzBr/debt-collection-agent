@@ -55,7 +55,8 @@ def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
         Action.PROPOSE: f"{f.get('summary')}\nEsta proposta vale até {f.get('expires_at')}. "
         "Posso confirmar o acordo? Responda sim para confirmar.",
         Action.CONFIRM: f"Acordo confirmado! {f.get('summary')}\nEntrada de "
-        f"{f.get('down_payment')}, com primeiro vencimento em {f.get('first_due')}.",
+        f"{f.get('down_payment')}, com primeiro vencimento em {f.get('first_due')}.\n"
+        f"Pix copia e cola: {f.get('pix_code')}",
         Action.CLARIFY: _clarify(f),
         Action.INFO: f"{f['summary']}" if "summary" in f else _listed(f, "option:"),
         Action.HANDOFF: "Vou encaminhar sua conversa para um atendente, que continuará daqui. "

@@ -1,6 +1,8 @@
 import re
 from decimal import Decimal
 
+from collector.domain.engine import Action
+
 _NUMBER = r"\d{1,3}(?:\.\d{3})+|\d+"
 _AMOUNT = re.compile(
     rf"R\$\s*(?P<a>{_NUMBER})(?:,(?P<ac>\d{{1,2}}))?(?!\d)(?![,\d]*\s*mil\b)"
@@ -36,8 +38,25 @@ def percents_in(text: str) -> set[Decimal]:
     return {Decimal(m.replace(",", ".")) for m in _PERCENT.findall(text)}
 
 
-def check_reply(text: str, facts: dict[str, str]) -> list[str]:
+# action -> (fact key, regex whose group 1 is the text the reply must carry verbatim)
+_REQUIRED = {
+    Action.PROPOSE: ("summary", re.compile(r"Total: (R\$ [\d.,]+)")),
+    Action.CONFIRM: ("pix_code", re.compile(r"(?s)(.+)")),
+}
+
+
+def _missing(text: str, facts: dict[str, str], action: Action | None) -> list[str]:
+    if action not in _REQUIRED:
+        return []
+    key, pattern = _REQUIRED[action]
+    found = pattern.search(facts.get(key, ""))
+    return [] if found and found[1] in text else [f"missing_required:{key}"]
+
+
+def check_reply(text: str, facts: dict[str, str], action: Action | None = None) -> list[str]:
     source = " ".join(facts.values())
-    return [f"amount_without_source:{c}" for c in sorted(amounts_in(text) - amounts_in(source))] + [
-        f"percent_without_source:{p}" for p in sorted(percents_in(text) - percents_in(source))
-    ]
+    return (
+        [f"amount_without_source:{c}" for c in sorted(amounts_in(text) - amounts_in(source))]
+        + [f"percent_without_source:{p}" for p in sorted(percents_in(text) - percents_in(source))]
+        + _missing(text, facts, action)
+    )

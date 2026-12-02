@@ -243,7 +243,7 @@ EXPIRES = datetime(2026, 12, 3, 9, 0, tzinfo=BUSINESS_TZ)
 
 
 def test_summary_uneven_installments_lists_both_amounts():
-    quotes = [q("1000", 400)]
+    quotes = [q("4110", 400)]
     options, _ = build_options(quotes, 0, P, installments=24, down_payment=Money.of("390.50"))
     inst = options[1]
     assert len(set(inst.installments)) == 2

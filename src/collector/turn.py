@@ -233,11 +233,11 @@ class TurnService:
                 write = None
         facts = {**decision.facts, **extra}
         reply = write.text if write else ""
-        violations = check_reply(reply, facts)
+        violations = check_reply(reply, facts, decision.action)
         if not write or violations:
             try:
                 reply = template_reply(decision, extra)
-                template_bad = check_reply(reply, facts)
+                template_bad = check_reply(reply, facts, decision.action)
             except Exception as exc:  # noqa: BLE001 - never leave the debtor without a reply
                 template_bad = [f"template_error:{type(exc).__name__}"]
             if template_bad:

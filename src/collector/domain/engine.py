@@ -8,7 +8,15 @@ from enum import StrEnum
 from collector.domain.clock import BUSINESS_TZ
 from collector.domain.dates import add_business_days
 from collector.domain.money import Money
-from collector.domain.offers import DebtQuote, Option, build_options, next_step, summary, validate
+from collector.domain.offers import (
+    DebtQuote,
+    Option,
+    build_options,
+    installments_text,
+    next_step,
+    summary,
+    validate,
+)
 from collector.domain.phases import Phase, Trigger
 from collector.domain.policy import Policy
 from collector.domain.signals import Intent, Signals
@@ -182,13 +190,6 @@ def _decision(
     )
 
 
-def _installments_text(o: Option) -> str:
-    first, last, n = o.installments[0], o.installments[-1], len(o.installments)
-    if first == last:
-        return f"{n}x de {first}"
-    return f"{n}x ({n - 1} de {first} e a última de {last})"  # split puts the remainder last
-
-
 def option_facts(options: tuple[Option, ...]) -> dict[str, str]:
     facts = {}
     for o in options:
@@ -196,7 +197,7 @@ def option_facts(options: tuple[Option, ...]) -> dict[str, str]:
             facts[f"option:{o.id}"] = f"à vista por {o.total}"
         else:
             facts[f"option:{o.id}"] = (
-                f"entrada de {o.down_payment} + {_installments_text(o)}, total {o.total}"
+                f"entrada de {o.down_payment} + {installments_text(o)}, total {o.total}"
             )
     return facts
 

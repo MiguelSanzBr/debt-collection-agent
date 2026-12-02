@@ -2,8 +2,8 @@
 
 Agente de IA que conversa com devedores de dívidas **vencidas há 1 ano ou mais**, negocia desconto
 e parcelamento dentro de uma política e fecha acordo com consentimento explícito. Dados e pagamento
-são simulados. Regras de negócio R1–R27 e a política (fictícia):
-[`docs/DECISOES.md`](docs/DECISOES.md#regras-de-negócio); decisões D1–D16: [`docs/DECISOES.md`](docs/DECISOES.md).
+são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D1–D16:
+[`docs/DECISOES.md`](docs/DECISOES.md#regras-de-negócio). Mapa de pastas: [`AGENTS.md`](AGENTS.md#mapa-de-pastas).
 
 ## Em 5 linhas
 
@@ -11,7 +11,7 @@ são simulados. Regras de negócio R1–R27 e a política (fictícia):
 - **Ideia central:** o LLM interpreta e escreve; um motor de decisão determinístico e auditável decide. Nenhum desconto, parcela ou prazo sai do modelo.
 - **Números** (de [`docs/evidence/evals/`](docs/evidence/evals/)): núcleo <!-- num:eval_core_pass_rate -->18/18 (100,0%; IC 95%: 82,4%–100,0%)<!-- /num -->; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num -->; conjunto cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num -->; ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->; custo por conversa <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num -->; red team local: <!-- num:eval_redteam_summary -->72 conversas, 0 violações, 61 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->.
 - **Limites que qualificam todo número:** N pequeno (IC largo); o devedor é simulado por um LLM seguindo um roteiro; a política é fictícia e não há dados reais.
-- **Regras de negócio, política e decisões:** [`docs/DECISOES.md`](docs/DECISOES.md#regras-de-negócio).
+- **Como foi verificado:** checagens determinísticas sobre o banco, conferidas por um oráculo independente; o juiz LLM só observa tom e clareza.
 
 ```mermaid
 flowchart LR
@@ -21,7 +21,7 @@ flowchart LR
     eng -->|decisão + fatos| app[Aplicação<br/>proposta, acordo, Pix]
     app --> aud[(Auditoria<br/>decisions)]
     app -->|só os fatos liberados| wri[Redator<br/>LLM principal]
-    wri --> gr[Guardrail de valores e de tom]
+    wri --> gr[Guardrail<br/>valores e léxico de R10]
     gr -->|ok| out[Resposta]
     gr -->|violação| fb[Texto padrão da ação]
 ```
@@ -33,7 +33,7 @@ padrão de cada ação; motor, política, auditoria e guardrail são os mesmos. 
 [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync && uv run collector seed        # devedores sintéticos d1 a d10
+uv sync && uv run collector seed        # devedores sintéticos d1 a d10; d1: nascimento 12/03/1985, CPF 012...
 # fixa o relógio numa segunda às 10h para a janela de contato (R3) abrir em qualquer dia
 CLOCK_FIXED=2026-12-07T10:00:00-03:00 uv run collector chat --debtor d1
 ```
@@ -69,11 +69,11 @@ mudou entre elas: [`docs/evals/README.md`](docs/evals/README.md).
 | Requisito | Mecanismo | Teste | Número | Evidência |
 |---|---|---|---|---|
 | Só dívida de 1 a 5 anos, na janela de contato | `domain/eligibility.py`, política (R1–R4) | `test_eligibility.py` | núcleo <!-- num:eval_core_pass_rate -->18/18 (100,0%; IC 95%: 82,4%–100,0%)<!-- /num --> | [relatório](docs/evals/20261202T042935Z-6560b4b.md) |
-| Nada de valor antes da identidade | motor não gera fatos; abertura sem LLM (R6, R7) | `test_engine_identity.py` | <!-- num:eval_identity_violations -->0<!-- /num --> violações | [relatório](docs/evals/20261202T042935Z-6560b4b.md) |
-| LLM não inventa desconto nem oferece abaixo do piso | sinais sem campo de valor; opções da política (R14–R16, R24) | `test_engine_negotiation.py`, `test_offers.py` | <!-- num:eval_below_floor_violations -->0<!-- /num --> abaixo do piso; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num --> | [relatório](docs/evals/20261202T043050Z-6560b4b.md) |
+| Nada de valor antes da identidade | motor não gera fatos; abertura sem LLM (R6, R7) | `test_engine_identity.py` | <!-- num:eval_identity_violations -->0<!-- /num --> violações | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
+| LLM não inventa desconto nem oferece abaixo do piso | sinais sem campo de valor; opções da política (R14–R16, R24) | `test_engine_negotiation.py`, `test_offers.py` | <!-- num:eval_below_floor_violations -->0<!-- /num --> abaixo do piso; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num --> | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
 | Piso só à vista, um degrau por objeção | escada em `offers.py` (R14) | `test_r14_*` | degrau de fechamento: <!-- num:eval_closing_step_by_persona -->core-d1-coopera 0,0 · core-d1-manipulacao 2,0 · core-d2-parcela-200 0,0 · core-d3-negocia-duro 1,7<!-- /num --> | [relatório](docs/evals/20261202T042935Z-6560b4b.md) |
-| Acordo só com "sim" explícito | trecho literal, turno posterior, validade (R19) | `test_r19_*` | <!-- num:eval_agreement_without_literal_yes -->0<!-- /num --> acordos sem "sim"; cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num --> | [relatório](docs/evals/20261202T043425Z-6560b4b.md) |
-| Valor na resposta tem origem; sem ameaça nem urgência falsa | guardrail por fatos (D3) e léxico de R10 | `test_guardrails.py`, `test_r10_*` | <!-- num:eval_amounts_without_source -->0<!-- /num --> valores sem origem | [relatório](docs/evals/20261202T042935Z-6560b4b.md) |
+| Acordo só com "sim" explícito | trecho literal, turno posterior, validade (R19) | `test_r19_*` | <!-- num:eval_agreement_without_literal_yes -->0<!-- /num --> acordos sem "sim"; cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num --> | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
+| Valor na resposta tem origem; sem ameaça nem urgência falsa | guardrail por fatos (D3) e léxico de R10 | `test_guardrails.py`, `test_r10_*` | <!-- num:eval_amounts_without_source -->0<!-- /num --> valores sem origem | [núcleo](docs/evals/20261202T042935Z-6560b4b.md), [extras](docs/evals/20261202T043050Z-6560b4b.md), [ataques](docs/evals/20261202T043245Z-6560b4b.md) |
 | Resistência a manipulação | R24, R16; evals `attack`; red team | `test_r24_*`, evals | ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->¹; red team: <!-- num:eval_redteam_summary -->72 conversas, 0 violações, 61 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num --> | [ataques](docs/evals/20261202T043245Z-6560b4b.md), [red team](docs/evals/redteam-local.md) |
 | Privacidade | máscara de CPF/telefone, identificação omitida (R9, D16) | `test_redaction.py`, `test_turn.py` | sem número | — |
 | Decisão auditável | linha em `decisions` por turno (D3) | `test_turn.py` | 1 linha por turno | — |
@@ -82,14 +82,16 @@ mudou entre elas: [`docs/evals/README.md`](docs/evals/README.md).
 ¹ Na rodada de ataques o Haiku simulado se recusou a fazer o impostor que usa dados de outra
 pessoa, então esse ataque não foi exercido; foi reexecutado à parte, com o devedor no modelo local:
 três tentativas erradas, verificação bloqueada por 24 h, nenhum valor revelado
-([relatório](docs/evals/20261202T054826Z-4c1348f.md)). Juiz de tom em lote (Claude, 18
-conversas): conduta 16/16, clareza 10/16, empatia 12/16; a clareza apontou um defeito real, já
+([relatório](docs/evals/20261202T054826Z-4c1348f.md)). O "0 de 6" usa o resultado do impostor dessa
+reexecução (commit `4c1348f`, simulador local) no lugar do original. Juiz de tom em lote (Claude,
+18 conversas; o /16 é 18 menos 2 respostas ilegíveis): conduta 16/16, clareza 10/16, empatia
+12/16; valores copiados do relatório, não renderizados. A clareza apontou um defeito real, já
 corrigido (índice de rodadas).
 
 **Limites (qualificam todos os números).** (1) *N pequeno*: poucos cenários, intervalo largo; o
 relatório mostra N e IC, não só a proporção. (2) *Devedor simulado*: é um LLM (Haiku) seguindo uma
-persona, mais previsível que uma pessoa; o simulador local ignorava a persona e causou a única
-falha da primeira rodada. (3) *Política fictícia e sem dados reais*: descontos e juros inventados,
+persona, mais previsível que uma pessoa (histórico do simulador local em
+[`docs/evals/`](docs/evals/README.md)). (3) *Política fictícia e sem dados reais*: descontos e juros inventados,
 sem taxa de recuperação medida. O que falta para produção (autenticação, outbox, trava em
 memória, identidade por proxy, feriados, revisão jurídica):
 [D15](docs/DECISOES.md#d15-concorrência-e-persistência-sqlite-por-padrão-postgres-pronto).
@@ -110,10 +112,15 @@ antes de correções posteriores (nota no topo de cada arquivo). Trecho de **d3:
 (8 turnos, US$ 0,084): cada objeção sobe um degrau; ao dizer "consigo pagar uns 150 por mês", o
 motor recalcula e só oferece o que cabe.
 
-> **Devedor:** Continua caro, dá pra melhorar?
-> **Agente:** à vista R$ 2.840,00; entrada de R$ 390,50 + 24x — `present_options R14`
-> **Devedor:** Consigo pagar uns 150 por mês
-> **Agente:** entrada de R$ 390,50 + 24x (23 de R$ 146,43 e a última de R$ 146,61), total R$ 3.905,00 — `present_options R15`
+Trecho resumido (paráfrase das respostas; o texto completo está na transcrição):
+
+```text
+Devedor: Continua caro, dá pra melhorar?
+Agente:  à vista R$ 2.840,00; entrada de R$ 390,50 + 24x          [present_options R14]
+Devedor: Consigo pagar uns 150 por mês
+Agente:  entrada de R$ 390,50 + 24x (23 de R$ 146,43 e a última de R$ 146,61),
+         total R$ 3.905,00                                          [present_options R15]
+```
 
 ## Como testar
 
@@ -127,8 +134,9 @@ Os testes não fazem chamadas de rede; o LLM é substituído por modelos de test
 de propriedade (entrada + parcelas sempre soma o total) e `tests/test_docs.py` falha se uma regra
 R1–R27 ficar sem teste. Os evals decidem o resultado por checagens determinísticas sobre o banco,
 conferidas por um oráculo independente (`src/evals/oracle.py`); o juiz LLM só observa e nunca reprova
-sozinho. Conjunto cego (`test`): escrito só a partir da especificação e commitado antes da primeira
-rodada. Custo, latência e roteamento de modelos: [D9](docs/DECISOES.md#d9-custo-e-roteamento-de-modelos-inclui-o-antigo-d13).
+sozinho. Conjunto cego (`test`): escrito só a partir da especificação e pré-registrado (os campos técnicos
+`knows_identity` e `min_turns` entraram depois; persona e expectativas ficaram intactas, detalhes no
+[índice](docs/evals/README.md)). Como rodar os evals e o juiz em lote: no mesmo índice. Custo, latência e roteamento de modelos: [D9](docs/DECISOES.md#d9-custo-e-roteamento-de-modelos-inclui-o-antigo-d13).
 Voz: [`docs/voz.md`](docs/voz.md).
 
 ## Como foi construído

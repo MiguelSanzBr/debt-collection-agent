@@ -73,7 +73,8 @@ def policy_tables() -> str:
     """The policy tables of DECISOES.md, rendered from the YAML (immutable) policy file."""
     p = yaml.safe_load((ROOT / "policies" / "retail" / "0001.yaml").read_text("utf-8"))
     rows = [
-        "| Atraso (dias) | À vista: degraus | Parcelado: degraus | Piso (à vista / parcelado) |",
+        "| Atraso (dias) | À vista: degraus | Parcelado: degraus | "
+        "Último degrau (à vista / parcelado) |",
         "|---|---|---|---|",
     ]
     for b in p["bands"]:
@@ -95,6 +96,7 @@ def policy_tables() -> str:
         f"parcela mínima R$ {p['min_installment'].replace('.', ',')} |",
         f"| Entrada mínima | {_pct(p['min_down_payment'])}, com vencimento em até "
         f"{p['down_payment_due_business_days']} dias úteis |",
+        f"| Multa / juros | {_pct(p['late_fee'])} / {_pct(p['monthly_interest'])} ao mês |",
         f"| Validade da proposta | {p['proposal_ttl_hours']} h |",
         f"| Janela de contato | seg–sex {w['weekday'][0]}–{w['weekday'][1]}; "
         f"sáb {w['saturday'][0]}–{w['saturday'][1]}; feriados: {h} |",

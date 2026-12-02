@@ -36,12 +36,16 @@ Pacote Python `collector` (`src/collector/`), Python 3.13, gerenciado com `uv`.
 
 ## Mapa de pastas
 
-- `src/collector/domain/`: regras puras (dinheiro, relógio, política, negociação).
-- `src/collector/agent/`: agente e ferramentas.
-- `src/collector/observability/`: custos, logs, métricas.
-- `src/collector/infra/`: banco, configuração, integrações.
-- `prompts/`: prompts em PT-BR.
-- `policies/`: políticas de negócio em YAML.
-- `src/evals/`: avaliações do agente (cenários, runner, checagens, oráculo, juiz em lote).
+- `src/collector/domain/`: regras puras (dinheiro, relógio, política, motor de decisão, fases).
+- `src/collector/application/`: execução das decisões (proposta, acordo, cobrança).
+- `src/collector/agent/`: intérprete, redator, respostas padrão, guardrail e modo demonstração
+  (o LLM não tem ferramentas de negociação, ver D1).
+- `src/collector/infra/`: banco, pagamento simulado, seed, configuração, migrações.
+- `src/collector/observability/`: custos, logs com máscara, métricas, traces.
+- `src/collector/voice/`: adaptador de voz.
+- `src/evals/`: cenários, runner, checagens, oráculo, relatório, juiz em lote.
+- `alembic/`: migrações do banco. `frontend/`: chat de teste. `ops/`: Prometheus e Grafana.
+- `scripts/`: `render_docs.py` (números dos docs a partir da evidência).
+- `prompts/`: prompts em PT-BR. `policies/`: políticas de negócio em YAML.
 - `tests/{unit,contract,integration,evals}/`: testes por camada.
-- `docs/`: documentação.
+- `docs/`: decisões, evals, evidências, transcrições, voz, operação.

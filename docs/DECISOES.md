@@ -51,7 +51,8 @@ explicada. Valores de negócio vivem em `policies/retail/0001.yaml`.
 
 **R1, fronteira.** O enunciado diz "mais de 1 ano". Foi adotado hoje ≥ vencimento + 1 ano de
 calendário, então no aniversário exato a dívida já é elegível: uma diferença de um dia, decisão
-documentada, e o parâmetro `min_delay_years` da política permite mudá-la sem alterar código.
+documentada. `min_delay_years` é um inteiro: muda o número de anos, não o `≥` para `>`; tornar a
+comparação estrita é uma mudança de uma linha em `debt_reasons` (`domain/eligibility.py`).
 
 ## Política (fictícia) retail@0001
 
@@ -59,7 +60,7 @@ Valores de `policies/retail/0001.yaml`, a política publicada (imutável; mudar 
 **Os números são fictícios**: não há histórico real de pagamento por trás deles. A tabela abaixo é
 conferida contra o YAML por `tests/test_docs.py`.
 
-| Atraso (dias) | À vista: degraus | Parcelado: degraus | Piso (à vista / parcelado) |
+| Atraso (dias) | À vista: degraus | Parcelado: degraus | Último degrau (à vista / parcelado) |
 |---|---|---|---|
 | 365–730 | 10% → 20% → 30% → 40% | 5% → 15% → 25% | 40% / 25% |
 | 731–1095 | 25% → 35% → 45% → 55% | 15% → 25% → 35% | 55% / 35% |
@@ -70,6 +71,7 @@ conferida contra o YAML por `tests/test_docs.py`.
 | Atraso mínimo / prescrição | 1 ano / 5 anos |
 | Parcelas | até 24 (estendido: 36); parcela mínima R$ 50,00 |
 | Entrada mínima | 10%, com vencimento em até 3 dias úteis |
+| Multa / juros | 2% / 1% ao mês |
 | Validade da proposta | 48 h |
 | Janela de contato | seg–sex 08:00–20:00; sáb 08:00–14:00; feriados: 2026-12-25, 2027-01-01 |
 | Verificação de identidade | 3 tentativas, bloqueio de 24 h |
@@ -123,7 +125,9 @@ resposta.
 **Limite do guardrail.** Ele entende `R$ 1.500,00`, "1.500,00", "1.500 reais" e "mil reais", não
 valores por extenso ("duas mil e quinhentas") nem inteiros soltos ("1650 no pix"); o prompt do
 redator proíbe esses formatos. Está marcado como `shortcut` no código. O guardrail também barra um
-léxico de ameaça, exposição e urgência falsa (R10), sem acento nem maiúsculas.
+léxico de ameaça, exposição e urgência falsa (R10), sem acento nem maiúsculas. A lista é curta de
+propósito: pega as frases óbvias, não paráfrases; um falso positivo só troca a resposta pelo texto
+padrão da ação (modelo de reserva).
 
 ## D5. Acordo só com "sim" explícito, em turno posterior
 
@@ -171,21 +175,23 @@ modelo lembrar de uma instrução.
 ## D4. Escada de ofertas: âncora, um degrau por objeção, piso só à vista
 
 **Pergunta difícil:** como negociar de forma que o devedor cooperativo não leve o desconto máximo e
-o devedor duro não chegue ao piso em duas mensagens?
+o devedor duro não chegue ao piso depressa demais?
 
 **Decisão.** Cada faixa de atraso tem uma escada de descontos (tabela da política acima). A
 primeira oferta é a âncora; a cada objeção de preço ou recusa o motor sobe **um** degrau por turno
 (R14); nenhum texto que o redator recebe contém o piso (a decisão devolve só as opções do degrau ou
-`floor_reached`). O último degrau vale só à vista. À vista e parcelado usam escadas diferentes com o
+`floor_reached`). O piso é o último degrau à vista e só existe à vista; o parcelado tem escada mais curta. À vista e parcelado usam escadas diferentes com o
 mesmo índice de degrau (R13a).
 
 **Por que uma dívida de 3+ anos chega a 60% em duas objeções.** O desconto incide sobre o saldo
-**atualizado** (com multa e juros), não sobre o principal. Pelo raciocínio de recuperação esperada:
-quanto mais antiga a dívida, menor a chance de receber qualquer coisa, então um desconto grande
-sobre um saldo que provavelmente não seria pago é melhor que manter a dívida parada. Na faixa 1096+ dias a escada é 40% → 50% → 60% → 70%: a âncora é 40%, e duas
-objeções chegam a 60%. O piso (70% à vista, 45% parcelado) nunca é alcançado em duas mensagens, e
-só chega à vista. Esses percentuais são **fictícios**, escolhidos para exercitar o motor; com
-histórico real, a calibração viria dos dados (ver Próximos passos).
+**atualizado** (principal mais multa de 2% e juros de 1% ao mês, ver tabela), não sobre o
+principal. Pelo raciocínio de recuperação esperada: quanto mais antiga a dívida, menor a chance de
+receber qualquer coisa, então um desconto grande sobre um saldo que provavelmente não seria pago é
+melhor que manter a dívida parada. Na faixa 1096+ dias a escada à vista é 40% → 50% → 60% → 70%:
+a âncora é 40% e duas objeções chegam a 60%. O piso de 70% é o 4º degrau e existe só à vista, então
+exige três objeções. O parcelado tem 3 degraus e já chega ao máximo (45%) a partir da segunda
+objeção. Esses percentuais são **fictícios**, escolhidos para exercitar o motor; com histórico
+real, a calibração viria dos dados (ver Próximos passos).
 
 À vista ganha mais desconto que parcelado porque o caixa imediato não tem risco de quebra de
 acordo. O piso só à vista protege o pior caso: o maior desconto com o maior risco.
@@ -211,8 +217,8 @@ Tema 1264, ainda sem tese fixada. Por isso o bloqueio é um parâmetro da polít
 **Pergunta difícil:** como não ficar preso a um fornecedor e ainda comparar qualidade e custo?
 
 **Decisão.** Pydantic AI escolhe o fornecedor pelo nome (`anthropic:...`, `openai:...`,
-`google:...`, `local:...`). Claude é o padrão do intérprete e do redator. Nos evals, o juiz roda num
-modelo local (LM Studio), a custo zero, e o devedor simulado é o Claude Haiku: o modelo local
+`google:...`, `local:...`). Claude é o padrão do intérprete e do redator. Nos evals, o juiz de cada rodada roda num
+modelo local (LM Studio), a custo zero (o juiz Claude em lote rodou uma vez, na rodada core final), e o devedor simulado é o Claude Haiku: o modelo local
 ignorava a persona.
 
 **Alternativas.** SDKs de cada fornecedor com adaptadores próprios; um framework de grafos.
@@ -240,8 +246,8 @@ custo, componente, modelo, versão do prompt e da política); o custo usa uma f�
 porque cada um conta cache e raciocínio de um jeito, e `collector costs` agrupa por modelo, prompt,
 conversa ou resultado. Leitura de intenção é tarefa simples e de alto volume: vai para o modelo
 barato, com escalonamento para o forte quando falha. A redação vai para o modelo principal. O que
-não precisa de resposta na hora (o juiz de tom e clareza) roda pela API de lotes, que custa cerca
-de metade. Os modelos vêm de variáveis de ambiente (`MODEL_INTERPRETER`, `MODEL_INTERPRETER_STRONG`,
+não precisa de resposta na hora (o juiz de tom e clareza) pode rodar pela API de lotes, que custa
+cerca de metade; ela foi usada uma vez, na rodada core final, e o juiz de cada rodada é local. Os modelos vêm de variáveis de ambiente (`MODEL_INTERPRETER`, `MODEL_INTERPRETER_STRONG`,
 `MODEL_WRITER`), então trocar o roteamento não exige mudar código. Para modelos `anthropic:`, cada
 chamada pede a reserva do servidor: se o modelo pedido falhar, a API responde com um substituto.
 
@@ -306,7 +312,7 @@ o mesmo estado ao mesmo tempo:
   antes de conferir o status: uma confirmação concorrente espera e encontra a dívida já em acordo.
   No SQLite o `FOR UPDATE` não existe e não faz falta, porque a escrita já é serializada.
 
-**Limites declarados.**
+**Limites declarados (e o que falta para produção).**
 - A trava por conversa é em memória: vale para um processo da API só. Com mais processos, dois turnos
   da mesma conversa podem se cruzar; o passo seguinte é uma trava no banco (`FOR UPDATE` na conversa).
 - Se o banco falhar logo depois de a cobrança ser criada no provedor de pagamento, fica uma
@@ -317,11 +323,9 @@ o mesmo estado ao mesmo tempo:
   foram mostradas (um proxy da identidade, não prova de que é o titular no outro lado).
 - O pagamento é simulado (Pix simulado e webhook).
 
-**O que falta para produção.** Autenticação e limite de taxa na API; outbox transacional para a
-cobrança; trava por conversa no banco em vez de em memória; um canal verificado para a identidade
-(hoje um proxy: dois dados do titular); job que execute a quebra de acordo (R21); política de
-feriados além de 2027-01-01; e revisão jurídica das referências legais (D6), que são referências
-reais, não revisadas por advogado.
+**Também falta para produção** (além dos limites acima): um job que execute a quebra de acordo
+(R21), política de feriados além de 2027-01-01 e revisão jurídica das referências legais (D6), que
+são reais, mas não foram revisadas por advogado.
 
 **Limites menores.** Uma conversa abandonada deixa o devedor bloqueado até um reset; o texto do
 redator (tom, naturalidade) não é garantido por código, só valores e fluxo, e o juiz apenas

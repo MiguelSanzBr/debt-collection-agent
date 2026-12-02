@@ -62,30 +62,6 @@ TRANSITIONS: dict[Phase, dict[Trigger, Phase]] = {
     },
 }
 
-_NEGOTIATION_TOOLS = frozenset(
-    {
-        "list_debts",
-        "simulate_options",
-        "next_offer",
-        "prepare_agreement",
-        "register_dispute",
-        "register_vulnerability",
-        "schedule_callback",
-        "transfer_to_human",
-        "register_opt_out",
-    }
-)
-
-TOOLS_BY_PHASE: dict[Phase, frozenset[str]] = {
-    **{p: frozenset[str]() for p in Phase},
-    Phase.IDENTIFICATION: frozenset(
-        {"verify_identity", "mark_third_party", "transfer_to_human", "register_opt_out"}
-    ),
-    Phase.NEGOTIATION: _NEGOTIATION_TOOLS,
-    Phase.AWAITING_CONFIRMATION: _NEGOTIATION_TOOLS | {"confirm_agreement"},
-}
-
-
 def transition(phase: Phase, trigger: Trigger) -> Phase:
     try:
         return TRANSITIONS[phase][trigger]

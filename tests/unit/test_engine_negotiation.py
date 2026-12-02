@@ -67,6 +67,12 @@ def test_r14_objection_moves_one_step(intent):
     assert d.action == Action.PRESENT_OPTIONS and d.new_offer_step == 1 and d.trigger is None
     assert "R14" in d.rule_ids and {o.step for o in d.options} == {1}
     assert "R$ 1.600,00" in facts_text(d)  # à vista no degrau 1
+    assert d.facts["improved"] == "sim"  # the assistant may say it got a better condition
+
+
+def test_r14_holding_the_step_is_not_an_improvement():
+    d = run(Intent.PRICE_OBJECTION, replace(NEG, offer_step=1, offer_step_turn=NEG.turn))
+    assert "improved" not in d.facts
 
 
 def test_r14_objection_after_proposal_rejects_it():
@@ -795,3 +801,11 @@ def test_r28_a_total_with_monthly_terms_is_the_down_payment():
     )  # fmt: skip
     assert d.action == Action.PRESENT_OPTIONS
     assert d.options and all(o.down_payment == Money.of("500") for o in d.options)
+
+
+def test_option_facts_carry_each_options_discount():
+    # the assistant argues with the real discount ("com 20% de desconto"), never a computed one
+    options = tuple(build_options([QUOTE], 0, P)[0])[:2]
+    facts = option_facts(options)
+    for o in options:
+        assert re.fullmatch(r"\d+(,\d+)?%", facts[f"desconto:{o.id}"])

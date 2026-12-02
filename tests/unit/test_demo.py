@@ -69,7 +69,8 @@ async def test_demo_option_two_proposes_second_presented_option(settings):
     service, store = await make(settings, MODELS)
     cid = await opened(service)
     offer = await service.handle(cid, "12/03/1985 012")
-    assert "pagar à vista por R$ 1.038,00 ou parcelar com entrada de" in offer.reply
+    cash = "pagar à vista por R$ 1.038,00 (10% de desconto) ou parcelar com entrada de"
+    assert cash in offer.reply
     assert "Opção" not in offer.reply and "cash:" not in offer.reply and "inst:" not in offer.reply
     await service.handle(cid, "opção 2")
     (proposal,) = store.proposals.values()

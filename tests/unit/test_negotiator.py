@@ -354,3 +354,20 @@ async def test_an_option_counted_from_zero_is_sent_back_to_count_from_one(settin
     assert r.decision["action"] == "propose" and r.phase == Phase.AWAITING_CONFIRMATION
     actions = [d.action for d in await store.list_decisions(cid)]
     assert "clarify" not in actions  # the call with 0 never reached the engine
+
+
+async def test_cash_chosen_after_it_left_the_table_is_brought_back_and_proposed(settings):
+    negotiator = agent(
+        [("ver_opcoes", {"entrada": "680"})],  # the table now holds installment plans only
+        lambda rs: f"Com essa entrada: {first_option(rs)}.",
+        [("escolher_opcao", {"forma": "a_vista"})],  # "pode ser a de à vista mesmo"
+        lambda rs: "resumo",
+    )
+    service, store, cid = await identified(settings, negotiator)
+    await service.handle(cid, "tenho 680 de entrada")
+    r = await service.handle(cid, "pode ser a à vista mesmo, consegui o dinheiro")
+    assert r.decision["action"] == "propose" and r.phase == Phase.AWAITING_CONFIRMATION
+    (proposal,) = [p for p in store.proposals.values() if p.status == "open"]
+    assert proposal.option.kind == "cash"
+    rules = [(d.action, d.rule_ids) for d in await store.list_decisions(cid)][-2:]
+    assert rules == [("present_options", ("R15",)), ("propose", ("R18",))]

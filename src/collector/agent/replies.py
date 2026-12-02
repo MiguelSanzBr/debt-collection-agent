@@ -6,8 +6,17 @@ def _join(items: list[str]) -> str:
 
 
 def _options(facts: dict[str, str]) -> list[tuple[str, str]]:
-    # keys "option:cash:0" / "option:inst:0:6", in the order the interpreter numbers them
-    return [(k.split(":")[1], v) for k, v in facts.items() if k.startswith("option:")]
+    # keys "option:cash:0" / "option:inst:0:6", in the order the interpreter numbers them; the
+    # discount, when the engine gives one, is the real argument to sell with
+    return [
+        (k.split(":")[1], v + _discount(facts.get("desconto:" + k.removeprefix("option:"))))
+        for k, v in facts.items()
+        if k.startswith("option:")
+    ]
+
+
+def _discount(pct: str | None) -> str:
+    return f" ({pct} de desconto)" if pct else ""
 
 
 def _choices(facts: dict[str, str]) -> str:
@@ -22,7 +31,9 @@ def _choices(facts: dict[str, str]) -> str:
 
 def _question(facts: dict[str, str]) -> str:
     return (
-        "Posso preparar a proposta?" if len(_options(facts)) == 1 else "Qual fica melhor para você?"
+        "Posso preparar a proposta?"
+        if len(_options(facts)) == 1
+        else "Qual delas eu já preparo para você?"
     )
 
 
@@ -59,7 +70,8 @@ def _present_options(facts: dict[str, str]) -> str:
     elif monthly := facts.get("debtor_monthly_amount"):
         asked = f"{monthly} por mês"
     else:
-        return f"Você pode {_choices(facts)}. {_question(facts)}{_offers(facts)}"
+        lead = "Consegui melhorar para você: você" if "improved" in facts else "Você"
+        return f"{lead} pode {_choices(facts)}. {_question(facts)}{_offers(facts)}"
     if "missing" in facts:
         return (
             f"Com {asked} não consigo fechar, mas o mais perto que consigo é {_choices(facts)}. "

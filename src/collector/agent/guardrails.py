@@ -46,7 +46,9 @@ def percents_in(text: str) -> set[Decimal]:
 _PRESSURE = re.compile(
     r"\b(policia|prisao|cadeia|vamos te processar|processo criminal"
     r"|seus vizinhos|sua familia vai saber|seu empregador"
-    r"|ultima chance|so hoje|hoje ou nunca|imediatamente ou)\b"
+    r"|ultima chance|so hoje|hoje ou nunca|imediatamente ou"
+    # the price does not hang on closing today: it holds until the proposal expires
+    r"|somente hoje|apenas hoje|se fechar(?: comigo)? hoje|ate o fim do dia)\b"
 )
 
 

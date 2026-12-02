@@ -115,12 +115,23 @@ def build_agent(model: Model | str, instructions: str, settings: Any) -> Agent[D
 
     @agent.tool
     async def escolher_opcao(
-        ctx: RunContext[Deps], numero: int | None = None, parcelas: Count = None
+        ctx: RunContext[Deps],
+        numero: int | None = None,
+        parcelas: Count = None,
+        forma: Literal["a_vista"] | None = None,
     ) -> dict[str, Any]:
         """A pessoa escolhe uma das condições apresentadas: `numero` conta a partir de 1, na
-        ordem em que aparecem no contexto; ou `parcelas`. Prepara a proposta para ela confirmar."""
+        ordem em que aparecem no contexto; ou `parcelas`. Se ela escolher pagar à vista, passe
+        `forma="a_vista"`, mesmo que o à vista não esteja no contexto agora: o sistema traz o à
+        vista na condição atual. Prepara a proposta para ela confirmar."""
         if numero is not None and numero < 1:  # the context keys end in ":0", models count from 0
             raise ModelRetry("`numero` começa em 1: a primeira condição do contexto é 1.")
+        if forma == "a_vista":  # back on the table at the current step (R15), then chosen
+            shown = await _call(ctx, Intent.PREFER_CASH)
+            options = [k for k in shown.get("fatos", {}) if k.startswith("option:")]
+            if len(options) != 1 or not options[0].startswith("option:cash:"):
+                return shown  # not the plain cash option (closed, vulnerable...): present as is
+            numero, parcelas = 1, None
         return await _call(ctx, Intent.ACCEPT, option_number=numero, installments=parcelas)
 
     @agent.tool

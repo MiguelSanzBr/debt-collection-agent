@@ -12,6 +12,7 @@ from collector.domain.offers import (
     DebtQuote,
     Option,
     build_options,
+    discount_pct,
     installments_text,
     next_step,
     summary,
@@ -231,6 +232,8 @@ def option_facts(options: tuple[Option, ...]) -> dict[str, str]:
             facts[f"option:{o.id}"] = (
                 f"entrada de {o.down_payment} + {installments_text(o)}, total {o.total}"
             )
+        if o.discount > 0:  # a real argument for the assistant to sell with
+            facts[f"desconto:{o.id}"] = f"{discount_pct(o)}%"  # over the updated balance
     return facts
 
 
@@ -402,7 +405,7 @@ def _concede(state: EngineState, signals: Signals, policy: Policy) -> Decision:
         step, action, new, extra = state.offer_step, Action.FLOOR_REACHED, None, _EXITS
         why = "última condição já apresentada; só repete as opções e oferece retorno ou humano"
     else:
-        step, action, new, extra = nxt, Action.PRESENT_OPTIONS, nxt, {}
+        step, action, new, extra = nxt, Action.PRESENT_OPTIONS, nxt, {"improved": "sim"}
         why = "objeção ao valor; avança um degrau de desconto"
     options, _ = _options_at(state, policy, step)
     return _offers(

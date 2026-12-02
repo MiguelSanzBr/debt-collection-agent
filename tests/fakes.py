@@ -61,14 +61,14 @@ class InMemoryStore:
         self.conversations[conversation.id] = copy.deepcopy(conversation)
 
     async def add_message(self, message: Message) -> None:
-        self.messages.append(message)
+        self.messages.append(copy.deepcopy(message))
 
     async def list_messages(self, conversation_id: str) -> list[Message]:
         rows = [m for m in self.messages if m.conversation_id == conversation_id]
-        return sorted(rows, key=lambda m: (m.turn, m.created_at, m.role != "debtor"))
+        return copy.deepcopy(sorted(rows, key=lambda m: (m.turn, m.created_at, m.role != "debtor")))
 
     async def add_event(self, event: AuditEvent) -> None:
-        self.events.append(event)
+        self.events.append(copy.deepcopy(event))
 
     async def list_events(
         self, conversation_id: str | None = None, trace_id: str | None = None
@@ -105,7 +105,7 @@ class InMemoryStore:
         self.agreements[agreement.id] = copy.deepcopy(agreement)
 
     async def add_usage(self, usage: UsageRow) -> None:
-        self.usage.append(usage)
+        self.usage.append(copy.deepcopy(usage))
 
     async def list_usage(
         self, trace_id: str | None = None, conversation_id: str | None = None
@@ -113,7 +113,7 @@ class InMemoryStore:
         return _filter(self.usage, conversation_id, trace_id)
 
     async def add_decision(self, decision: DecisionRow) -> None:
-        self.decisions.append(decision)
+        self.decisions.append(copy.deepcopy(decision))
 
     async def list_decisions(
         self, conversation_id: str | None = None, trace_id: str | None = None
@@ -128,7 +128,7 @@ def _filter[T: AuditEvent | UsageRow | DecisionRow](
     rows: list[T], conversation_id: str | None, trace_id: str | None
 ) -> list[T]:
     return [
-        r
+        copy.deepcopy(r)
         for r in rows
         if (conversation_id is None or r.conversation_id == conversation_id)
         and (trace_id is None or r.trace_id == trace_id)

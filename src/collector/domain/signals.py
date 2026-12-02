@@ -22,6 +22,7 @@ class Intent(StrEnum):
     HUMAN = "human"
     OPT_OUT = "opt_out"
     CALLBACK = "callback"
+    COUNTEROFFER = "counteroffer"  # the debtor's own terms; the engine offers or saves them (R28)
     OTHER = "other"
 
 
@@ -41,6 +42,8 @@ class Signals(BaseModel):
     ) = None
     confirmation_quote: str | None = None
     reason: str | None = None
+    # a total the debtor proposes ("faz por 700"): recorded for a person, never priced (R24, R28)
+    counteroffer_total: Decimal | None = None
 
     @field_validator("*", mode="before")
     @classmethod
@@ -48,7 +51,7 @@ class Signals(BaseModel):
         # weak models write "" for a field they leave out ("deixe vazio"): that is None
         return None if isinstance(value, str) and not value.strip() else value
 
-    @field_validator("monthly_amount", "down_payment", mode="before")
+    @field_validator("monthly_amount", "down_payment", "counteroffer_total", mode="before")
     @classmethod
     def _brazilian_amount(cls, value: object) -> object:
         # "R$ 1.000" failed validation and "1.000" read as R$ 1,00

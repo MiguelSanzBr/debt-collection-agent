@@ -46,7 +46,8 @@ async def make_client(engines: list[AsyncEngine], script: list[dict] = SCRIPT) -
         return ModelResponse(parts=[TextPart(" ".join(facts.values()) or "ok")])
 
     models = {"interpreter": FunctionModel(interpret), "writer": FunctionModel(write)}
-    container = await build(Settings(), models)
+    # the scripted models are the interpreter and the writer: the pipeline flow
+    container = await build(Settings(negotiation_mode="pipeline"), models)
     engines.append(container.engine)
     async with container.store_factory() as store:
         await seed(store, NOW.date())

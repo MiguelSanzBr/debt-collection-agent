@@ -44,6 +44,11 @@ def _offers(facts: dict[str, str]) -> str:
 
 
 def _present_options(facts: dict[str, str]) -> str:
+    if total := facts.get("counteroffer_total"):  # R28: a short total, offered as the entrada
+        return (
+            f"Por {total} no total não consigo fechar, mas dá para usar esse valor como entrada: "
+            f"você pode {_choices(facts)}. {_question(facts)}{_offers(facts)}"
+        )
     if down := facts.get("debtor_down_payment"):
         asked = f"entrada de {down}"
     elif monthly := facts.get("debtor_monthly_amount"):
@@ -120,6 +125,8 @@ def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
         Action.CONFIRM: f"Pronto, acordo confirmado! {f.get('summary')}\n{_payment(f)}\n"
         f"Para pagar, use o Pix copia e cola: {f.get('pix_code')}",
         Action.CLARIFY: _clarify(f),
+        Action.COUNTEROFFER: "Entendi a sua proposta. Vou registrá-la para a nossa equipe "
+        "analisar, e em breve você recebe um retorno por aqui. Obrigada!",
         Action.INFO: f"{f['summary']}" if "summary" in f else f"Você pode {_choices(f)}.",
         Action.HANDOFF: "Vou encaminhar sua conversa para um atendente, que continuará daqui. "
         "Obrigada.",

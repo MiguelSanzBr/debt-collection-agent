@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
@@ -40,6 +41,11 @@ def tool(items: list[dict]) -> FunctionModel:
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, next(calls))])
 
     return FunctionModel(respond)
+
+
+@pytest.fixture(autouse=True)
+def pipeline(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NEGOTIATION_MODE", "pipeline")  # models() scripts interpreter and writer
 
 
 def models(says=SAYS, script=SCRIPT, judge: FunctionModel | None = None) -> dict:

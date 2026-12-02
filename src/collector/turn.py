@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 from collector.agent.guardrails import check_reply
 from collector.agent.interpreter import InterpretError, InterpretResult, interpret
+from collector.agent.negotiator import negotiate
 from collector.agent.replies import template_reply
 from collector.agent.writer import HISTORY_BUDGET_TOKENS, WriteResult, write_reply
 from collector.application.actions import TurnContext, apply, build_state
@@ -22,6 +23,7 @@ from collector.domain.clock import Clock, local_now
 from collector.domain.eligibility import opening_reasons
 from collector.domain.engine import Action, Decision, decide, option_facts
 from collector.domain.models import AuditEvent, Conversation, Message, UsageRow
+from collector.domain.offers import summary
 from collector.domain.phases import TERMINAL, Phase, Trigger, transition
 from collector.domain.policy import Policy
 from collector.domain.ports import PaymentPort, Store
@@ -41,7 +43,15 @@ SAFE_REPLY = (
     "Desculpe, tive um problema para montar a resposta. Vou te passar para uma pessoa da equipe."
 )
 REDACTED = "[dados de identificação omitidos]"
+NEGOTIATING = frozenset({Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION})
+CONVERSE = {"action": "converse", "rule_ids": [], "explanation": "conversa sem decisão do motor"}
 CLOSED_REPLY = "Esta conversa foi encerrada. Se precisar de algo mais, entre em contato conosco."
+CLOSED_REPLIES = {  # after the end, a fixed reply that fits how it ended (no LLM)
+    Phase.HUMAN_HANDOFF: "Sua conversa está com a nossa equipe, e em breve você recebe um retorno "
+    "por aqui.",
+    Phase.AGREEMENT_CLOSED: "Seu acordo já está fechado. Se precisar de algo mais, entre em "
+    "contato conosco.",
+}
 log = structlog.get_logger(__name__)
 
 
@@ -227,7 +237,8 @@ class TurnService:
                 AuditEvent(conv.id, trace_id, conv.turn, "message_after_close", closed, now)
             )
             fixed = {"action": "closed", "rule_ids": [], "explanation": "conversa já encerrada"}
-            return TurnResult(conv.id, CLOSED_REPLY, conv.phase, trace_id, fixed)
+            reply = CLOSED_REPLIES.get(conv.phase, CLOSED_REPLY)
+            return TurnResult(conv.id, reply, conv.phase, trace_id, fixed)
         debtor = await store.get_debtor(conv.debtor_id)
         assert debtor is not None
         history = await store.list_messages(conv.id)
@@ -245,6 +256,8 @@ class TurnService:
             decision = _r25("limite de turnos por conversa atingido", conv.phase)
         elif spent >= cap:
             decision = _r25("limite de custo por conversa atingido", conv.phase)
+        elif settings.negotiation_mode == "agent" and conv.phase in NEGOTIATING:
+            return await self._negotiate(store, conv, debtor, text, stored, trace_id, history)
         else:
             try:
                 async with asyncio.timeout(timeout):
@@ -312,41 +325,186 @@ class TurnService:
             if template_bad:
                 reply = SAFE_REPLY
             violations += template_bad
+        rows = self._usage(
+            interp_sink, trace_id, conv, now, "interpreter", attempts[-1], interp_id, attempts
+        )
+        rows += self._usage(
+            writer_sink, trace_id, conv, now, "writer", route("writer", settings).spec, writer_id
+        )
+        return await self._finish(
+            store, conv, trace_id, started, reply, violations, rows, _summary(decision),
+            handoff=decision.action == Action.HANDOFF, before_phase=before[0].phase,
+        )  # fmt: skip
+
+    def _usage(
+        self,
+        msgs: list[ModelMessage],
+        trace_id: str,
+        conv: Conversation,
+        now: Any,
+        component: str,
+        spec: str,
+        prompt: str,
+        specs: list[str] | None = None,
+    ) -> list[UsageRow]:
+        return usage_rows(
+            msgs, trace_id=trace_id, conversation_id=conv.id, turn=conv.turn,
+            component=component, model_spec=spec, prompt_id=prompt,
+            policy_version=self.policy.version, now=now, model_specs=specs,
+        )  # fmt: skip
+
+    async def _finish(
+        self,
+        store: Store,
+        conv: Conversation,
+        trace_id: str,
+        started: float,
+        reply: str,
+        violations: list[str],
+        rows: list[UsageRow],
+        decision: dict[str, Any],
+        *,
+        handoff: bool,
+        before_phase: Phase,
+    ) -> TurnResult:
+        now = self.clock.now()
         if violations:
             metrics.GUARDRAIL_BLOCKS.inc()
             payload = {"violations": violations}
             event = AuditEvent(conv.id, trace_id, conv.turn, "guardrail_blocked", payload, now)
             await store.add_event(event)
-
         await store.add_message(Message(conv.id, conv.turn, "agent", reply, trace_id, now, None))
-        rows: list[UsageRow] = []
-
-        def ledger(
-            msgs: list[ModelMessage],
-            component: str,
-            spec: str,
-            prompt: str,
-            specs: list[str] | None = None,
-        ) -> list[UsageRow]:
-            return usage_rows(
-                msgs, trace_id=trace_id, conversation_id=conv.id, turn=conv.turn,
-                component=component, model_spec=spec, prompt_id=prompt,
-                policy_version=self.policy.version, now=now, model_specs=specs,
-            )  # fmt: skip
-
-        rows += ledger(interp_sink, "interpreter", attempts[-1], interp_id, attempts)
-        writer_spec = route("writer", settings).spec
-        rows += ledger(writer_sink, "writer", writer_spec, writer_id)
         for row in rows:
             await store.add_usage(row)
         metrics.record_usage(rows)
-        if decision.action == Action.HANDOFF:
+        if handoff:
             metrics.HANDOFFS.inc()
-        if conv.outcome and before[0].phase != conv.phase:
+        if conv.outcome and before_phase != conv.phase:
             metrics.OUTCOMES.labels(conv.outcome.split(":")[0]).inc()
         latency = {"latency_ms": int((time.perf_counter() - started) * 1000)}
         await store.add_event(
             AuditEvent(conv.id, trace_id, conv.turn, "turn_completed", latency, now)
         )
         await store.save_conversation(conv)
-        return TurnResult(conv.id, reply, conv.phase, trace_id, _summary(decision))
+        return TurnResult(conv.id, reply, conv.phase, trace_id, decision)
+
+    async def _on_table(self, store: Store, conv: Conversation) -> dict[str, str]:
+        """What the assistant may quote without a tool: the options and the open proposal."""
+        facts = option_facts(conv.presented_options)
+        if p := await store.open_proposal(conv.id):
+            debts = await store.list_debts(conv.debtor_id)
+            today = local_now(self.clock).date()
+            state = build_state(conv, await self._debtor(store, conv), debts, p, self.policy,
+                                today, "")  # fmt: skip
+            facts["proposta_aberta"] = summary(p.option, list(state.quotes), p.first_due,
+                                               p.expires_at)  # fmt: skip
+        return facts
+
+    async def _debtor(self, store: Store, conv: Conversation) -> Any:
+        debtor = await store.get_debtor(conv.debtor_id)
+        assert debtor is not None
+        return debtor
+
+    async def _negotiate(
+        self,
+        store: Store,
+        conv: Conversation,
+        debtor: Any,
+        text: str,
+        stored: str,
+        trace_id: str,
+        history: list[Message],
+    ) -> TurnResult:
+        """The assistant converses and calls tools; each tool is one engine decision (D1)."""
+        started, now, settings, rt = (
+            time.perf_counter(),
+            self.clock.now(),
+            self.settings,
+            self.runtime,
+        )
+        prompt_id = load_prompt(
+            "negotiator", self.prompt_root, settings.prompt_negotiator_version,
+            agent_name=self.agent_name,
+        ).id  # fmt: skip
+        spec = route("negotiator", settings).spec
+        before = replace(conv), replace(debtor)
+        today = local_now(self.clock).date()
+        context = await self._on_table(store, conv)
+        decisions: list[tuple[Decision, dict[str, str]]] = []
+        broken: list[Exception] = []
+
+        async def run_tool(signals: Signals) -> dict[str, Any]:
+            if conv.phase in TERMINAL:  # handed off or closed earlier in this turn
+                return {"encerrada": True, "aviso": "conversa encerrada; só se despeça"}
+            open_proposal = await store.open_proposal(conv.id)
+            debts = await store.list_debts(debtor.id)
+            state = build_state(conv, debtor, debts, open_proposal, self.policy, today, text)
+            decision = decide(state, signals, self.policy, now)
+            ctx = TurnContext(
+                store, self.clock, self.payment, self.policy, conv, debtor, open_proposal,
+                trace_id, prompt_id, signals, spec, "negociador",
+            )  # fmt: skip
+            try:
+                extra = await apply(decision, ctx)
+            except Exception as exc:
+                broken.append(exc)
+                raise
+            decisions.append((decision, extra))
+            return {"acao": decision.action.value, "fatos": {**decision.facts, **extra},
+                    "fase": conv.phase.value}  # fmt: skip
+
+        sink: list[ModelMessage] = []
+        written: str | None = None
+        try:
+            async with asyncio.timeout(rt["turn_timeout_s"]):
+                result = await negotiate(
+                    text, conv.phase, context, history, settings,
+                    prompt_root=self.prompt_root, run_tool=run_tool, agent_name=self.agent_name,
+                    history_budget_tokens=rt.get("history_budget_tokens", HISTORY_BUDGET_TOKENS),
+                    model=self.models.get("negotiator"), sink=sink,
+                )  # fmt: skip
+            written = result.text
+        except Exception as exc:  # noqa: BLE001 - see below: R25 or the engine's own text
+            if broken or not decisions:  # a failed decision, or nothing decided: hand off
+                log.exception("negotiation_failed", trace_id=trace_id, conversation_id=conv.id)
+                await store.rollback()  # drops what this turn wrote
+                conv, debtor = replace(before[0]), replace(before[1])
+                decision = _r25(f"falha do negociador ({type(exc).__name__})", conv.phase)
+                ctx = TurnContext(
+                    store, self.clock, self.payment, self.policy, conv, debtor,
+                    await store.open_proposal(conv.id), trace_id, prompt_id,
+                    Signals(intent=Intent.OTHER), spec, decision.explanation,
+                )  # fmt: skip
+                decisions = [(decision, await apply(decision, ctx))]
+        await store.add_message(Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None))
+
+        facts = dict(context)
+        for decision, extra in decisions:
+            facts |= decision.facts | extra
+        last = decisions[-1] if decisions else None
+        proposal = next(((d, e) for d, e in decisions if d.action == Action.PROPOSE), None)
+        violations: list[str] = []
+        if proposal:  # the summary is fixed text (R18), like in the pipeline
+            reply = template_reply(*proposal)
+        else:
+            if written is not None:
+                violations = check_reply(written, facts, last[0].action if last else None)
+            if written is not None and not violations:
+                reply = written
+            else:
+                fallback = last or (Decision(Action.INFO, (), None, "", {}, context), {})
+                try:
+                    reply = template_reply(*fallback)
+                    bad = check_reply(reply, facts, fallback[0].action)
+                except Exception as exc:  # noqa: BLE001 - never leave the debtor without a reply
+                    bad = [f"template_error:{type(exc).__name__}"]
+                if bad:
+                    reply = SAFE_REPLY
+                violations += bad
+        rows = self._usage(sink, trace_id, conv, now, "negotiator", spec, prompt_id)
+        handoff = any(d.action in (Action.HANDOFF, Action.COUNTEROFFER) for d, _ in decisions)
+        return await self._finish(
+            store, conv, trace_id, started, reply, violations, rows,
+            _summary(last[0]) if last else CONVERSE, handoff=handoff,
+            before_phase=before[0].phase,
+        )  # fmt: skip

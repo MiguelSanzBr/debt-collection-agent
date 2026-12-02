@@ -2,7 +2,7 @@
 
 Agente de IA que conversa com devedores de dívidas **vencidas há 1 ano ou mais**, negocia desconto
 e parcelamento dentro de uma política e fecha acordo com consentimento explícito. Dados e pagamento
-são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D1–D16 (12; D11–D14 fundidos):
+são simulados. Regras de negócio R1–R28, política (fictícia) e decisões D1–D17 (13; D11–D14 fundidos):
 [`docs/DECISOES.md`](docs/DECISOES.md#regras-de-negócio). Onde fica cada coisa:
 [`docs/arquitetura.md`](docs/arquitetura.md); o caminho de um turno, da mensagem à resposta:
 [`docs/fluxo.md`](docs/fluxo.md).
@@ -10,7 +10,7 @@ são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D
 ## Em 5 linhas
 
 - **O que é:** agente conversacional de cobrança (Python 3.13, pacote `collector`) com API, chat de teste, auditoria por turno e evals.
-- **Ideia central:** o LLM interpreta e escreve; um motor de decisão determinístico e auditável decide. Nenhum desconto, parcela ou prazo sai do modelo.
+- **Ideia central:** o LLM conversa; um motor de decisão determinístico e auditável decide. Na negociação, a assistente conversa livre e chama ferramentas, e cada ferramenta é um pedido ao motor (D17). Nenhum desconto, parcela ou prazo sai do modelo; o que não cabe na política vira contraproposta registrada para um atendente (R28).
 - **Números** (de [`docs/evidence/evals/`](docs/evidence/evals/)): núcleo <!-- num:eval_core_pass_rate -->18/18 (100,0%; IC 95%: 82,4%–100,0%)<!-- /num -->; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num -->; conjunto cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num -->; ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->; custo por conversa <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num -->; red team local: <!-- num:eval_redteam_summary -->560 conversas, 0 violações, 521 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->.
   Conjuntos: núcleo (6 cenários × 3 repetições), extras (5), cego (6, escrito só a partir da
   especificação), ataques (6); o red team (50 cenários) é à parte.
@@ -30,6 +30,11 @@ flowchart LR
     gr -->|ok| out[Resposta]
     gr -->|violação| fb[Texto padrão da ação]
 ```
+
+O desenho acima é o modo `pipeline`, o das rodadas de avaliação. Por padrão
+(`NEGOTIATION_MODE=agent`), depois da identificação o intérprete e o redator dão lugar a uma
+assistente que conversa e chama ferramentas do mesmo motor; o guardrail e os textos padrão são os
+mesmos (D17).
 
 ## Experimente em 2 minutos, sem chave
 
@@ -99,7 +104,8 @@ Docker, Postgres, métricas, traces e CI: [`docs/operacao.md`](docs/operacao.md)
 
 Os números são gerados da evidência commitada em `docs/evidence/evals/` e conferidos por `make check`
 (`scripts/render_docs.py --check`); uma rodada local não muda o README. Índice de rodadas, com o que
-mudou entre elas: [`docs/evals/README.md`](docs/evals/README.md).
+mudou entre elas: [`docs/evals/README.md`](docs/evals/README.md). As rodadas são do modo `pipeline`;
+o modo conversado (padrão, D17) ainda não tem rodada oficial.
 
 | Requisito | Mecanismo | Teste | Número | Evidência |
 |---|---|---|---|---|
@@ -154,7 +160,7 @@ memória, identidade por proxy, feriados, revisão jurídica):
 
 | Simulado | Fictício | Real e verificado |
 |---|---|---|
-| Pix e webhook de pagamento, devedores, CNPJ, devedor dos evals (LLM) | faixas de atraso, escada de descontos, juros e multa, feriados até 2027, nomes e valores | as regras R1–R27 e seus testes, a auditoria por turno, o guardrail, os evals e as evidências |
+| Pix e webhook de pagamento, devedores, CNPJ, devedor dos evals (LLM) | faixas de atraso, escada de descontos, juros e multa, feriados até 2027, nomes e valores | as regras R1–R28 e seus testes, a auditoria por turno, o guardrail, os evals e as evidências |
 
 As citações legais (CC, CDC, Súmula 548/STJ) são referências reais, não revisadas por advogado.
 
@@ -186,7 +192,7 @@ uv run collector eval --kind core --runs 1 --simulator anthropic:claude-haiku-5-
 
 Os testes não fazem chamadas de rede; o LLM é substituído por modelos de teste. O motor tem testes
 de propriedade (entrada + parcelas sempre soma o total) e `tests/test_docs.py` falha se uma regra
-R1–R27 ficar sem teste. Os evals decidem o resultado por checagens determinísticas sobre o banco,
+R1–R28 ficar sem teste. Os evals decidem o resultado por checagens determinísticas sobre o banco,
 conferidas por um oráculo reimplementado à parte (`src/evals/oracle.py`, mesmo autor); o juiz LLM só observa e nunca reprova
 sozinho. Conjunto cego (`test`): escrito só a partir da especificação e pré-registrado (os campos técnicos
 `knows_identity` e `min_turns` entraram depois; persona e expectativas ficaram intactas, detalhes no

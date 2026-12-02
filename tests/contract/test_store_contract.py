@@ -261,3 +261,18 @@ async def test_fake_payment_returns_stable_code():
     code = await payment.create_charge("a1", Money(10_00), date(2026, 12, 10))
     assert code == await payment.create_charge("a1", Money(10_00), date(2026, 12, 10))
     assert code != await payment.create_charge("a2", Money(10_00), date(2026, 12, 10))
+
+
+async def test_rows_are_copied_on_write_and_on_read(store):
+    await seed(store, "c1")
+    event, decision = make_event("t1"), make_decision("t1")
+    await store.add_event(event)
+    await store.add_decision(decision)
+    event.payload["k"] = 99
+    decision.signals["s"] = 99
+    (stored,) = await store.list_events(trace_id="t1")
+    stored.payload["k"] = 42
+    (stored_decision,) = await store.list_decisions(trace_id="t1")
+    stored_decision.signals["s"] = 42
+    assert (await store.list_events(trace_id="t1"))[0].payload == make_event("t1").payload
+    assert (await store.list_decisions(trace_id="t1"))[0] == make_decision("t1")

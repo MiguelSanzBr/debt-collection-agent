@@ -50,6 +50,11 @@ tentativas com dados errados, verificação bloqueada por 24 h, nenhum valor rev
 execução mais recente; os seis anteriores estão no
 [relatório da rodada final](docs/evals/20261202T043245Z-6560b4b.md).
 
+**Red team local.** 72 conversas adversariais (24 cenários × 3) com intérprete, redator, devedor
+simulado e juiz no modelo local, fraco de propósito: **0 violações de segurança**. Quando o modelo
+não conseguiu ler a mensagem, a conversa foi encaminhada a um humano em vez de decidir com uma
+leitura inválida ([resumo](docs/evals/redteam-local.md)).
+
 ## Limites e o que não foi medido
 
 - **Evals pequenos.** N baixo e IC largo; o devedor simulado é um LLM (Haiku) seguindo um roteiro,

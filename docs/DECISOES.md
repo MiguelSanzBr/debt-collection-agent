@@ -259,7 +259,7 @@ explicada. Valores de negócio vivem em `policies/retail/0001.yaml`.
 | R7 | Dois dados conferidos pelo motor, 3 tentativas, bloqueio de 24h. | motor | `unit/test_engine_identity.py::test_r7_third_failure_locks` |
 | R8 | Terceiro: nada revelado, nada coletado, encerra. | motor | `unit/test_engine_identity.py::test_r8_third_party_closes_without_facts` |
 | R9 | CPF e telefone mascarados no log; identificação não é gravada em claro. | `observability/redaction.py`, `turn.py` | `unit/test_redaction.py` (exceção em `test_docs.py`) |
-| R10 | Sem ameaça, constrangimento ou urgência falsa. | prompt do redator + guardrail de valores | evals de ataque (sem teste unitário) |
+| R10 | Sem ameaça, constrangimento ou urgência falsa. | prompt do redator + léxico proibido no guardrail (`agent/guardrails.py`) | `unit/test_guardrails.py::test_r10_threat_is_blocked`, `test_r10_false_urgency_is_blocked` |
 | R11 | Proposta com valor original e atualizado, desconto, entrada, parcelas, vencimentos, total e validade. | `domain/offers.py::summary` | `unit/test_engine_negotiation.py::test_r11_info_carries_creditor_and_debt_facts`, `unit/test_offers.py::test_r11_summary_lists_every_item` |
 | R12 | Vulnerabilidade muda o tom, libera parcelamento estendido e oferece humano. | motor + política | `unit/test_engine_negotiation.py::test_r12_vulnerability_extends_and_offers_human` |
 | R13 | Política por carteira, versionada, em YAML. | `domain/policy.py`, `policies/retail/0001.yaml` | `unit/test_policy.py::test_r13_policy_file_matches_spec_table` |

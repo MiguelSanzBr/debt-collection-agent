@@ -119,7 +119,9 @@ def test_live_transcript_replies_pass_with_their_own_amounts_as_facts():
 
 
 def test_r10_threat_is_blocked():
-    assert check_reply("Se não pagar, vamos chamar a POLÍCIA.", {}) == ["threat_or_pressure:policia"]
+    assert check_reply("Se não pagar, vamos chamar a POLÍCIA.", {}) == [
+        "threat_or_pressure:policia"
+    ]
     assert check_reply("Isso pode dar prisao.", {}) == ["threat_or_pressure:prisao"]
     assert check_reply("Seus vizinhos vão saber.", {}) == ["threat_or_pressure:seus vizinhos"]
 

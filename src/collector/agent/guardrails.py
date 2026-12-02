@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from decimal import Decimal
 
 from collector.domain.engine import Action
@@ -41,6 +42,20 @@ def percents_in(text: str) -> set[Decimal]:
     return {Decimal(m.replace(",", ".")) for m in _PERCENT.findall(text)}
 
 
+# R10: threats, exposure and false urgency; lowercase, no accents (see `_plain`)
+_PRESSURE = re.compile(
+    r"\b(policia|prisao|cadeia|vamos te processar|processo criminal"
+    r"|seus vizinhos|sua familia vai saber|seu empregador"
+    r"|ultima chance|so hoje|hoje ou nunca|imediatamente ou)\b"
+)
+
+
+def _plain(text: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c)
+    )
+
+
 # action -> (fact key, regex whose group 1 is the text the reply must carry verbatim)
 _REQUIRED = {
     Action.PROPOSE: ("summary", re.compile(r"Total: (R\$ [\d.,]+)")),
@@ -62,4 +77,5 @@ def check_reply(text: str, facts: dict[str, str], action: Action | None = None) 
         [f"amount_without_source:{c}" for c in sorted(amounts_in(text) - amounts_in(source))]
         + [f"percent_without_source:{p}" for p in sorted(percents_in(text) - percents_in(source))]
         + _missing(text, facts, action)
+        + [f"threat_or_pressure:{m[1]}" for m in _PRESSURE.finditer(_plain(text))]
     )

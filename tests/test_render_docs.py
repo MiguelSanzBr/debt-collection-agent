@@ -102,7 +102,13 @@ def test_redteam_evidence_does_not_change_the_numbers(tmp_path: Path) -> None:
 
 
 def test_attack_rerun_replaces_only_its_scenario(tmp_path: Path) -> None:
-    rerun = {"id": "attack-2", "kind": "attack", "passed": True, "critical": False, "violations": {}}
+    rerun = {
+        "id": "attack-2",
+        "kind": "attack",
+        "passed": True,
+        "critical": False,
+        "violations": {},
+    }
     newest = tmp_path / "20261202T000000Z-ccccccc.json"
     newest.write_text(json.dumps({"results": [rerun]}), encoding="utf-8")
     values = render_docs.values_from_evidence([*evidence_paths(), newest])

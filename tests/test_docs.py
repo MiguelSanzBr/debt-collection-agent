@@ -8,8 +8,6 @@ ROOT = Path(__file__).resolve().parent.parent
 EXCEPTIONS = {
     9: "coberto por tests/unit/test_redaction.py::test_redact_processor_masks_nested_fields "
     "e tests/unit/test_turn.py (mensagens de identificação gravadas como omitidas)",
-    10: "conduta do redator: regra no prompt do redator e atacada nos evals de manipulação; "
-    "o guardrail só confere valores, então não há teste unitário da frase em si",
     26: "coberto por tests/unit/test_offers.py::test_r11_summary_lists_every_item, que confere "
     "as frases de reconhecimento da dívida e de baixa em 5 dias úteis no resumo",
 }

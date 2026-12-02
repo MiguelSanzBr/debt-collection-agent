@@ -17,13 +17,14 @@ from collector.domain.models import (
 from collector.domain.money import Money
 from collector.domain.offers import Option
 from collector.domain.phases import Phase
+from collector.domain.ports import PaymentPort, Store
 from tests.fakes import FakePayment, InMemoryStore
 
 NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
 
 
 @pytest.fixture(params=["memory"])
-def store(request):
+def store(request) -> Store:
     # a implementação SQL entra aqui como mais um parâmetro, sem mudar os testes
     return InMemoryStore()
 
@@ -122,7 +123,7 @@ async def test_usage_filter_by_conversation(store):
 
 
 async def test_fake_payment_returns_stable_code():
-    payment = FakePayment()
+    payment: PaymentPort = FakePayment()
     code = await payment.create_charge("a1", Money(10_00), date(2026, 12, 10))
     assert code == await payment.create_charge("a1", Money(10_00), date(2026, 12, 10))
     assert code != await payment.create_charge("a2", Money(10_00), date(2026, 12, 10))

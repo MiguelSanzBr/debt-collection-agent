@@ -114,6 +114,7 @@ def test_live_transcript_replies_pass_with_their_own_amounts_as_facts():
             facts = {
                 "amounts": " ".join(re.findall(r"R\$ [\d.]+,\d{2}", reply)),
                 "percents": " ".join(re.findall(r"\d+(?:[.,]\d+)?%", reply)),
+                "cnpj_dates": " ".join(re.findall(r"[\d./-]{8,}", reply)),
             }
             assert check_reply(reply, facts) == [], (path.name, reply)
 

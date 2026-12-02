@@ -1,57 +1,115 @@
-import { formatMs, formatUsd, paths, phaseLabel, timeline, usageTotals } from "./lib.mjs";
+import { formatMs, formatUsd, paths, phaseLabel, timeline, traceSummary } from "./lib.mjs";
 
 const api = paths(window.location.origin);
 const $ = (id) => document.getElementById(id);
-const rows = $("rows");
-const detail = $("detail");
+const REFRESH_MS = 5000;
+const LEVELS = { tool: "ok", phase: "running", turn: "ok", guardrail: "warn", event: "running" };
 
-async function request(url) {
+const state = { traces: [], selected: null, trace: null, timer: null };
+
+const make = (tag, className, text = "") =>
+  Object.assign(document.createElement(tag), { className, textContent: text });
+
+function setStatus(kind, text) {
+  $("flow-trace-status").className = `trace-status-pill trace-status-pill--${kind}`;
+  $("flow-trace-status").textContent = text;
+}
+
+async function getJson(url) {
   try {
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
-    $("error-banner").hidden = true;
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return await response.json();
   } catch (error) {
-    $("error-banner").textContent = `Falha ao consultar ${new URL(url).pathname}: ${error.message}`;
-    $("error-banner").hidden = false;
+    setStatus("error", "Erro de rede");
+    const message = `Falha ao consultar ${new URL(url).pathname}: ${error.message}`;
+    $("flow-canvas").replaceChildren(make("div", "flow-empty", message));
     throw error;
   }
 }
 
-const text = (tag, content) => Object.assign(document.createElement(tag), { textContent: content });
-
-async function showDetail(traceId) {
-  const { events, usage } = await request(api.trace(traceId));
-  const totals = usageTotals(usage);
-  const list = document.createElement("ol");
-  list.append(...timeline(events).map(({ title, detail: info }) => {
-    const item = document.createElement("li");
-    item.append(text("strong", title), text("span", info));
-    return item;
-  }));
-  detail.replaceChildren(text("h2", `Trace ${traceId}`),
-    text("p", `Tokens: ${totals.input} entrada, ${totals.output} saída, ${totals.cacheRead} cache lido, ` +
-      `${totals.cacheWrite} cache gravado. Custo ${formatUsd(totals.costUsd)}`), list);
-  history.replaceState(null, "", `?trace=${encodeURIComponent(traceId)}`);
+function renderList() {
+  const items = state.traces.map((t) => {
+    const button = make("button", "flow-trace-item flow-trace-item--ok");
+    button.type = "button";
+    button.classList.toggle("flow-trace-item--active", t.trace_id === state.selected);
+    const top = make("span", "flow-trace-item__top");
+    top.append(make("span", "flow-trace-item__path", `${t.conversation_id} · turno ${t.turn}`),
+      make("span", "badge badge--phase1", phaseLabel(t.phase)));
+    const meta = make("span", "flow-trace-item__meta");
+    meta.append(make("span", "", formatUsd(t.cost_usd)), make("span", "", formatMs(t.latency_ms)),
+      make("span", "", new Date(t.created_at).toLocaleTimeString("pt-BR")));
+    button.append(top, meta);
+    button.addEventListener("click", () => select(t.trace_id));
+    return button;
+  });
+  const empty = make("div", "flow-empty", "Nenhum trace ainda.");
+  $("flow-trace-list").replaceChildren(...(items.length ? items : [empty]));
 }
 
-async function load() {
-  const traces = await request(api.traces(50));
-  rows.replaceChildren(...traces.map((t) => {
-    const row = document.createElement("tr");
-    row.append(text("td", new Date(t.created_at).toLocaleString("pt-BR")), text("td", t.conversation_id),
-      text("td", t.turn), text("td", phaseLabel(t.phase)), text("td", formatUsd(t.cost_usd)),
-      text("td", formatMs(t.latency_ms)));
-    row.addEventListener("click", () => {
-      rows.querySelector(".active")?.classList.remove("active");
-      row.classList.add("active");
-      showDetail(t.trace_id).catch(() => {});
+function renderFlow() {
+  const { events } = state.trace;
+  const items = timeline(events).map((item, i) => {
+    const step = make("li", "flow-step");
+    const node = make("button", `flow-node flow-node--${LEVELS[item.kind]}`);
+    node.type = "button";
+    node.append(make("span", "flow-node__chip flow-node__chip--component", item.kind),
+      make("span", "flow-node__title", item.title));
+    if (item.detail) node.append(make("span", "flow-node__dur", item.detail));
+    node.addEventListener("click", () => {
+      document.querySelector(".flow-node--selected")?.classList.remove("flow-node--selected");
+      node.classList.add("flow-node--selected");
+      $("flow-detail-id").textContent = `#${i + 1}`;
+      $("flow-detail-json").textContent = JSON.stringify(events[i], null, 2);
     });
-    return row;
-  }));
+    step.append(node);
+    return step;
+  });
+  const pipeline = make("ol", "flow-pipeline");
+  pipeline.append(...items);
+  $("flow-canvas").replaceChildren(pipeline);
 }
 
-$("refresh").addEventListener("click", () => load().catch(() => {}));
-load().catch(() => {});
+async function select(traceId) {
+  state.selected = traceId;
+  renderList();
+  state.trace = await getJson(api.trace(traceId));
+  const row = state.traces.find((t) => t.trace_id === traceId);
+  $("flow-head-title").textContent = row ? `${row.conversation_id} · turno ${row.turn}` : traceId;
+  $("flow-head-sub").textContent = traceId;
+  $("flow-detail-id").textContent = "--";
+  $("flow-detail-json").textContent = "Clique em um nó do fluxo para ver os dados completos.";
+  setStatus("completed", "Carregado");
+  $("flow-copy-summary").disabled = false;
+  $("flow-copy-log").disabled = false;
+  history.replaceState(null, "", `?trace=${encodeURIComponent(traceId)}`);
+  renderFlow();
+}
+
+async function loadList() {
+  state.traces = await getJson(api.traces(50));
+  renderList();
+}
+
+async function copy(button, text, idle) {
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = "Copiado";
+  } catch {
+    button.textContent = "Falhou";
+  }
+  setTimeout(() => { button.textContent = idle; }, 1500);
+}
+
+$("flow-copy-summary").addEventListener("click", (e) =>
+  copy(e.currentTarget, traceSummary(state.trace), "Copiar resumo"));
+$("flow-copy-log").addEventListener("click", (e) =>
+  copy(e.currentTarget, JSON.stringify(state.trace, null, 2), "Copiar log"));
+$("flow-autorefresh").addEventListener("change", (e) => {
+  clearInterval(state.timer);
+  state.timer = e.target.checked ? setInterval(() => loadList().catch(() => {}), REFRESH_MS) : null;
+});
+
+loadList().catch(() => {});
 const initial = new URLSearchParams(window.location.search).get("trace");
-if (initial) showDetail(initial).catch(() => {});
+if (initial) select(initial).catch(() => {});

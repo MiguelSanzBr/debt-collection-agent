@@ -46,15 +46,22 @@ test("timeline renders one item per event kind", () => {
   const items = timeline([
     {
       kind: "tool:verify_identity",
-      payload: { args: { cpf: "123" }, result: { ok: false, reason: "cpf_mismatch", missing: ["birth_date"] } },
+      payload: {
+        args: { cpf: "123" },
+        result: { ok: false, reason: "cpf_mismatch", missing: ["birth_date"] },
+      },
     },
-    { kind: "tool:get_debt", payload: { args: {}, result: { ok: true, data: { total: "R$ 10,00" } } } },
+    {
+      kind: "tool:get_debt",
+      payload: { args: {}, result: { ok: true, data: { total: "R$ 10,00" } } },
+    },
     { kind: "phase_changed", payload: { from: "OPENING", to: "NEGOTIATION" } },
     { kind: "turn_completed", payload: { latency_ms: 1500 } },
     { kind: "guardrail_blocked", payload: { violations: ["promessa_indevida", "ameaça"] } },
     { kind: "algo_novo", payload: { a: 1 } },
   ]);
-  assert.deepEqual(items.map((i) => i.kind), ["tool", "tool", "phase", "turn", "guardrail", "event"]);
+  const kinds = items.map((i) => i.kind);
+  assert.deepEqual(kinds, ["tool", "tool", "phase", "turn", "guardrail", "event"]);
   assert.equal(items[0].title, "Ferramenta verify_identity");
   assert.match(items[0].detail, /"cpf":"123"/);
   assert.match(items[0].detail, /falhou: cpf_mismatch/);
@@ -70,11 +77,14 @@ test("timeline renders one item per event kind", () => {
 
 test("usageTotals sums rows and converts micro dollars", () => {
   const t = usageTotals([
-    { input_tokens: 100, output_tokens: 10, cache_read_tokens: 5, cache_write_tokens: 1, cost_micro_usd: 1500 },
-    { input_tokens: 50, output_tokens: 20, cache_read_tokens: 0, cache_write_tokens: 2, cost_micro_usd: 500 },
+    { input_tokens: 100, output_tokens: 10, cache_read_tokens: 5, cache_write_tokens: 1,
+      cost_micro_usd: 1500 },
+    { input_tokens: 50, output_tokens: 20, cache_read_tokens: 0, cache_write_tokens: 2,
+      cost_micro_usd: 500 },
   ]);
   assert.deepEqual(t, { input: 150, output: 30, cacheRead: 5, cacheWrite: 3, costUsd: 0.002 });
-  assert.deepEqual(usageTotals([]), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 });
+  const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 };
+  assert.deepEqual(usageTotals([]), zero);
 });
 
 const events = [
@@ -96,7 +106,8 @@ test("filterEvents keeps one category and all keeps everything", () => {
 test("shortcutTexts fills the identity line from the debtor", () => {
   const debtor = { birth_date: "1985-03-12", cpf_prefix: "123.456" };
   const shortcuts = shortcutTexts(debtor);
-  assert.deepEqual(shortcuts.map((s) => s.label).slice(0, 3), ["Sim, sou eu", "Nascimento e CPF", "Quanto eu devo?"]);
+  const labels = shortcuts.map((s) => s.label).slice(0, 3);
+  assert.deepEqual(labels, ["Sim, sou eu", "Nascimento e CPF", "Quanto eu devo?"]);
   assert.equal(shortcuts[1].text, "Nasci em 12/03/1985 e meu CPF começa com 123.456");
   assert.equal(shortcuts.length, 10);
   assert.equal(shortcuts.at(-1).text, "Não me procure mais");

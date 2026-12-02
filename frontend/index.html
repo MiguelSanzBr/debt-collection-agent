@@ -7,47 +7,199 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="error-banner" class="banner" role="alert" hidden></div>
-  <div class="shell">
-    <aside class="sidebar">
-      <h1>Chat de teste</h1>
-      <p class="muted">Converse como o devedor e inspecione cada turno.</p>
+  <div class="app-shell" aria-label="Ambiente de teste do agente de cobrança">
 
-      <label for="debtor-select">Devedor</label>
-      <select id="debtor-select"></select>
-      <p id="debtor-hint" class="muted"></p>
+    <aside class="sidebar" aria-label="Menu lateral de controle">
+      <header class="sidebar__header">
+        <div class="brand">
+          <div class="brand__icon-container">
+            <svg class="brand__svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </div>
+          <div>
+            <h1>Agente de cobrança</h1>
+            <p>Ambiente de teste</p>
+          </div>
+        </div>
+      </header>
 
-      <section class="panel" aria-label="Dados de teste">
-        <h2>Dados de teste</h2>
-        <dl>
-          <dt>Nascimento</dt><dd id="test-birth">-</dd>
-          <dt>Prefixo do CPF</dt><dd id="test-cpf">-</dd>
-        </dl>
+      <div class="new-chat-section">
+        <button class="new-chat-button" id="new-chat-button" type="button"
+                title="Abre uma conversa nova com o devedor selecionado, sem contexto anterior">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span class="new-chat-button__label">
+            <strong>Nova conversa</strong>
+            <small>contexto limpo (testa o 1º contato)</small>
+          </span>
+        </button>
+      </div>
+
+      <section class="debtor-section" aria-label="Devedor de teste">
+        <h3 class="sidebar-title">Devedor</h3>
+        <select id="debtor-select" class="agent-select"></select>
+        <p class="sidebar-subtitle" id="debtor-hint"></p>
+        <div class="dev-info-box">
+          <h4>Dados de teste</h4>
+          <p>Nascimento: <code id="test-birth">-</code></p>
+          <p>Prefixo do CPF: <code id="test-cpf">-</code></p>
+        </div>
+        <button class="dev-action-btn dev-action-btn--secondary" id="reseed-button" type="button">
+          Recriar dados
+        </button>
       </section>
 
-      <button id="new-chat" type="button" class="primary">Nova conversa</button>
-      <button id="reseed" type="button">Recriar dados</button>
-      <a href="/log" target="_blank" rel="noopener">Log de traces</a>
+      <section class="test-shortcuts" aria-label="Atalhos rápidos para testes">
+        <h3 class="sidebar-title">Falas do devedor</h3>
+        <p class="sidebar-subtitle">Clique para preencher a mensagem:</p>
+        <div class="shortcuts-grid" id="shortcuts"></div>
+      </section>
+
+      <section class="sessions-section">
+        <h3 class="sidebar-title">Conversas desta sessão</h3>
+        <nav class="conversation-list" id="conversation-list" aria-label="Conversas abertas"></nav>
+      </section>
+
+      <footer class="sidebar__footer">
+        <div class="status-indicator">
+          <span class="status-dot status-dot--online" aria-hidden="true"></span>
+          <span class="status-text">Sandbox ativo</span>
+        </div>
+        <div class="session-meta">API: <span id="session-api-url"></span></div>
+      </footer>
     </aside>
 
-    <main class="chat">
-      <header class="chat__header">
-        <strong id="chat-title">Nenhuma conversa</strong>
-        <span id="phase-badge" class="badge" hidden></span>
+    <section class="chat-panel" aria-label="Conversa com o agente de cobrança">
+      <header class="chat-header">
+        <div class="chat-header__identity">
+          <div class="avatar avatar--active-assistant" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+          </div>
+          <div>
+            <h2><span id="chat-title">Nenhuma conversa</span>
+              <span class="badge badge--phase1" id="phase-badge" hidden></span></h2>
+            <p id="assistant-status">Abra uma conversa para começar</p>
+          </div>
+        </div>
+        <div class="chat-header__actions">
+          <div class="connection-pill" id="connection-pill">
+            <div class="connection-ping"></div>
+            <span id="connection-text">Verificando API</span>
+          </div>
+        </div>
       </header>
-      <div id="messages" class="messages" aria-live="polite"></div>
-      <form id="composer" class="composer" autocomplete="off">
-        <input id="text" type="text" maxlength="2000" placeholder="Escreva como o devedor" disabled>
-        <button id="send" type="submit" class="primary" disabled>Enviar</button>
-      </form>
-    </main>
 
-    <aside class="trace">
-      <h2>Trace do último turno</h2>
-      <p id="trace-totals" class="muted">Nenhum turno ainda.</p>
-      <ol id="trace-list" class="timeline"></ol>
-      <a id="trace-link" href="/log" target="_blank" rel="noopener" hidden>Abrir no log</a>
-    </aside>
+      <div class="messages" id="messages" aria-live="polite" aria-label="Histórico de mensagens"></div>
+
+      <div class="error-banner" id="error-banner" role="alert" hidden></div>
+
+      <form class="composer" id="chat-form" autocomplete="off">
+        <div class="composer__input-wrapper">
+          <label class="composer__label">
+            <span class="sr-only">Mensagem do devedor</span>
+            <input id="message-input" type="text" placeholder="Escreva como o devedor..."
+                   maxlength="2000" required disabled>
+          </label>
+        </div>
+        <button class="send-button" id="send-button" type="submit" aria-label="Enviar mensagem"
+                title="Enviar mensagem" disabled>
+          <svg class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </form>
+    </section>
+
+    <section class="dev-panel" id="dev-panel" aria-label="Console de desenvolvimento">
+      <header class="dev-header">
+        <div class="dev-header__title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="4 17 10 11 4 5"/>
+            <line x1="12" y1="19" x2="20" y2="19"/>
+          </svg>
+          <h2>Console do desenvolvedor</h2>
+        </div>
+        <div class="dev-header__tabs">
+          <button class="dev-tab-btn dev-tab-btn--active" type="button" data-tab="trace">Trace</button>
+          <button class="dev-tab-btn" type="button" data-tab="api">API</button>
+          <button class="dev-tab-btn" type="button" data-tab="costs">Custos</button>
+        </div>
+      </header>
+
+      <div class="dev-panel__content">
+
+        <div class="dev-tab-content dev-tab-content--active" id="tab-trace">
+          <div class="tab-toolbar">
+            <span class="toolbar-title">Trace do último turno</span>
+            <span class="trace-status-pill trace-status-pill--idle" id="trace-status">Aguardando</span>
+            <a class="text-button text-button--accent" id="open-flow-link" href="/log" target="_blank" rel="noopener" hidden>Ver fluxo</a>
+          </div>
+          <p class="trace-totals" id="trace-totals"></p>
+          <div class="trace-filter-bar" id="trace-filters" aria-label="Filtros de evento"></div>
+          <div class="trace-layout">
+            <div class="log-viewer trace-timeline" id="log-viewer"></div>
+            <div class="trace-detail-panel">
+              <div class="api-payload-header">
+                <span>Detalhe do evento</span>
+                <span class="api-status-badge" id="trace-event-id">--</span>
+              </div>
+              <pre class="api-code-block trace-detail-code"><code id="trace-detail-json">{}</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="dev-tab-content" id="tab-api">
+          <div class="tab-toolbar">
+            <span class="toolbar-title">Última chamada HTTP</span>
+            <span class="api-method-badge" id="api-method">Nenhuma</span>
+          </div>
+          <div class="api-explorer">
+            <div class="api-field">
+              <span class="api-field-label">URL:</span>
+              <code class="api-endpoint-url" id="api-url">Aguardando requisição...</code>
+            </div>
+            <div class="api-payload-section">
+              <div class="api-payload-header"><span>Requisição (JSON)</span></div>
+              <pre class="api-code-block"><code id="api-request-payload">{}</code></pre>
+            </div>
+            <div class="api-payload-section">
+              <div class="api-payload-header">
+                <span>Resposta (JSON)</span>
+                <span class="api-status-badge" id="api-status-code">--</span>
+              </div>
+              <pre class="api-code-block"><code id="api-response-payload">{}</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="dev-tab-content" id="tab-costs">
+          <div class="tab-toolbar">
+            <span class="toolbar-title">Custos</span>
+            <select id="costs-group" class="agent-select" aria-label="Agrupar custos por">
+              <option value="model">Por modelo</option>
+              <option value="prompt">Por prompt</option>
+              <option value="conversation">Por conversa</option>
+              <option value="outcome">Por desfecho</option>
+            </select>
+            <button class="text-button text-button--accent" id="costs-reload" type="button">Atualizar</button>
+          </div>
+          <table class="costs-table">
+            <thead>
+              <tr><th>Chave</th><th>Chamadas</th><th>Entrada</th><th>Saída</th><th>Custo</th></tr>
+            </thead>
+            <tbody id="costs-body"></tbody>
+          </table>
+        </div>
+
+      </div>
+    </section>
   </div>
   <script type="module" src="app.mjs"></script>
 </body>

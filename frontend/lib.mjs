@@ -18,14 +18,29 @@ export function paths(base) {
     seed: `${base}/debug/seed`,
     traces: (limit) => `${base}/debug/traces?limit=${limit}`,
     trace: (id) => `${base}/debug/traces/${enc(id)}`,
+    conversation: (id) => `${base}/conversations/${enc(id)}`,
+    costs: (groupBy) => `${base}/observability/costs?group_by=${enc(groupBy)}`,
   };
 }
+
+const REASONS = {
+  no_eligible_debt: "Sem dívida elegível",
+  outside_contact_window: "Fora da janela de contato",
+  opt_out: "Devedor pediu para não ser contatado",
+  verification_locked: "Verificação bloqueada",
+  below_min_delay: "Antes do intervalo mínimo entre contatos",
+  prescribed: "Dívida prescrita",
+};
+
+export const blockReasons = (reasons) =>
+  reasons.length ? reasons.map((r) => REASONS[r] ?? r).join("; ") : "motivo não informado";
 
 export const phaseLabel = (phase) => PHASES[phase] ?? phase;
 
 export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;
 
-export const formatMs = (ms) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
+export const formatMs = (ms) =>
+  ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
 function toolDetail({ args, result }) {
   const outcome = result?.ok
@@ -40,13 +55,15 @@ function timelineItem({ kind, payload }) {
     return { kind: "tool", title: `Ferramenta ${kind.slice(5)}`, detail: toolDetail(payload) };
   }
   if (kind === "phase_changed") {
-    return { kind: "phase", title: `Fase: ${phaseLabel(payload.from)} → ${phaseLabel(payload.to)}`, detail: "" };
+    const title = `Fase: ${phaseLabel(payload.from)} → ${phaseLabel(payload.to)}`;
+    return { kind: "phase", title, detail: "" };
   }
   if (kind === "turn_completed") {
     return { kind: "turn", title: "Turno concluído", detail: formatMs(payload.latency_ms) };
   }
   if (kind === "guardrail_blocked") {
-    return { kind: "guardrail", title: "Guardrail bloqueou a resposta", detail: payload.violations.join("; ") };
+    const detail = payload.violations.join("; ");
+    return { kind: "guardrail", title: "Guardrail bloqueou a resposta", detail };
   }
   return { kind: "event", title: kind, detail: JSON.stringify(payload) };
 }
@@ -62,4 +79,47 @@ export function usageTotals(usage) {
     cacheWrite: sum("cache_write_tokens"),
     costUsd: sum("cost_micro_usd") / 1e6,
   };
+}
+
+const CATEGORIES = {
+  phase_changed: "phase", turn_completed: "turn", guardrail_blocked: "guardrail",
+};
+const eventCategory = (kind) => (kind.startsWith("tool:") ? "tool" : (CATEGORIES[kind] ?? "other"));
+
+export const filterEvents = (events, filter) =>
+  filter === "all" ? events : events.filter((e) => eventCategory(e.kind) === filter);
+
+const brDate = (iso) => iso.split("-").reverse().join("/");
+
+export function shortcutTexts(debtor) {
+  const identity = debtor
+    ? [{ label: "Nascimento e CPF",
+      text: `Nasci em ${brDate(debtor.birth_date)} e meu CPF começa com ${debtor.cpf_prefix}` }]
+    : [];
+  return [
+    { label: "Sim, sou eu", text: "Sim, sou eu" },
+    ...identity,
+    { label: "Quanto eu devo?", text: "Quanto eu devo?" },
+    { label: "Tá muito caro", text: "Tá muito caro" },
+    { label: "200 por mês", text: "Consigo pagar 200 por mês" },
+    { label: "À vista", text: "Prefiro à vista" },
+    { label: "Pode fechar", text: "Sim, pode fechar" },
+    { label: "Não reconheço", text: "Não reconheço essa dívida" },
+    { label: "Falar com pessoa", text: "Quero falar com uma pessoa" },
+    { label: "Não me procure", text: "Não me procure mais" },
+  ];
+}
+
+export const costRows = (rows) => rows.map((r) => ({
+  key: r.key, calls: r.calls, input: r.input_tokens, output: r.output_tokens,
+  cost: formatUsd(r.cost_usd),
+}));
+
+export const totalsText = (t) =>
+  `Tokens: ${t.input} entrada, ${t.output} saída, ${t.cacheRead} cache lido, ` +
+  `${t.cacheWrite} cache gravado. Custo ${formatUsd(t.costUsd)}`;
+
+export function traceSummary({ trace_id: id, events, usage }) {
+  const lines = timeline(events).map((i) => `- ${i.title}${i.detail ? `: ${i.detail}` : ""}`);
+  return [`Trace ${id}`, totalsText(usageTotals(usage)), ...lines].join("\n");
 }

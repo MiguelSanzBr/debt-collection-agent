@@ -1,0 +1,259 @@
+import asyncio
+import secrets
+import time
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from pydantic_ai.messages import ModelMessage
+from pydantic_ai.models import Model
+
+from collector.agent.guardrails import check_reply
+from collector.agent.interpreter import InterpretError, InterpretResult, interpret
+from collector.agent.replies import template_reply
+from collector.agent.writer import WriteResult, write_reply
+from collector.application.actions import TurnContext, apply, build_state
+from collector.domain.clock import Clock, local_now
+from collector.domain.eligibility import opening_reasons
+from collector.domain.engine import Action, Decision, _option_facts, decide
+from collector.domain.models import AuditEvent, Conversation, Message, UsageRow
+from collector.domain.phases import TERMINAL, Phase, Trigger, transition
+from collector.domain.policy import Policy
+from collector.domain.ports import PaymentPort, Store
+from collector.domain.signals import Intent, Signals
+from collector.observability.usage import usage_rows
+from collector.prompts import load_prompt
+from collector.settings import Settings
+
+CLOSED_REPLY = "Esta conversa foi encerrada. Se precisar de algo mais, entre em contato conosco."
+
+
+@dataclass(frozen=True)
+class TurnResult:
+    conversation_id: str
+    reply: str
+    phase: Phase
+    trace_id: str
+    decision: dict[str, Any]
+
+
+def _summary(decision: Decision) -> dict[str, Any]:
+    return {
+        "action": decision.action.value,
+        "rule_ids": list(decision.rule_ids),
+        "explanation": decision.explanation,
+    }
+
+
+def _r25(reason: str, phase: Phase) -> Decision:
+    return Decision(
+        Action.HANDOFF,
+        ("R25",),
+        Trigger.HUMAN_REQUESTED,
+        f"R25: {reason}; transfere para um atendente",
+        {"phase": phase.value, "reason": reason},
+        {},
+    )
+
+
+class TurnService:
+    def __init__(
+        self,
+        store_factory: Callable[[], AbstractAsyncContextManager[Store]],
+        clock: Clock,
+        payment: PaymentPort,
+        policy: Policy,
+        settings: Settings,
+        targets: dict[str, Any],
+        prompt_root: Path,
+        agent_name: str = "Ana",
+        models: dict[str, Model] | None = None,
+    ) -> None:
+        self.store_factory = store_factory
+        self.clock = clock
+        self.payment = payment
+        self.policy = policy
+        self.settings = settings
+        self.runtime = targets["runtime"]
+        self.prompt_root = prompt_root
+        self.agent_name = agent_name
+        self.models = models or {}
+        # shortcut: lock em memória, vale para 1 processo; trocar por lock no banco se escalar
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    async def open(self, debtor_id: str) -> TurnResult | list[str]:
+        async with self.store_factory() as store:
+            try:
+                result = await self._open(store, debtor_id)
+                if isinstance(result, TurnResult):
+                    await store.commit()
+                return result
+            except BaseException:
+                await store.rollback()
+                raise
+
+    async def _open(self, store: Store, debtor_id: str) -> TurnResult | list[str]:
+        debtor = await store.get_debtor(debtor_id)
+        if debtor is None:
+            return ["debtor_not_found"]
+        now = local_now(self.clock)
+        due_dates = [d.due_date for d in await store.list_debts(debtor_id) if d.status == "open"]
+        reasons = opening_reasons(due_dates, debtor.opted_out, now, self.policy)
+        if debtor.locked_until and debtor.locked_until > now:
+            reasons.append("verification_locked")
+        if reasons:
+            return reasons
+        prompt = load_prompt(
+            "opening",
+            self.prompt_root,
+            agent_name=self.agent_name,
+            debtor_first_name=debtor.first_name,
+        )
+        trace_id = secrets.token_hex(16)
+        phase = transition(Phase.OPENING, Trigger.OPENED)
+        conv = Conversation(uuid4().hex, debtor_id, phase, 0, 0, 0, 0, (), False, None, now, None)
+        await store.save_conversation(conv)
+        await store.add_message(Message(conv.id, 0, "agent", prompt.text, trace_id, now, None))
+        payload = {"from": Phase.OPENING.value, "to": phase.value}
+        await store.add_event(AuditEvent(conv.id, trace_id, 0, "phase_changed", payload, now))
+        decision = {
+            "action": "OPEN",
+            "rule_ids": ["R5", "R6"],
+            "explanation": "R5/R6: dívida elegível e dentro da janela de contato; abre a conversa",
+        }
+        return TurnResult(conv.id, prompt.text, phase, trace_id, decision)
+
+    async def handle(self, conversation_id: str, text: str) -> TurnResult:
+        lock = self._locks.setdefault(conversation_id, asyncio.Lock())
+        async with lock, self.store_factory() as store:
+            try:
+                result = await self._handle(store, conversation_id, text)
+                await store.commit()
+                return result
+            except BaseException:
+                await store.rollback()
+                raise
+
+    async def _context(self, store: Store, conv: Conversation) -> str:
+        lines = [
+            f"opção {k.split(':', 1)[1]}: {v}"
+            for k, v in _option_facts(conv.presented_options).items()
+        ]
+        if proposal := await store.open_proposal(conv.id):
+            option = next(iter(_option_facts((proposal.option,)).values()))
+            lines.append(
+                f"proposta aberta: {option}; primeiro vencimento {proposal.first_due:%d/%m/%Y}"
+            )
+        decisions = await store.list_decisions(conv.id)
+        if decisions:
+            lines += [
+                f"{k}: sim" for k in ("offer_human", "offer_callback") if k in decisions[-1].facts
+            ]
+        return "\n".join(lines)
+
+    def _ids(self) -> tuple[str, str]:
+        s = self.settings
+        interp = load_prompt("interpreter", self.prompt_root, s.prompt_interpreter_version)
+        writ = load_prompt("writer", self.prompt_root, s.prompt_writer_version)
+        return interp.id, writ.id
+
+    async def _handle(self, store: Store, conversation_id: str, text: str) -> TurnResult:
+        started = time.perf_counter()
+        conv = await store.get_conversation(conversation_id)
+        if conv is None:
+            raise KeyError(conversation_id)
+        trace_id = secrets.token_hex(16)
+        if conv.phase in TERMINAL:
+            fixed = {"action": "closed", "rule_ids": [], "explanation": "conversa já encerrada"}
+            return TurnResult(conv.id, CLOSED_REPLY, conv.phase, trace_id, fixed)
+        debtor = await store.get_debtor(conv.debtor_id)
+        assert debtor is not None
+        now, rt, settings = self.clock.now(), self.runtime, self.settings
+        history = await store.list_messages(conv.id)
+        conv.turn += 1
+        await store.add_message(Message(conv.id, conv.turn, "debtor", text, trace_id, now, None))
+        interp_id, writer_id = self._ids()
+        timeout = rt["turn_timeout_s"]
+
+        spent = sum(u.cost_micro_usd for u in await store.list_usage(conversation_id=conv.id))
+        cap = round(rt["max_cost_usd_per_conversation"] * 1_000_000)
+        result: InterpretResult | None = None
+        failed_messages: list[ModelMessage] = []
+        failed_attempts: list[str] = []
+        if conv.turn > rt["max_turns_per_conversation"]:
+            decision = _r25("limite de turnos por conversa atingido", conv.phase)
+        elif spent >= cap:
+            decision = _r25("limite de custo por conversa atingido", conv.phase)
+        else:
+            try:
+                async with asyncio.timeout(timeout):
+                    result = await interpret(
+                        text, conv.phase, await self._context(store, conv), settings,
+                        model=self.models.get("interpreter"),
+                    )  # fmt: skip
+            except Exception as exc:  # noqa: BLE001 - any provider failure hands off
+                if isinstance(exc, InterpretError):
+                    failed_messages, failed_attempts = exc.messages, exc.attempts
+                decision = _r25(f"falha do intérprete ({type(exc).__name__})", conv.phase)
+        signals = result.signals if result else Signals(intent=Intent.OTHER)
+        open_proposal = await store.open_proposal(conv.id)
+        if result:
+            today = local_now(self.clock).date()
+            debts = await store.list_debts(debtor.id)
+            state = build_state(conv, debtor, debts, open_proposal, self.policy, today, text)
+            decision = decide(state, signals, self.policy, now)
+        ctx = TurnContext(
+            store, self.clock, self.payment, self.policy, conv, debtor, open_proposal, trace_id,
+            writer_id, signals, result.model_spec if result else "",
+            result.note if result else decision.explanation,
+        )  # fmt: skip
+        extra = await apply(decision, ctx)
+
+        write: WriteResult | None = None
+        if result:
+            try:
+                async with asyncio.timeout(timeout):
+                    write = await write_reply(
+                        decision, extra, history, text, settings, model=self.models.get("writer")
+                    )
+            except Exception:  # noqa: BLE001 - the template is the safe fallback
+                write = None
+        reply = write.text if write else template_reply(decision, extra)
+        facts = {**decision.facts, **extra}
+        if violations := check_reply(reply, facts):
+            reply = template_reply(decision, extra)
+            payload = {"violations": violations}
+            event = AuditEvent(conv.id, trace_id, conv.turn, "guardrail_blocked", payload, now)
+            await store.add_event(event)
+
+        await store.add_message(Message(conv.id, conv.turn, "agent", reply, trace_id, now, None))
+        rows: list[UsageRow] = []
+
+        def ledger(msgs: list[ModelMessage], component: str, spec: str, prompt: str, specs=None):
+            return usage_rows(
+                msgs, trace_id=trace_id, conversation_id=conv.id, turn=conv.turn,
+                component=component, model_spec=spec, prompt_id=prompt,
+                policy_version=self.policy.version, now=now, model_specs=specs,
+            )  # fmt: skip
+
+        if result:
+            rows += ledger(
+                result.messages, "interpreter", result.model_spec, interp_id, result.attempts
+            )
+        elif failed_messages:
+            rows += ledger(
+                failed_messages, "interpreter", failed_attempts[-1], interp_id, failed_attempts
+            )
+        if write:
+            rows += ledger(write.messages, "writer", write.model_spec, writer_id)
+        for row in rows:
+            await store.add_usage(row)
+        latency = {"latency_ms": int((time.perf_counter() - started) * 1000)}
+        await store.add_event(
+            AuditEvent(conv.id, trace_id, conv.turn, "turn_completed", latency, now)
+        )
+        await store.save_conversation(conv)
+        return TurnResult(conv.id, reply, conv.phase, trace_id, _summary(decision))

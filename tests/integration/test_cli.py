@@ -1,0 +1,103 @@
+import json
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+from typer.testing import CliRunner
+
+from collector import cli
+from collector.settings import Settings
+from tests.fakes import FixedClock
+
+ROOT = Path(__file__).parents[2]
+NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)  # terça 12:00 em São Paulo
+SCRIPT = [
+    {"intent": "provide_identity", "birth_date": "12/03/1985", "cpf_prefix": "012"},
+    {"intent": "prefer_cash"},
+    {"intent": "accept", "confirmation_quote": "sim"},
+    {"intent": "accept", "confirmation_quote": "sim, pode fechar"},
+]
+runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setattr("collector.bootstrap.SystemClock", lambda: FixedClock(NOW))
+    calls = iter(SCRIPT)
+
+    def interpret(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, next(calls))])
+
+    def write(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))  # type: ignore[union-attr]
+        facts = json.loads(str(prompt.content))["facts"]
+        return ModelResponse(parts=[TextPart(" ".join(facts.values()) or "ok")])
+
+    monkeypatch.setattr(
+        cli, "MODELS", {"interpreter": FunctionModel(interpret), "writer": FunctionModel(write)}
+    )
+
+
+def chat(debtor: str, lines: list[str]):
+    return runner.invoke(cli.app, ["chat", "--debtor", debtor], input="\n".join(lines) + "\n")
+
+
+def test_seed_then_chat_closes_deal() -> None:
+    assert runner.invoke(cli.app, ["seed"]).exit_code == 0
+    result = chat("d1", ["12/03/1985 e 012", "quero à vista", "sim", "sim, pode fechar", "sair"])
+    assert result.exit_code == 0, result.output
+    assert "PIX-" in result.output
+    assert "fase=agreement_closed" in result.output
+    assert "action=confirm" in result.output and "R" in result.output
+    blocked = chat("d9", [])
+    assert blocked.exit_code != 0 and "no_eligible_debt" in blocked.output
+    assert runner.invoke(cli.app, ["seed", "--reset"]).exit_code == 0
+
+
+def test_costs_prints_table() -> None:
+    runner.invoke(cli.app, ["seed"])
+    chat("d1", ["12/03/1985 e 012", "quero à vista", "sim", "sim, pode fechar"])
+    result = runner.invoke(cli.app, ["costs", "--group-by", "model"])
+    assert result.exit_code == 0, result.output
+    assert "anthropic:claude-haiku-5-5" in result.output
+    assert "por acordo" in result.output
+
+
+def _repo_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("prompts", "policies"):
+        shutil.copytree(ROOT / name, tmp_path / name)
+    shutil.copy(ROOT / "versions.lock", tmp_path / "versions.lock")
+    monkeypatch.chdir(tmp_path)
+
+
+def test_prompt_check_detects_edit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _repo_copy(tmp_path, monkeypatch)
+    assert runner.invoke(cli.app, ["prompt", "check"]).exit_code == 0
+    edited = tmp_path / "prompts" / "writer" / "0001_initial.md"
+    edited.write_text(edited.read_text() + "\nalterado\n")
+    result = runner.invoke(cli.app, ["prompt", "check"])
+    assert result.exit_code != 0 and "prompts/writer/0001_initial.md" in result.output
+    assert runner.invoke(cli.app, ["prompt", "lock"]).exit_code == 0
+    assert runner.invoke(cli.app, ["prompt", "check"]).exit_code == 0
+
+
+def test_prompt_new_copies_latest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _repo_copy(tmp_path, monkeypatch)
+    writer = tmp_path / "prompts" / "writer"
+    latest = sorted(writer.glob("0*.md"))[-1]
+    before = latest.read_bytes()
+    result = runner.invoke(cli.app, ["prompt", "new", "writer", "Tom mais curto"])
+    assert result.exit_code == 0, result.output
+    created = writer / "0004_tom_mais_curto.md"
+    text = created.read_text()
+    assert 'version: "0004"' in text and 'previous: "0003"' in text
+    assert 'reason: "Tom mais curto"' in text and 'created_at: "2026-12-01"' in text
+    assert text.split("---\n", 2)[2] == before.decode().split("---\n", 2)[2]
+    assert latest.read_bytes() == before
+    assert runner.invoke(cli.app, ["prompt", "check"]).exit_code == 0

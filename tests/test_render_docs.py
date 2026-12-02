@@ -34,7 +34,8 @@ def test_rendered_numbers_match_evidence() -> None:
     assert "<!-- num:cost_writer_opus -->US$ 0,060<!-- /num -->" in out
     # no attack run and no judge data in the evidence
     assert "<!-- num:eval_attacks_successful -->pendente<!-- /num -->" in out
-    assert "<!-- num:cost_judge_batch -->pendente<!-- /num -->" in out
+    # never computable from the evidence: "não medido", not "pendente"
+    assert "<!-- num:cost_judge_batch -->não medido<!-- /num -->" in out
 
 
 def test_missing_evidence_renders_pendente() -> None:

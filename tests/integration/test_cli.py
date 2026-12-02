@@ -165,6 +165,7 @@ def test_offset_moves_turn_into_contact_window(monkeypatch: pytest.MonkeyPatch) 
     runner.invoke(cli.app, ["seed"])
     blocked = chat("d1", [])
     assert blocked.exit_code != 0 and "outside_contact_window" in blocked.output
+    assert "CLOCK_OFFSET_HOURS" in blocked.output  # the hint, as for an open conversation
     monkeypatch.setenv("CLOCK_OFFSET_HOURS", "-12")
     assert chat("d1", ["sair"]).exit_code == 0
 
@@ -183,3 +184,12 @@ def test_eval_with_no_scenarios_writes_no_report(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(cli, "load_scenarios", lambda kind=None: [])
     result = runner.invoke(cli.app, ["eval", "--kind", "test"])
     assert result.exit_code == 0 and "nenhum relatório" in result.output
+
+
+def test_every_command_silences_the_pydantic_ai_banner(monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    monkeypatch.setenv("PYDANTIC_AI_NO_BANNER", "tmp")
+    monkeypatch.delenv("PYDANTIC_AI_NO_BANNER")
+    assert runner.invoke(cli.app, ["costs"]).exit_code == 0
+    assert os.environ["PYDANTIC_AI_NO_BANNER"] == "1"

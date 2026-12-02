@@ -38,6 +38,7 @@ def test_build_requests_one_per_conversation() -> None:
     assert [r["custom_id"] for r in reqs] == ["a", "b"]
     p = reqs[0]["params"]
     assert p["model"] == "claude-haiku-5-5" and "JULGUE" in p["system"]
+    assert p["max_tokens"] == 4096  # 1024 cut 2 of 18 real verdicts mid-JSON
     assert "conduct_ok" in p["system"] and "oi" in p["messages"][0]["content"]
 
 

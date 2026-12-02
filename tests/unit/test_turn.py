@@ -572,3 +572,13 @@ async def test_missing_history_budget_still_calls_writer(settings):
     cid = await opened(service)
     await service.handle(cid, "12/03/1985 012")
     assert calls
+
+
+async def test_prompt_ids_are_resolved_once_per_turn(settings, monkeypatch):
+    service, _ = await make(settings, {"interpreter": interpreter(IDENTITY), "writer": writer()})
+    cid = await opened(service)
+    calls: list[int] = []
+    real = service._ids
+    monkeypatch.setattr(service, "_ids", lambda: calls.append(1) or real())
+    await service.handle(cid, "12/03/1985 012")
+    assert len(calls) == 1

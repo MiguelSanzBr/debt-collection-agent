@@ -255,6 +255,19 @@ def test_r19_confirm_carries_the_summary_without_the_proposal_validity():
     assert "Válida até" in propose.facts["summary"] and "Válida até" in template_reply(propose, {})
 
 
+def test_r19_cash_confirmation_says_cash_not_down_payment():
+    cash = OpenProposal("p0", _opts()[0], date(2026, 12, 4), 2, NOW + timedelta(hours=10))
+    state = replace(AWAIT, open_proposal=cash, last_debtor_message="sim")
+    d = run(Intent.ACCEPT, state, confirmation_quote="sim")
+    assert d.action == Action.CONFIRM and d.facts["payment"] == "à vista"
+    reply = template_reply(d, {"pix_code": "PIX-1"})
+    assert f"Pagamento à vista de {_opts()[0].total}, com vencimento em 04/12/2026" in reply
+    assert "Entrada" not in reply
+    inst = run(Intent.ACCEPT, replace(AWAIT, last_debtor_message="sim"), confirmation_quote="sim")
+    assert inst.facts["payment"] == "parcelado"
+    assert "Entrada de R$ 190,00, com primeiro vencimento" in template_reply(inst, {})
+
+
 def test_r19_confirm_requires_literal_quote():
     msg = "Sim, pode ser!  Fechado."
     state = replace(AWAIT, last_debtor_message=msg)

@@ -77,7 +77,13 @@ async def test_writer_receives_only_decision_facts(settings):
     now = datetime(2026, 12, 2, tzinfo=UTC)
     history = [Message("c", i, "debtor", f"msg {i}", "t", now, None) for i in range(8)]
     r = await write_reply(
-        decision, {"agent_name": "Ana"}, history, "quanto fica?", settings, model=FunctionModel(fn)
+        decision,
+        {"agent_name": "Ana"},
+        history,
+        "quanto fica?",
+        settings,
+        prompt_root=ROOT,
+        model=FunctionModel(fn),
     )
     payload = json.loads(sent[0])
     assert payload["action"] == "present_options"
@@ -136,7 +142,13 @@ async def test_writer_rejects_empty_output(settings):
 
     with pytest.raises(ValueError, match="vazi"):
         await write_reply(
-            _decision(Action.INFO, {}), {}, [], "oi", settings, model=FunctionModel(fn)
+            _decision(Action.INFO, {}),
+            {},
+            [],
+            "oi",
+            settings,
+            prompt_root=ROOT,
+            model=FunctionModel(fn),
         )
 
 

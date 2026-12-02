@@ -1,5 +1,6 @@
 import asyncio
 import json
+import shutil
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -20,6 +21,7 @@ from tests.fakes import FakePayment, FixedClock, InMemoryStore
 
 ROOT = Path(__file__).parents[2]
 P = load_policy(ROOT / "policies" / "retail" / "0001.yaml")
+PROMPTS = ROOT / "prompts"
 NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)  # terça 12:00 em São Paulo
 TARGETS = {
     "runtime": {
@@ -81,7 +83,7 @@ class ExplodingUsageStore(InMemoryStore):
         raise RuntimeError("disco cheio")
 
 
-async def make(settings, models, store=None, targets=TARGETS, payment=None):
+async def make(settings, models, store=None, targets=TARGETS, payment=None, prompts=PROMPTS):
     store = store or InMemoryStore()
     await seed(store, NOW.date())
 
@@ -90,8 +92,8 @@ async def make(settings, models, store=None, targets=TARGETS, payment=None):
         yield store
 
     service = TurnService(
-        factory, FixedClock(NOW), payment or FakePayment(), P, settings, targets,
-        ROOT / "prompts", models=models,
+        factory, FixedClock(NOW), payment or FakePayment(), P, settings, targets, prompts,
+        models=models,
     )  # fmt: skip
     return service, store
 
@@ -185,15 +187,17 @@ async def test_one_decision_row_and_ledger_rows_per_turn(settings):
     assert store.conversations[cid].turn == 1
 
 
-async def test_closed_conversation_gets_fixed_reply_without_llm(settings):
+async def test_closed_conversation_gets_fixed_reply_without_llm_and_keeps_the_message(settings):
     service, store = await make(settings, {"interpreter": FunctionModel(boom)})
     cid = await opened(service)
-    conv = store.conversations[cid]
-    conv.phase = Phase.AGREEMENT_CLOSED
-    before = len(store.messages)
-    r = await service.handle(cid, "oi?")
-    assert "encerrada" in r.reply and r.phase == Phase.AGREEMENT_CLOSED
-    assert store.conversations[cid].turn == 0 and len(store.messages) == before
+    store.conversations[cid].phase = Phase.CLOSED
+    r = await service.handle(cid, "não me liguem mais")
+    assert "encerrada" in r.reply and r.phase == Phase.CLOSED
+    assert store.conversations[cid].turn == 0 and not store.usage and not store.decisions
+    last = store.messages[-1]
+    assert (last.role, last.content, last.trace_id) == ("debtor", "não me liguem mais", r.trace_id)
+    (event,) = await store.list_events(trace_id=r.trace_id)
+    assert (event.kind, event.payload) == ("message_after_close", {"phase": "closed"})
 
 
 async def test_unknown_conversation_raises(settings):
@@ -479,3 +483,27 @@ async def test_offer_accepted_after_midnight_is_recalculated(settings):
     assert r.decision["action"] == "present_options" and r.phase == Phase.NEGOTIATION
     fresh = store.conversations[cid].presented_options
     assert fresh and fresh != yesterday
+
+
+async def test_llm_prompts_and_ledger_use_the_service_prompt_root(settings, tmp_path):
+    root = tmp_path / "prompts"
+    shutil.copytree(PROMPTS, root)
+    header = "---\nversion: 9999\nprevious: '0001'\ncreated_at: 2026-12-01\nreason: teste\n---\n"
+    for name in ("interpreter", "writer"):
+        (root / name / "9999_teste.md").write_text(f"{header}MARCADOR-{name}\n")
+    seen: list[str | None] = []
+
+    def interp(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        seen.append(info.instructions)
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, IDENTITY)])
+
+    def write(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        seen.append(info.instructions)
+        return ModelResponse(parts=[TextPart("ok")])
+
+    models = {"interpreter": FunctionModel(interp), "writer": FunctionModel(write)}
+    service, store = await make(settings, models, prompts=root)
+    r = await service.handle(await opened(service), "12/03/1985 e 012")
+    assert seen == ["MARCADOR-interpreter", "MARCADOR-writer"]
+    ids = {u.prompt_id for u in await store.list_usage(trace_id=r.trace_id)}
+    assert ids == {"interpreter@9999", "writer@9999"}

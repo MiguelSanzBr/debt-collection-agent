@@ -2,6 +2,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from structlog.testing import capture_logs
 
 from collector.bootstrap import ROOT, build
 from collector.domain.clock import ShiftedClock, SystemClock
@@ -29,3 +30,12 @@ async def test_env_example_copied_as_is_builds(
     lines = (tmp_path / ".env").read_text().splitlines()
     keys = {line.split("=", 1)[0] for line in lines if "=" in line and not line.startswith("#")}
     assert {name.upper() for name in Settings.model_fields} <= keys
+
+
+async def test_clock_offset_warns_at_startup(tmp_path: Path) -> None:
+    url = f"sqlite+aiosqlite:///{tmp_path / 't.db'}"
+    with capture_logs() as logs:
+        container = await build(Settings(database_url=url, clock_offset_hours=-12))
+    await container.engine.dispose()
+    warnings = [e for e in logs if e["log_level"] == "warning"]
+    assert [(e["event"], e["hours"]) for e in warnings] == [("clock_offset_active", -12)]

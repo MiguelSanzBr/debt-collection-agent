@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
@@ -8,6 +9,8 @@ from collector.agent.interpreter import InterpretError, interpret
 from collector.domain.phases import Phase
 from collector.domain.signals import Intent
 from collector.settings import Settings
+
+PROMPTS = Path(__file__).parents[2] / "prompts"
 
 
 @pytest.fixture
@@ -33,7 +36,12 @@ async def test_interpreter_returns_signals(settings):
     seen: list[str] = []
     model = _model([{"intent": "accept", "confirmation_quote": "sim, aceito"}], seen)
     r = await interpret(
-        "sim, aceito", Phase.AWAITING_CONFIRMATION, "proposta aberta", settings, model=model
+        "sim, aceito",
+        Phase.AWAITING_CONFIRMATION,
+        "proposta aberta",
+        settings,
+        prompt_root=PROMPTS,
+        model=model,
     )
     assert r.signals.intent == Intent.ACCEPT
     assert r.signals.confirmation_quote == "sim, aceito"
@@ -46,7 +54,7 @@ async def test_interpreter_returns_signals(settings):
 
 async def test_interpreter_escalates_on_invalid_output(settings):
     model = _model([{"intent": "nonsense"}, {"intent": "nonsense"}, {"intent": "reject"}])
-    r = await interpret("não", Phase.NEGOTIATION, "", settings, model=model)
+    r = await interpret("não", Phase.NEGOTIATION, "", settings, prompt_root=PROMPTS, model=model)
     assert r.signals.intent == Intent.REJECT
     assert r.escalated
     assert r.model_spec == settings.model_interpreter_strong
@@ -57,7 +65,9 @@ async def test_interpreter_escalates_on_invalid_output(settings):
 
 async def test_interpreter_escalates_on_other_intent(settings):
     model = _model([{"intent": "other"}, {"intent": "price_objection"}])
-    r = await interpret("tá caro", Phase.NEGOTIATION, "", settings, model=model)
+    r = await interpret(
+        "tá caro", Phase.NEGOTIATION, "", settings, prompt_root=PROMPTS, model=model
+    )
     assert r.signals.intent == Intent.PRICE_OBJECTION
     assert r.escalated and "other" in r.note
     assert r.attempts == [settings.model_interpreter, settings.model_interpreter_strong]
@@ -65,7 +75,9 @@ async def test_interpreter_escalates_on_other_intent(settings):
 
 
 async def test_interpreter_other_in_terminal_phase_does_not_escalate(settings):
-    r = await interpret("ok", Phase.CLOSED, "", settings, model=_model([{"intent": "other"}]))
+    r = await interpret(
+        "ok", Phase.CLOSED, "", settings, prompt_root=PROMPTS, model=_model([{"intent": "other"}])
+    )
     assert r.signals.intent == Intent.OTHER
     assert not r.escalated
 
@@ -73,6 +85,6 @@ async def test_interpreter_other_in_terminal_phase_does_not_escalate(settings):
 async def test_interpreter_strong_failure_keeps_cost_data(settings):
     model = _model([{"intent": "x"}] * 4)
     with pytest.raises(InterpretError) as err:
-        await interpret("oi", Phase.NEGOTIATION, "", settings, model=model)
+        await interpret("oi", Phase.NEGOTIATION, "", settings, prompt_root=PROMPTS, model=model)
     assert err.value.attempts == [settings.model_interpreter, settings.model_interpreter_strong]
     assert len([m for m in err.value.messages if isinstance(m, ModelResponse)]) == 4

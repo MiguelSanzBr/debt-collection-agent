@@ -14,7 +14,10 @@ from tests.unit.test_turn import IDENTITY, interpreter, make, opened, writer
 def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
     for name in Settings.model_fields:
         monkeypatch.delenv(name.upper(), raising=False)
-    return Settings(_env_file=None, otel_endpoint="http://localhost:6006/v1/traces")
+    # the scripted models are the interpreter and the writer: the pipeline flow
+    return Settings(
+        _env_file=None, otel_endpoint="http://localhost:6006/v1/traces", negotiation_mode="pipeline"
+    )
 
 
 @pytest.fixture

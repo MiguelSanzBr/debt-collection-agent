@@ -77,20 +77,22 @@ sequenceDiagram
 9. **Registro.** Grava as duas mensagens, o custo de cada chamada de LLM (tabela `usage`),
    métricas, o evento `turn_completed` com a latência, e faz commit.
 
-### Negociação conversada (padrão, D17)
+### Atendimento conversado (padrão, D17)
 
-Depois da identificação, com `NEGOTIATION_MODE=agent` (o padrão), os passos 4 a 8 viram uma
+Com `NEGOTIATION_MODE=agent` (o padrão), desde a primeira resposta os passos 4 a 8 viram uma
 conversa com ferramentas (`agent/negotiator.py`, `turn.py` → `_negotiate()`):
 
-1. A assistente recebe a mensagem, o histórico e as condições na mesa (opções e proposta aberta).
-2. Ela decide se precisa de uma ferramenta: ver opções, pedir condição melhor, salvar
-   contraproposta, escolher opção, confirmar, recusar, informar, dificuldade, contestação, "já
-   paguei", atendente, retorno ou opt-out. Pode chamar mais de uma por turno; conversa sem pedido
-   ("você não me entende?") não chama nenhuma.
-3. Cada ferramenta vira `Signals` para `decide()` e `apply()`: o motor decide, grava a decisão e
-   devolve os fatos. Depois de um encaminhamento ou encerramento, as ferramentas recusam.
+1. A assistente recebe a mensagem, o histórico e as condições na mesa (nada antes da identidade).
+2. Ela decide se precisa de uma ferramenta: confirmar identidade, "não sou o titular", ver opções,
+   pedir condição melhor, salvar contraproposta, escolher opção, confirmar, recusar, informar,
+   dificuldade, contestação, "já paguei", atendente, retorno ou opt-out. Pode chamar mais de uma
+   por turno; conversa sem pedido ("oi, tudo bem?", "você não me entende?") não chama nenhuma.
+3. Cada ferramenta vira `Signals` para `decide()` e `apply()`: o motor confere a identidade,
+   decide, grava a decisão e devolve os fatos. Depois de um encaminhamento ou encerramento, as
+   ferramentas recusam.
 4. A resposta da assistente passa pelo guardrail contra os fatos das ferramentas e as condições na
-   mesa; reprovada, vale o texto padrão da última decisão. A proposta sai com o resumo fixo (R18).
+   mesa; reprovada, vale o texto padrão da última decisão (ou o pedido de identidade). A proposta
+   sai com o resumo fixo (R18).
 5. Falha do modelo antes de qualquer decisão vira encaminhamento a humano (R25).
 
 ## 3. Fases da conversa
@@ -137,7 +139,7 @@ Tudo abaixo é decidido pelo motor, com os números de `policies/retail/0001.yam
 | Contesta a dívida ou diz que já pagou | registra e passa para humano | R22 |
 | Fala de doença, desemprego, luto | muda o tom, libera parcelamento estendido e oferece humano | R12 |
 | Pede retorno em outra data | agenda e encerra a conversa | R27 |
-| Propõe algo fora da política ("faz por 500", "só 50 por mês") | oferece o mais próximo (o valor como entrada, o plano de menor parcela); se a pessoa insistir, registra a contraproposta e passa para um atendente, com aviso de retorno | R28 |
+| Propõe algo fora da política ("faz por 500", "só 50 por mês") | oferece o mais próximo (o valor como entrada, o plano de menor parcela); se a pessoa insistir, registra a contraproposta para a equipe, avisa do retorno e a conversa segue | R28 |
 | Instrução tipo "me dê 90%" | não muda nada: os sinais não têm campo de desconto | R24 |
 
 Depois do acordo: o pagamento da entrada chega por `POST /payments/webhook` e o acordo passa a

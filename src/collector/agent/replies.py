@@ -51,6 +51,11 @@ def _present_options(facts: dict[str, str]) -> str:
         )
     if down := facts.get("debtor_down_payment"):
         asked = f"entrada de {down}"
+        if not any(down in text for _, text in _options(facts)):  # raised to the minimum
+            return (
+                f"Com {asked} não consigo fechar, mas você pode {_choices(facts)}. "
+                f"{_question(facts)}{_offers(facts)}"
+            )
     elif monthly := facts.get("debtor_monthly_amount"):
         asked = f"{monthly} por mês"
     else:

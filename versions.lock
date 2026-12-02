@@ -10,6 +10,7 @@
   "prompts/interpreter/0006_negociacao_entrada_valor_mensal_e_null.md": "e9054a074704388788f3236ec0486320ca547fb4a9ffbe4b3df94888a40423a4",
   "prompts/judge/0001_initial.md": "71064f56e972b476abe5b1d03655bfdc10edb74d22bcbb55ba0b2a55e125ccb5",
   "prompts/negotiator/0001_conversa_com_ferramentas.md": "97a31f0d7fb177bd5cbdf8bbda7bb8d4682841d2235cdaebcd7381112836280a",
+  "prompts/negotiator/0002_atende_na_identificacao_e_segue_apos_contraproposta.md": "11a4a3f3feae6a6fa2dc0c5f28f4badbee930dcea45f6c13d0853d8bcb59f822",
   "prompts/opening/0001_initial.md": "2be52fc2c0f7dcfff427582ee5fa3231de84e09d218efb990d1b0484df093d9d",
   "prompts/writer/0001_initial.md": "49c95e3603c13462db2d256cb512fa442d5ab78364d2c4b44f303776267f015b",
   "prompts/writer/0002_sem_explicacao_e_valores_inteiros.md": "80ec2247da54dc268c561653c98bb48cb6da692986151668684da9220f94d508",

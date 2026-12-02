@@ -38,6 +38,7 @@ async def test_interpreter_returns_signals(settings):
     assert r.signals.intent == Intent.ACCEPT
     assert r.signals.confirmation_quote == "sim, aceito"
     assert not r.escalated
+    assert r.attempts == [settings.model_interpreter]
     assert r.model_spec == settings.model_interpreter
     assert r.messages
     assert "proposta aberta" in seen[0] and "awaiting_confirmation" in seen[0]
@@ -50,6 +51,8 @@ async def test_interpreter_escalates_on_invalid_output(settings):
     assert r.escalated
     assert r.model_spec == settings.model_interpreter_strong
     assert "forte" in r.note and "saída inválida" in r.note
+    assert r.attempts == [settings.model_interpreter, settings.model_interpreter_strong]
+    assert len([m for m in r.messages if isinstance(m, ModelResponse)]) == 3
 
 
 async def test_interpreter_escalates_on_other_intent(settings):
@@ -57,6 +60,8 @@ async def test_interpreter_escalates_on_other_intent(settings):
     r = await interpret("tá caro", Phase.NEGOTIATION, "", settings, model=model)
     assert r.signals.intent == Intent.PRICE_OBJECTION
     assert r.escalated and "other" in r.note
+    assert r.attempts == [settings.model_interpreter, settings.model_interpreter_strong]
+    assert len([m for m in r.messages if isinstance(m, ModelResponse)]) == 2
 
 
 async def test_interpreter_other_in_terminal_phase_does_not_escalate(settings):

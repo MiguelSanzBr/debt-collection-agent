@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -82,7 +83,9 @@ async def test_writer_receives_only_decision_facts(settings):
     assert payload["facts"] == {"option:1": "à vista por R$ 900,00", "agent_name": "Ana"}
     assert payload["debtor_message"] == "quanto fica?"
     assert [m["content"] for m in payload["history"]] == [f"msg {i}" for i in range(2, 8)]
+    assert "explanation" not in payload
     assert "offer_step" not in sent[0] and "phase" not in sent[0]
+    assert not re.search(r"R\d+", sent[0])
     assert r.text == "Posso fazer à vista por R$ 900,00."
     assert r.model_spec == settings.model_writer
 
@@ -115,6 +118,12 @@ def test_template_reply_clarify_reasons_and_extra_facts():
 def test_prompts_load():
     interp = load_prompt("interpreter", ROOT)
     writer = load_prompt("writer", ROOT)
-    assert interp.id == "interpreter@0001" and writer.id == "writer@0001"
+    assert interp.id == "interpreter@0001" and writer.id == "writer@0002"
     assert "offer_human" in interp.text and "vulnerability" in interp.text
     assert "markdown" in writer.text and "assistente virtual" in writer.text
+
+
+def test_writer_prompt_versions_and_abbreviation_rule():
+    assert "nunca abrevie" in load_prompt("writer", ROOT).text.lower()
+    assert "explanation" not in load_prompt("writer", ROOT).text
+    assert load_prompt("writer", ROOT, "0001").id == "writer@0001"

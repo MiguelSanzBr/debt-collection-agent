@@ -29,3 +29,18 @@ def test_check_reply_debtor_amount_allowed():
 def test_check_reply_invented_percent_fails():
     assert check_reply("Tem 30% de desconto.", FACTS, "oi") == ["percent_without_source:30"]
     assert check_reply("Tem 30% de desconto.", {"x": "desconto de 30%"}, "oi") == []
+
+
+def test_mil_forms():
+    assert amounts_in("1,5 mil") == {150000}
+    assert amounts_in("R$ 1,5 mil") == {150000}
+    assert amounts_in("2 mil reais") == {200000}
+    assert amounts_in("mil reais") == {100000}
+    assert amounts_in("R$ 2 mil e R$ 50") == {200000, 5000}
+    assert amounts_in("mil pessoas") == set()
+
+
+def test_mil_amount_needs_source():
+    assert check_reply("Fica 2 mil reais.", FACTS, "oi") == ["amount_without_source:200000"]
+    assert check_reply("Fica R$ 1,5 mil.", {"x": "R$ 1.500,00"}, "oi") == []
+    assert check_reply("Fica mil reais.", FACTS, "posso pagar 1 mil") == []

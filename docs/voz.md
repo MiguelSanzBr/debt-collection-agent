@@ -7,8 +7,9 @@ O canal de voz usa o mesmo `TurnService`; só muda a borda. Código em `src/coll
   mensagem").
 - `session.py`: `VoiceSession` abre a conversa na primeira fala, chama `TurnService.handle` e
   devolve o texto falável. STT e TTS entram como funções, então testa com fakes.
-- `pipecat_app.py`: liga STT, `VoiceSession` e TTS num pipeline Pipecat. Grupo opcional `voice`
-  (`uv sync --extra voice`); `make check` e os testes não precisam dele.
+- `pipecat_app.py`: liga STT, `VoiceSession` e TTS num pipeline Pipecat. Fora do
+  `pyproject.toml` e do `uv.lock`: instalar com `uv pip install pipecat-ai` (não travado, porque
+  mudaria o lock do núcleo). `make check` e os testes não precisam dele.
 
 ## Serviços esperados
 

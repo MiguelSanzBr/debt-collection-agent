@@ -72,8 +72,8 @@ async def test_session_round_trip_with_fake_turn_service():
     session = VoiceSession(turns, "d1")
     assert await session.on_transcript("oi") == "Fica em cinquenta reais em duas vezes."
     await session.on_transcript("tudo bem")
-    assert (await turns.handle("c1", "x")).reply == "Fica em R$ 50,00 em 2x."
     assert turns.calls == [("open", "d1"), ("c1", "oi"), ("c1", "tudo bem")]
+    assert (await turns.handle("c1", "x")).reply == "Fica em R$ 50,00 em 2x."
 
 
 async def test_session_audio_uses_injected_stt_and_tts():

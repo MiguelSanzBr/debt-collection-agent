@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 from collector.agent.guardrails import check_reply
 from collector.agent.interpreter import InterpretError, InterpretResult, interpret
-from collector.agent.negotiator import negotiate
+from collector.agent.negotiator import negotiate, tidy
 from collector.agent.replies import template_reply
 from collector.agent.writer import HISTORY_BUDGET_TOKENS, WriteResult, write_reply
 from collector.application.actions import TurnContext, apply, build_state
@@ -509,7 +509,7 @@ class TurnService:
                     history_budget_tokens=rt.get("history_budget_tokens", HISTORY_BUDGET_TOKENS),
                     model=self.models.get("negotiator"), sink=sink,
                 )  # fmt: skip
-            written = result.text.replace("**", "")  # plain text: WhatsApp-style, no markdown
+            written = tidy(result.text, text)
         except Exception as exc:  # noqa: BLE001 - see below: R25 or the engine's own text
             if broken or not decisions:  # a failed decision, or nothing decided: hand off
                 log.exception("negotiation_failed", trace_id=trace_id, conversation_id=conv.id)

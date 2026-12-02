@@ -7,6 +7,10 @@ import yaml
 from pydantic import BaseModel, field_validator, model_validator
 
 
+def _as_time(t: Any) -> time:
+    return t if isinstance(t, time) else time.fromisoformat(t)  # TypeError for other types
+
+
 class DelayBand(BaseModel):
     min_days: int
     max_days: int | None
@@ -49,6 +53,14 @@ class Policy(BaseModel):
     def _policy_consistency(self) -> "Policy":
         if len({len(b.cash_steps) for b in self.bands}) > 1:
             raise ValueError("all bands must have the same number of steps")
+        bands = self.bands
+        if not bands or bands[0].min_days != 365 or any(b.max_days is None for b in bands[:-1]):
+            raise ValueError("bands must start at 365 days and only the last may be open")
+        if bands[-1].max_days is not None or any(
+            a.max_days is None or b.min_days != a.max_days + 1
+            for a, b in zip(bands, bands[1:], strict=False)
+        ):
+            raise ValueError("bands must be sorted, contiguous and end open")
         if any(not 1 <= n <= self.max_installments for n in self.default_installment_counts):
             raise ValueError("default_installment_counts must be within 1..max_installments")
         return self
@@ -58,7 +70,10 @@ class Policy(BaseModel):
     def _parse_windows(cls, v: Any) -> dict[str, Any]:
         if not isinstance(v, dict) or not {"weekday", "saturday"} <= v.keys():
             raise ValueError("contact_windows needs weekday and saturday")
-        return {k: tuple(time.fromisoformat(t) for t in pair) for k, pair in v.items()}
+        try:
+            return {k: tuple(_as_time(t) for t in pair) for k, pair in v.items()}
+        except TypeError as e:  # pair not iterable or item neither time nor str
+            raise ValueError("contact window must be a pair of times") from e
 
 
 def load_policy(path: Path) -> Policy:

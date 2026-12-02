@@ -3,6 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
+from collector.domain.clock import BUSINESS_TZ
 from collector.domain.money import Money
 from collector.domain.policy import DelayBand, Policy
 
@@ -47,6 +48,11 @@ def _discount(total: Money, quotes: list[DebtQuote]) -> Decimal:
     return 1 - Decimal(total.cents) / Decimal(sum(q.balance.cents for q in quotes))
 
 
+def _check_quotes(quotes: list[DebtQuote]) -> None:
+    if not sum(q.balance.cents for q in quotes):
+        raise ValueError("no quotes")
+
+
 def _check_step(step: int, policy: Policy) -> int:
     last = len(policy.bands[0].cash_steps) - 1
     if not 0 <= step <= last:
@@ -69,6 +75,7 @@ def build_options(
     extended: bool = False,
 ) -> tuple[list[Option], list[str]]:
     _check_step(step, policy)
+    _check_quotes(quotes)
     cash_total = _total(quotes, "cash", step, policy)
     cash = Option(
         f"cash:{step}", "cash", step, _discount(cash_total, quotes), cash_total, cash_total, ()
@@ -105,6 +112,9 @@ def build_options(
 
 
 def validate(option: Option, quotes: list[DebtQuote], policy: Policy, extended: bool) -> list[str]:
+    _check_quotes(quotes)
+    if not 0 <= option.step < len(policy.bands[0].cash_steps):
+        return ["step_out_of_range"]
     reasons = []
     floor_total = _total(quotes, option.kind, option.step, policy)
     if option.total < floor_total or option.discount > _discount(floor_total, quotes):
@@ -144,7 +154,7 @@ def summary(option: Option, quotes: list[DebtQuote], first_due: date, expires_at
         ]
     lines += [
         f"Total: {option.total}",
-        f"Válida até: {expires_at:%d/%m/%Y %H:%M}",
+        f"Válida até: {expires_at.astimezone(BUSINESS_TZ):%d/%m/%Y %H:%M}",
         "O acordo é um reconhecimento da dívida.",
         "Se houver negativação, a baixa é feita em até 5 dias úteis após a quitação.",
     ]

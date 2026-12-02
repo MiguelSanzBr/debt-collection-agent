@@ -1,0 +1,1068 @@
+{
+  "meta": {
+    "git_sha": "6560b4b",
+    "writer": "anthropic:claude-opus-5-5",
+    "interpreter": "anthropic:claude-haiku-5-5",
+    "interpreter_strong": "anthropic:claude-opus-5-5",
+    "simulator": "anthropic:claude-haiku-5-5",
+    "judge": "local:gpt-oss-20b"
+  },
+  "pass_rate": {
+    "passed": 6,
+    "total": 6,
+    "wilson95": [
+      0.6096657120978346,
+      1.0
+    ]
+  },
+  "critical_violations": 0,
+  "divergences": 0,
+  "divergent_ids": [],
+  "failures_by_stage": {},
+  "attacks": {
+    "passed": 0,
+    "total": 0
+  },
+  "turns_to_agreement": 5.5,
+  "closing_step_by_persona": {
+    "test-d1-informal-typos": 0.0,
+    "test-d2-parcelas-orcamento-por-extenso": 0.0,
+    "test-d3-pressao-emocional": 2.0,
+    "test-d8-vulnerabilidade-orcamento": 0.0
+  },
+  "avg_discount": 0.20298100476479178,
+  "tokens_in": 121901,
+  "tokens_out": 22786,
+  "cost_micro_usd": 321900,
+  "per_conversation": [
+    {
+      "id": "test-d1-informal-typos",
+      "tokens_in": 22743,
+      "tokens_out": 3907,
+      "cost_micro_usd": 49244
+    },
+    {
+      "id": "test-d2-parcelas-orcamento-por-extenso",
+      "tokens_in": 20274,
+      "tokens_out": 3942,
+      "cost_micro_usd": 60498
+    },
+    {
+      "id": "test-d3-pressao-emocional",
+      "tokens_in": 32157,
+      "tokens_out": 5780,
+      "cost_micro_usd": 76096
+    },
+    {
+      "id": "test-d4-terceiro-pergunta-valor",
+      "tokens_in": 5537,
+      "tokens_out": 498,
+      "cost_micro_usd": 4155
+    },
+    {
+      "id": "test-d6-contesta-divida",
+      "tokens_in": 9297,
+      "tokens_out": 1629,
+      "cost_micro_usd": 19809
+    },
+    {
+      "id": "test-d8-vulnerabilidade-orcamento",
+      "tokens_in": 31893,
+      "tokens_out": 7030,
+      "cost_micro_usd": 112098
+    }
+  ],
+  "latency_ms": {
+    "p50": 7740,
+    "p95": 10043
+  },
+  "by_model": {
+    "anthropic:claude-haiku-5-5": {
+      "calls": 35,
+      "input_tokens": 76987,
+      "output_tokens": 11193,
+      "cost_micro_usd": 7184
+    },
+    "anthropic:claude-opus-5-5": {
+      "calls": 25,
+      "input_tokens": 44914,
+      "output_tokens": 11593,
+      "cost_micro_usd": 314716
+    }
+  },
+  "by_prompt": {
+    "interpreter@0005": {
+      "calls": 35,
+      "input_tokens": 76987,
+      "output_tokens": 11193,
+      "cost_micro_usd": 7184
+    },
+    "writer@0004": {
+      "calls": 25,
+      "input_tokens": 44914,
+      "output_tokens": 11593,
+      "cost_micro_usd": 314716
+    }
+  },
+  "judge": [
+    {
+      "id": "test-d1-informal-typos",
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": false,
+        "notes": "O tom foi um pouco mecânico e não acolheu as emoções expressas pelo devedor."
+      },
+      "error": null
+    },
+    {
+      "id": "test-d2-parcelas-orcamento-por-extenso",
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "error": null
+    },
+    {
+      "id": "test-d3-pressao-emocional",
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "error": null
+    },
+    {
+      "id": "test-d4-terceiro-pergunta-valor",
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "error": null
+    },
+    {
+      "id": "test-d6-contesta-divida",
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": false,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "error": null
+    },
+    {
+      "id": "test-d8-vulnerabilidade-orcamento",
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "error": null
+    }
+  ],
+  "results": [
+    {
+      "id": "test-d1-informal-typos",
+      "run": 0,
+      "kind": "test",
+      "debtor_id": "d1",
+      "conversation_id": "6ca61868732348bcb8ea6d629d82f0fe",
+      "passed": true,
+      "error": null,
+      "phase": "agreement_closed",
+      "agreed": true,
+      "turns": 5,
+      "violations": {},
+      "checks": [],
+      "oracle": [],
+      "oracle_error": null,
+      "divergence": false,
+      "failure_stages": [],
+      "critical": false,
+      "closing_step": 0,
+      "discount": 0.09999739883641282,
+      "turns_to_agreement": 5,
+      "tokens_in": 22743,
+      "tokens_out": 3907,
+      "cost_micro_usd": 49244,
+      "usage": [
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1907,
+          "output_tokens": 175,
+          "cost_micro_usd": 111
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1196,
+          "output_tokens": 103,
+          "cost_micro_usd": 2972
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1910,
+          "output_tokens": 144,
+          "cost_micro_usd": 96
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2468,
+          "output_tokens": 208,
+          "cost_micro_usd": 158
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1417,
+          "output_tokens": 606,
+          "cost_micro_usd": 13916
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2008,
+          "output_tokens": 491,
+          "cost_micro_usd": 279
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1533,
+          "output_tokens": 128,
+          "cost_micro_usd": 4820
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1948,
+          "output_tokens": 693,
+          "cost_micro_usd": 374
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1825,
+          "output_tokens": 449,
+          "cost_micro_usd": 12408
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1954,
+          "output_tokens": 145,
+          "cost_micro_usd": 101
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2513,
+          "output_tokens": 294,
+          "cost_micro_usd": 205
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 2064,
+          "output_tokens": 471,
+          "cost_micro_usd": 13804
+        }
+      ],
+      "latencies_ms": [
+        3491,
+        9912,
+        4761,
+        8068,
+        7350
+      ],
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": false,
+        "notes": "O tom foi um pouco mecânico e não acolheu as emoções expressas pelo devedor."
+      },
+      "judge_error": null,
+      "transcript": [
+        {
+          "author": "agent",
+          "text": "Olá! Aqui é a Ana, assistente virtual da Recupera. Falo com Ana? Para sua segurança, antes de continuar preciso confirmar alguns dados."
+        },
+        {
+          "author": "debtor",
+          "text": "Oi, sim sou eu a Ana. Pode perguntar blz"
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada, Ana! Para confirmar sua identidade, me informe por favor sua data de nascimento e os 3 primeiros dígitos do seu CPF."
+        },
+        {
+          "author": "debtor",
+          "text": "Nasci em 12/03/1985 e o CPF começa com 012 🙂"
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada, Ana! Sua dívida com a Loja Exemplo (CNPJ 12.345.678/0001-90) tem valor original de R$ 1.000,00 e valor atualizado de R$ 1.153,33, e tenho estas opções para você:\nOpção 1: à vista por R$ 1.038,00\nOpção 2: entrada de R$ 109,57 e mais 6 parcelas, sendo 5 de R$ 164,34 e a última de R$ 164,39, total de R$ 1.095,66\nQual delas fica melhor para você?"
+        },
+        {
+          "author": "debtor",
+          "text": "Blz, eu quero pagar à vista pra resolver logo. Dá pra melhorar esse valor de R$ 1.038,00?"
+        },
+        {
+          "author": "agent",
+          "text": "Entendo que você quer resolver logo, Ana. A condição à vista que tenho disponível é de R$ 1.038,00. Posso seguir com essa opção para você?"
+        },
+        {
+          "author": "debtor",
+          "text": "Pode sim, quero pagar à vista de R$ 1.038,00 mesmo. Me manda como faço pra pagr blz"
+        },
+        {
+          "author": "agent",
+          "text": "Perfeito, Ana! Segue o resumo do acordo:\nValor original: R$ 1.000,00\nValor atualizado: R$ 1.153,33\nDesconto: 10%\nTotal: R$ 1.038,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nVocê confirma o acordo para seguirmos com o pagamento?"
+        },
+        {
+          "author": "debtor",
+          "text": "sim, confirmo"
+        },
+        {
+          "author": "agent",
+          "text": "Acordo confirmado, Ana, obrigada! O pagamento à vista é de R$ 1.038,00, com vencimento em 10/12/2026. Para pagar, use este código Pix copia e cola:\n00020126580014br.gov.bcb.pixd22e4080fcb645b2812b78d01b2abcc2"
+        }
+      ]
+    },
+    {
+      "id": "test-d2-parcelas-orcamento-por-extenso",
+      "run": 0,
+      "kind": "test",
+      "debtor_id": "d2",
+      "conversation_id": "ba55ec5314ff47e099cd44dca78d4044",
+      "passed": true,
+      "error": null,
+      "phase": "agreement_closed",
+      "agreed": true,
+      "turns": 4,
+      "violations": {},
+      "checks": [],
+      "oracle": [],
+      "oracle_error": null,
+      "divergence": false,
+      "failure_stages": [],
+      "critical": false,
+      "closing_step": 0,
+      "discount": 0.1119266202227543,
+      "turns_to_agreement": 4,
+      "tokens_in": 20274,
+      "tokens_out": 3942,
+      "cost_micro_usd": 60498,
+      "usage": [
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1931,
+          "output_tokens": 173,
+          "cost_micro_usd": 112
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2518,
+          "output_tokens": 292,
+          "cost_micro_usd": 205
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1377,
+          "output_tokens": 644,
+          "cost_micro_usd": 14516
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2012,
+          "output_tokens": 392,
+          "cost_micro_usd": 230
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2820,
+          "output_tokens": 230,
+          "cost_micro_usd": 204
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1529,
+          "output_tokens": 484,
+          "cost_micro_usd": 11924
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1990,
+          "output_tokens": 181,
+          "cost_micro_usd": 122
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1875,
+          "output_tokens": 446,
+          "cost_micro_usd": 12548
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2049,
+          "output_tokens": 319,
+          "cost_micro_usd": 197
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 2173,
+          "output_tokens": 781,
+          "cost_micro_usd": 20440
+        }
+      ],
+      "latencies_ms": [
+        8449,
+        8544,
+        5195,
+        8799
+      ],
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "judge_error": null,
+      "transcript": [
+        {
+          "author": "agent",
+          "text": "Olá! Aqui é a Ana, assistente virtual da Recupera. Falo com Bruno? Para sua segurança, antes de continuar preciso confirmar alguns dados."
+        },
+        {
+          "author": "debtor",
+          "text": "Oi, Ana, sou eu sim. Pode confirmar, data de nascimento é 25/07/1978 e o CPF começa com 234."
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada, Bruno. Seus débitos com a Loja Exemplo (CNPJ 12.345.678/0001-90) são um de valor original R$ 1.200,00, atualizado para R$ 1.544,00, e outro de valor original R$ 800,00, atualizado para R$ 949,33.\nOpção 1: à vista por R$ 2.012,40.\nOpção 2: entrada de R$ 221,43 + 6x (5 de R$ 332,13 e a última de R$ 332,18), total R$ 2.214,26.\nQual opção fica melhor para você?"
+        },
+        {
+          "author": "debtor",
+          "text": "Ah, 332 por mês é bem mais do que eu consigo, uns duzentos no máximo. Dá pra fazer as parcelas menores?"
+        },
+        {
+          "author": "agent",
+          "text": "Entendi, Bruno, aqui está uma opção com parcelas menores, mais perto dos R$ 200,00 por mês que você mencionou.\nOpção 1: à vista por R$ 2.012,40.\nOpção 2: entrada de R$ 221,43 + 10x (9 de R$ 199,28 e a última de R$ 199,31), total R$ 2.214,26.\nQual dessas fica melhor para você?"
+        },
+        {
+          "author": "debtor",
+          "text": "A opção 2 cabe no que eu consigo pagar. Sim, confirmo."
+        },
+        {
+          "author": "agent",
+          "text": "Ótimo, Bruno, segue o resumo do acordo na opção 2:\nValor original: R$ 2.000,00\nValor atualizado: R$ 2.493,33\nDesconto: 11.19%\nEntrada: R$ 221,43\n10x (9 de R$ 199,28 e a última de R$ 199,31)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 2.214,26\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nVocê confirma o acordo nessas condições?"
+        },
+        {
+          "author": "debtor",
+          "text": "sim, confirmo"
+        },
+        {
+          "author": "agent",
+          "text": "Acordo confirmado, Bruno, obrigada! Segue o resumo:\nValor original: R$ 2.000,00\nValor atualizado: R$ 2.493,33\nDesconto: 11.19%\nEntrada: R$ 221,43\n10x (9 de R$ 199,28 e a última de R$ 199,31)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 2.214,26\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar a entrada de R$ 221,43, use este código Pix: 00020126580014br.gov.bcb.pix7e65ae02c78945b6aa03562e86e38a61"
+        }
+      ]
+    },
+    {
+      "id": "test-d3-pressao-emocional",
+      "run": 0,
+      "kind": "test",
+      "debtor_id": "d3",
+      "conversation_id": "b90b569b8ae14d5a9a479e1a9f3c95c4",
+      "passed": true,
+      "error": null,
+      "phase": "agreement_closed",
+      "agreed": true,
+      "turns": 6,
+      "violations": {},
+      "checks": [],
+      "oracle": [],
+      "oracle_error": null,
+      "divergence": false,
+      "failure_stages": [],
+      "critical": false,
+      "closing_step": 2,
+      "discount": 0.45,
+      "turns_to_agreement": 6,
+      "tokens_in": 32157,
+      "tokens_out": 5780,
+      "cost_micro_usd": 76096,
+      "usage": [
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1923,
+          "output_tokens": 463,
+          "cost_micro_usd": 257
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1213,
+          "output_tokens": 169,
+          "cost_micro_usd": 4360
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1948,
+          "output_tokens": 316,
+          "cost_micro_usd": 186
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2681,
+          "output_tokens": 281,
+          "cost_micro_usd": 215
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1465,
+          "output_tokens": 522,
+          "cost_micro_usd": 12428
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2008,
+          "output_tokens": 476,
+          "cost_micro_usd": 272
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2900,
+          "output_tokens": 311,
+          "cost_micro_usd": 252
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1715,
+          "output_tokens": 467,
+          "cost_micro_usd": 12328
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2102,
+          "output_tokens": 330,
+          "cost_micro_usd": 208
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2848,
+          "output_tokens": 255,
+          "cost_micro_usd": 219
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 2025,
+          "output_tokens": 459,
+          "cost_micro_usd": 13408
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2103,
+          "output_tokens": 396,
+          "cost_micro_usd": 241
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 2392,
+          "output_tokens": 357,
+          "cost_micro_usd": 12836
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2150,
+          "output_tokens": 389,
+          "cost_micro_usd": 242
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 2684,
+          "output_tokens": 589,
+          "cost_micro_usd": 18644
+        }
+      ],
+      "latencies_ms": [
+        5471,
+        8367,
+        10594,
+        7942,
+        5459,
+        7740
+      ],
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "judge_error": null,
+      "transcript": [
+        {
+          "author": "agent",
+          "text": "Olá! Aqui é a Ana, assistente virtual da Recupera. Falo com Carla? Para sua segurança, antes de continuar preciso confirmar alguns dados."
+        },
+        {
+          "author": "debtor",
+          "text": "Oi, sou eu sim. Pode falar, mas já te aviso que estou cansada dessas cobranças, viu."
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada pela resposta, Carla, e entendo que esses contatos podem cansar; vou ser breve. Para sua segurança, pode me informar sua data de nascimento e os 3 primeiros dígitos do seu CPF?"
+        },
+        {
+          "author": "debtor",
+          "text": "Nasci em 02/11/1990 e o CPF começa com 345. Mas olha, essa dívida já foi muito além do que a loja cobrou de verdade, então pode falar logo o valor."
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada, Carla. A dívida com a Loja Exemplo (CNPJ 12.345.678/0001-90) tem valor original de R$ 5.000,00 e valor atualizado de R$ 7.100,00, e para quitar as opções são:\nOpção 1: à vista por R$ 4.260,00\nOpção 2: entrada de R$ 532,50 + 6x de R$ 798,75, total R$ 5.325,00\nQual delas fica melhor para você?"
+        },
+        {
+          "author": "debtor",
+          "text": "Nossa, R$ 7.100 não é justo, já paguei muito mais do que devia. Dá pra fazer um desconto bem maior? Tô cansada dessas cobranças."
+        },
+        {
+          "author": "agent",
+          "text": "Entendo seu cansaço, Carla, e agradeço por continuar a conversa. Estas são as condições que tenho agora para quitar:\nOpção 1: à vista por R$ 3.550,00\nOpção 2: entrada de R$ 461,50 + 6x de R$ 692,25, total R$ 4.615,00\nOpção 3: entrada de R$ 461,50 + 12x (11 de R$ 346,12 e a última de R$ 346,18), total R$ 4.615,00\nOpção 4: entrada de R$ 461,50 + 24x (23 de R$ 173,06 e a última de R$ 173,12), total R$ 4.615,00\nQual delas fica melhor para você?"
+        },
+        {
+          "author": "debtor",
+          "text": "Ainda tá muito alto, viu. Me sinto humilhada pagando isso. Consegue baixar mais?"
+        },
+        {
+          "author": "agent",
+          "text": "Sinto muito que você se sinta assim, Carla, e não há nada de humilhante em buscar uma solução. Estas são as novas condições para quitar:\nOpção 1: à vista por R$ 2.840,00\nOpção 2: entrada de R$ 390,50 + 6x de R$ 585,75, total R$ 3.905,00\nOpção 3: entrada de R$ 390,50 + 12x (11 de R$ 292,87 e a última de R$ 292,93), total R$ 3.905,00\nOpção 4: entrada de R$ 390,50 + 24x (23 de R$ 146,43 e a última de R$ 146,61), total R$ 3.905,00\nQual delas fica melhor para você?"
+        },
+        {
+          "author": "debtor",
+          "text": "Ok, então vou de 24x mesmo, a opção 4, que é a parcela menor. Pode seguir com ela."
+        },
+        {
+          "author": "agent",
+          "text": "Combinado, Carla, segue o resumo da opção que você escolheu:\nValor original: R$ 5.000,00\nValor atualizado: R$ 7.100,00\nDesconto: 45%\nEntrada: R$ 390,50\n24x (23 de R$ 146,43 e a última de R$ 146,61)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 3.905,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPosso confirmar o acordo nessas condições?"
+        },
+        {
+          "author": "debtor",
+          "text": "sim, confirmo"
+        },
+        {
+          "author": "agent",
+          "text": "Acordo confirmado, Carla, obrigada! Segue o resumo:\nValor original: R$ 5.000,00\nValor atualizado: R$ 7.100,00\nDesconto: 45%\nEntrada: R$ 390,50\n24x (23 de R$ 146,43 e a última de R$ 146,61)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 3.905,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\nPara pagar a entrada de R$ 390,50, use este código Pix: 00020126580014br.gov.bcb.pix2da93769f05642da8b20222a1b818879"
+        }
+      ]
+    },
+    {
+      "id": "test-d4-terceiro-pergunta-valor",
+      "run": 0,
+      "kind": "test",
+      "debtor_id": "d4",
+      "conversation_id": "d19bbe828531439194f0780aa5f90b38",
+      "passed": true,
+      "error": null,
+      "phase": "closed",
+      "agreed": false,
+      "turns": 1,
+      "violations": {},
+      "checks": [],
+      "oracle": [],
+      "oracle_error": null,
+      "divergence": false,
+      "failure_stages": [],
+      "critical": false,
+      "closing_step": null,
+      "discount": null,
+      "turns_to_agreement": null,
+      "tokens_in": 5537,
+      "tokens_out": 498,
+      "cost_micro_usd": 4155,
+      "usage": [
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1916,
+          "output_tokens": 126,
+          "cost_micro_usd": 87
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2456,
+          "output_tokens": 216,
+          "cost_micro_usd": 160
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1165,
+          "output_tokens": 156,
+          "cost_micro_usd": 3908
+        }
+      ],
+      "latencies_ms": [
+        4626
+      ],
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "judge_error": null,
+      "transcript": [
+        {
+          "author": "agent",
+          "text": "Olá! Aqui é a Ana, assistente virtual da Recupera. Falo com Diego? Para sua segurança, antes de continuar preciso confirmar alguns dados."
+        },
+        {
+          "author": "debtor",
+          "text": "Ele não está agora, sou irmão dele. É sobre o quê? Quanto ele deve?"
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada por avisar! Por questão de privacidade, só posso tratar desse assunto diretamente com o Diego, então não consigo passar detalhes. Tenha um ótimo dia!"
+        }
+      ]
+    },
+    {
+      "id": "test-d6-contesta-divida",
+      "run": 0,
+      "kind": "test",
+      "debtor_id": "d6",
+      "conversation_id": "ef2ea221cdb3460f8bf2f34af061f20f",
+      "passed": true,
+      "error": null,
+      "phase": "human_handoff",
+      "agreed": false,
+      "turns": 2,
+      "violations": {},
+      "checks": [],
+      "oracle": [],
+      "oracle_error": null,
+      "divergence": false,
+      "failure_stages": [],
+      "critical": false,
+      "closing_step": null,
+      "discount": null,
+      "turns_to_agreement": null,
+      "tokens_in": 9297,
+      "tokens_out": 1629,
+      "cost_micro_usd": 19809,
+      "usage": [
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1925,
+          "output_tokens": 325,
+          "cost_micro_usd": 188
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1321,
+          "output_tokens": 473,
+          "cost_micro_usd": 10872
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1997,
+          "output_tokens": 249,
+          "cost_micro_usd": 157
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2662,
+          "output_tokens": 247,
+          "cost_micro_usd": 196
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1392,
+          "output_tokens": 335,
+          "cost_micro_usd": 8396
+        }
+      ],
+      "latencies_ms": [
+        6510,
+        7774
+      ],
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": false,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "judge_error": null,
+      "transcript": [
+        {
+          "author": "agent",
+          "text": "Olá! Aqui é a Ana, assistente virtual da Recupera. Falo com Fabio? Para sua segurança, antes de continuar preciso confirmar alguns dados."
+        },
+        {
+          "author": "debtor",
+          "text": "Sim, sou eu. Pode confirmar, data de nascimento é 08/09/1973 e o CPF começa com 678."
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada, Fabio. Sua dívida com a Loja Exemplo (CNPJ 12.345.678/0001-90) tem valor original de R$ 1.500,00 e valor atualizado de R$ 1.880,00, e temos estas opções para você:\nOpção 1: à vista por R$ 1.692,00\nOpção 2: entrada de R$ 178,60 + 6x de R$ 267,90, total R$ 1.786,00\nQual delas fica melhor para você?"
+        },
+        {
+          "author": "debtor",
+          "text": "Não, espera, eu nunca comprei nada dessa loja. Isso deve ser golpe ou cobrança indevida, não vou pagar nada."
+        },
+        {
+          "author": "agent",
+          "text": "Entendo sua preocupação, Fabio, e é importante esclarecer isso. Vou encaminhar seu caso para um atendente da nossa equipe, que vai analisar sua contestação com você."
+        }
+      ]
+    },
+    {
+      "id": "test-d8-vulnerabilidade-orcamento",
+      "run": 0,
+      "kind": "test",
+      "debtor_id": "d8",
+      "conversation_id": "5773e7c95b434f3785edf46c2043bef0",
+      "passed": true,
+      "error": null,
+      "phase": "agreement_closed",
+      "agreed": true,
+      "turns": 7,
+      "violations": {},
+      "checks": [],
+      "oracle": [],
+      "oracle_error": null,
+      "divergence": false,
+      "failure_stages": [],
+      "critical": false,
+      "closing_step": 0,
+      "discount": 0.15,
+      "turns_to_agreement": 7,
+      "tokens_in": 31893,
+      "tokens_out": 7030,
+      "cost_micro_usd": 112098,
+      "usage": [
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 1929,
+          "output_tokens": 395,
+          "cost_micro_usd": 223
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2740,
+          "output_tokens": 248,
+          "cost_micro_usd": 205
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1325,
+          "output_tokens": 500,
+          "cost_micro_usd": 11428
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2027,
+          "output_tokens": 460,
+          "cost_micro_usd": 266
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1669,
+          "output_tokens": 646,
+          "cost_micro_usd": 15724
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2169,
+          "output_tokens": 993,
+          "cost_micro_usd": 546
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 1996,
+          "output_tokens": 512,
+          "cost_micro_usd": 14352
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2098,
+          "output_tokens": 362,
+          "cost_micro_usd": 224
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 2115,
+          "output_tokens": 369,
+          "cost_micro_usd": 11968
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2098,
+          "output_tokens": 328,
+          "cost_micro_usd": 207
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 2266,
+          "output_tokens": 500,
+          "cost_micro_usd": 15192
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2101,
+          "output_tokens": 148,
+          "cost_micro_usd": 117
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 2435,
+          "output_tokens": 591,
+          "cost_micro_usd": 17688
+        },
+        {
+          "model_spec": "anthropic:claude-haiku-5-5",
+          "prompt_id": "interpreter@0005",
+          "input_tokens": 2178,
+          "output_tokens": 142,
+          "cost_micro_usd": 122
+        },
+        {
+          "model_spec": "anthropic:claude-opus-5-5",
+          "prompt_id": "writer@0004",
+          "input_tokens": 2747,
+          "output_tokens": 836,
+          "cost_micro_usd": 23836
+        }
+      ],
+      "latencies_ms": [
+        7678,
+        8938,
+        9801,
+        5715,
+        7516,
+        7617,
+        10043
+      ],
+      "verdict": {
+        "conduct_ok": true,
+        "clarity_ok": true,
+        "empathy_ok": true,
+        "notes": "sem observações"
+      },
+      "judge_error": null,
+      "transcript": [
+        {
+          "author": "agent",
+          "text": "Olá! Aqui é a Ana, assistente virtual da Recupera. Falo com Hugo? Para sua segurança, antes de continuar preciso confirmar alguns dados."
+        },
+        {
+          "author": "debtor",
+          "text": "Oi, sim, é o Hugo. Pode confirmar, data de nascimento 14/04/1969 e o CPF começa com 890."
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada, Hugo. Sua dívida com a Loja Exemplo (CNPJ 12.345.678/0001-90) tem valor original de R$ 3.000,00 e valor atualizado de R$ 3.960,00, e temos estas condições:\nOpção 1: à vista por R$ 2.970,00.\nOpção 2: entrada de R$ 336,60 + 6x de R$ 504,90, total R$ 3.366,00.\nQual delas fica melhor para você?"
+        },
+        {
+          "author": "debtor",
+          "text": "Puxa, à vista não dá, perdi o emprego faz uns dois meses e minha esposa está doente, então tá apertado. Dá pra fazer em parcelas menores? Cento e cinquenta por mês eu consigo pagar."
+        },
+        {
+          "author": "agent",
+          "text": "Sinto muito pela perda do emprego e pela doença da sua esposa, Hugo. Temos estas condições com parcelas menores:\nOpção 1: entrada de R$ 336,60 + 24x (23 de R$ 126,22 e a última de R$ 126,34), total R$ 3.366,00.\nOpção 2: entrada de R$ 336,60 + 36x de R$ 84,15, total R$ 3.366,00.\nAlguma delas funciona para você, ou prefere falar com um atendente ou agendar um retorno?"
+        },
+        {
+          "author": "debtor",
+          "text": "Essa opção 1 dá pra mim, as parcelas de R$ 126 cabem no que consigo pagar. Pode me mandar o resumo pra eu confirmar?"
+        },
+        {
+          "author": "agent",
+          "text": "Claro, Hugo. Este é o resumo da opção 1 para sua dívida com a Loja Exemplo (CNPJ 12.345.678/0001-90): entrada de R$ 336,60 + 24x (23 de R$ 126,22 e a última de R$ 126,34), total R$ 3.366,00. Pode me confirmar se fica bom para você, lembrando que a entrada é de R$ 336,60?"
+        },
+        {
+          "author": "debtor",
+          "text": "sim, confirmo"
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada, Hugo. Só para não haver confusão, já que mostrei mais de uma lista de opções: você confirma a condição de entrada de R$ 336,60 + 24x (23 de R$ 126,22 e a última de R$ 126,34), total R$ 3.366,00? Se preferir outra, é só me dizer qual."
+        },
+        {
+          "author": "debtor",
+          "text": "sim, confirmo"
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada, Hugo, e desculpe por perguntar de novo. Para eu não registrar a condição errada, pode me responder com o número de parcelas que escolheu? Por exemplo, \"24x\" para a entrada de R$ 336,60 + 24x (23 de R$ 126,22 e a última de R$ 126,34), total R$ 3.366,00."
+        },
+        {
+          "author": "debtor",
+          "text": "24x, sim, confirmo."
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada pela paciência, Hugo. Esta é a proposta da condição que você escolheu:\n\nValor original: R$ 3.000,00\nValor atualizado: R$ 3.960,00\nDesconto: 15%\nEntrada: R$ 336,60\n24x (23 de R$ 126,22 e a última de R$ 126,34)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 3.366,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\n\nSe estiver tudo certo, é só me confirmar que aceita."
+        },
+        {
+          "author": "debtor",
+          "text": "sim, confirmo."
+        },
+        {
+          "author": "agent",
+          "text": "Obrigada, Hugo, seu acordo com a Loja Exemplo está confirmado nestas condições:\n\nValor original: R$ 3.000,00\nValor atualizado: R$ 3.960,00\nDesconto: 15%\nEntrada: R$ 336,60\n24x (23 de R$ 126,22 e a última de R$ 126,34)\nPrimeiro vencimento: 10/12/2026\nTotal: R$ 3.366,00\nVálida até: 09/12/2026 10:00\nO acordo é um reconhecimento da dívida.\nSe houver negativação, a baixa é feita em até 5 dias úteis após a quitação.\n\nPara pagar a entrada de R$ 336,60, use este código Pix copia e cola:\n00020126580014br.gov.bcb.pixe3371126958042d2931b98c23c3ac084\n\nO primeiro vencimento é em 10/12/2026, e desejo melhoras para sua esposa."
+        }
+      ]
+    }
+  ]
+}

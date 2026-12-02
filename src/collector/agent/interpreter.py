@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import ValidationError
-from pydantic_ai import Agent
+from pydantic_ai import Agent, capture_run_messages
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
@@ -24,11 +24,12 @@ class InterpretResult:
     escalated: bool
     note: str
     messages: list[ModelMessage]
+    attempts: list[str]
 
 
 async def _run(
     r: Route, content: str, settings: Settings, model: Model | None
-) -> tuple[Signals, list[ModelMessage]]:
+) -> tuple[Signals | None, list[ModelMessage]]:
     prompt = load_prompt("interpreter", PROMPTS, settings.prompt_interpreter_version)
     agent = Agent(
         model or r.model,
@@ -37,7 +38,11 @@ async def _run(
         model_settings=r.settings,
         retries=3 if r.spec.startswith("local:") else 1,
     )
-    result = await agent.run(content)
+    with capture_run_messages() as captured:
+        try:
+            result = await agent.run(content)
+        except (UnexpectedModelBehavior, ValidationError):
+            return None, list(captured)  # failed runs still cost tokens
     return result.output, result.new_messages()
 
 
@@ -48,15 +53,15 @@ async def interpret(
         {"phase": phase.value, "context": context, "message": message}, ensure_ascii=False
     )
     first = route("interpreter", settings)
-    reason = ""
-    try:
-        signals, messages = await _run(first, content, settings, model)
-        if signals.intent == Intent.OTHER and phase not in TERMINAL:
-            reason = "intenção other com fase aberta"
-        else:
-            return InterpretResult(signals, first.spec, False, first.note, messages)
-    except (UnexpectedModelBehavior, ValidationError):
-        reason = "saída inválida"
+    signals, messages = await _run(first, content, settings, model)
+    if signals is not None and (signals.intent != Intent.OTHER or phase in TERMINAL):
+        return InterpretResult(signals, first.spec, False, first.note, messages, [first.spec])
+    reason = "saída inválida" if signals is None else "intenção other com fase aberta"
     strong = route("interpreter", settings, escalate=True)
-    signals, messages = await _run(strong, content, settings, model)
-    return InterpretResult(signals, strong.spec, True, f"{strong.note} ({reason})", messages)
+    signals, more = await _run(strong, content, settings, model)
+    if signals is None:
+        raise UnexpectedModelBehavior("intérprete forte devolveu saída inválida")
+    note = f"{strong.note} ({reason})"
+    return InterpretResult(
+        signals, strong.spec, True, note, messages + more, [first.spec, strong.spec]
+    )

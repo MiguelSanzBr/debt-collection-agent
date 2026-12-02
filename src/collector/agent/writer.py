@@ -44,7 +44,6 @@ async def write_reply(
         {
             "action": decision.action.value,
             "facts": decision.facts | extra_facts,
-            "explanation": decision.explanation,
             "debtor_message": debtor_message,
             "history": [{"role": m.role, "content": m.content} for m in history[-HISTORY_TURNS:]],
         },

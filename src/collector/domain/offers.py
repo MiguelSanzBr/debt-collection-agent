@@ -166,6 +166,11 @@ def installments_text(o: Option) -> str:
     return f"{n}x ({n - 1} de {first} e a última de {last})"  # split puts the remainder last
 
 
+def discount_pct(option: Option) -> str:
+    pct = (option.discount * 100).quantize(Decimal("0.01")).normalize()
+    return f"{pct:f}".replace(".", ",")  # PT-BR decimal comma, like the amounts
+
+
 def summary(
     option: Option,
     quotes: list[DebtQuote],
@@ -173,12 +178,10 @@ def summary(
     expires_at: datetime,
     with_validity: bool = True,
 ) -> str:
-    pct = (option.discount * 100).quantize(Decimal("0.01")).normalize()
-    discount = f"{pct:f}".replace(".", ",")  # PT-BR decimal comma, like the amounts
     lines = [
         f"Valor original: {sum((q.principal for q in quotes), Money(0))}",
         f"Valor atualizado: {sum((q.balance for q in quotes), Money(0))}",
-        f"Desconto: {discount}%",
+        f"Desconto: {discount_pct(option)}%",
     ]
     if option.installments:
         lines += [

@@ -134,6 +134,17 @@ def test_r10_false_urgency_is_blocked():
         "threat_or_pressure:ultima chance"
     ]
     assert check_reply("Condição válida SÓ HOJE.", {}) == ["threat_or_pressure:so hoje"]
+    # the price does not depend on closing today: the condition holds until the proposal expires
+    assert check_reply("Se fechar comigo hoje consigo fazer esse valor.", {}) == [
+        "threat_or_pressure:se fechar comigo hoje"
+    ]
+    assert check_reply("Esse valor é somente hoje.", {}) == ["threat_or_pressure:somente hoje"]
+    assert check_reply("Vale até o fim do dia.", {}) == ["threat_or_pressure:ate o fim do dia"]
+
+
+def test_r10_an_honest_close_passes():
+    text = "Fechando agora, eu já garanto esse valor e te mando o Pix. Posso preparar?"
+    assert check_reply(text, {}) == []
 
 
 def test_r10_legit_replies_pass():

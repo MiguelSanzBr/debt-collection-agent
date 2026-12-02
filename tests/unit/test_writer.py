@@ -249,3 +249,20 @@ def test_template_does_not_claim_an_entrada_below_the_minimum():
     }
     text = template_reply(_decision(Action.PRESENT_OPTIONS, facts), {})
     assert text.startswith("Com entrada de R$ 50,00 não consigo fechar, mas você pode parcelar")
+
+
+def test_template_closes_like_a_seller_with_the_real_discount():
+    from collector.agent.guardrails import check_reply
+
+    facts = {
+        "option:cash:1": "à vista por R$ 922,66",
+        "desconto:cash:1": "20%",
+        "option:inst:1:12": "entrada de R$ 98,03 + 12x de R$ 73,52, total R$ 980,33",
+        "desconto:inst:1:12": "15%",
+        "improved": "sim",  # the engine conceded a step this turn (R14)
+    }
+    text = template_reply(_decision(Action.PRESENT_OPTIONS, facts), {})
+    assert text.startswith("Consegui melhorar para você: você pode pagar à vista por R$ 922,66")
+    assert "(20% de desconto)" in text and "(15% de desconto)" in text
+    assert text.endswith("Qual delas eu já preparo para você?")
+    assert check_reply(text, facts, Action.PRESENT_OPTIONS) == []

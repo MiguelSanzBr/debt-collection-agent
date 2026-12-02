@@ -64,7 +64,8 @@ uv run collector chat --debtor d1
   autenticação e escuta só em `127.0.0.1`.
 - **Custos.** `uv run collector costs --group-by model|prompt|conversation|outcome`.
 - **Métricas.** `GET /metrics` (Prometheus); painel Grafana em
-  `docker compose -f docker-compose.yml -f docker-compose.metrics.yml up` (porta 3000).
+  `docker compose -f docker-compose.yml -f docker-compose.metrics.yml up` (porta 3000, só localhost). Fora do dev local, troque o `admin/admin` do Grafana com
+  `GRAFANA_PASSWORD`.
 - **Modelos.** Variáveis `MODEL_*` do `.env.example` (`anthropic:`, `openai:`, `google:`,
   `local:`). Para o devedor simulado e o juiz locais, veja [`docs/local-llm.md`](docs/local-llm.md).
 

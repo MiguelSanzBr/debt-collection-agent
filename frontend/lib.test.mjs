@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  actionLabel, blockReasons, costRows, decisionText, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
-  shortcutTexts,
-  timeline, traceSummary, usageTotals,
+  OPENING_WHY, actionLabel, blockReasons, costRows, decisionText, filterEvents, formatMs,
+  formatUsd, isDebtor, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals,
 } from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
@@ -205,4 +204,9 @@ test("timeline renders a decision event with action, rules, explanation and inpu
   assert.deepEqual(filterEvents([{ kind: "decision" }, { kind: "turn_completed" }], "decision"),
     [{ kind: "decision" }]);
   assert.equal(timeline([{ kind: "decision", payload: null }])[0].kind, "decision");
+});
+
+test("OPENING_WHY explains the fixed greeting", () => {
+  assert.equal(OPENING_WHY,
+    "Por quê: mensagem de abertura padrão (template versionado, sem LLM)");
 });

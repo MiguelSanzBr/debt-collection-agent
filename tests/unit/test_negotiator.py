@@ -321,6 +321,23 @@ async def test_an_answer_that_skipped_the_engine_is_read_by_the_engine_itself(se
     assert {u.component for u in rows} == {"negotiator", "interpreter"}
 
 
+async def test_a_claimed_handoff_without_the_tool_is_read_by_the_engine(settings):
+    # "já paguei": the model said it registered and forwarded, but called nothing
+    guess = agent(lambda rs: "Registramos que você já pagou. Vou encaminhar para a equipe.")
+    reads = interpreter({"intent": "already_paid"})
+    service, store, cid = await identified(settings, guess, interpreter=reads)
+    r = await service.handle(cid, "eu já paguei essa dívida mês passado")
+    assert r.decision["action"] == "handoff" and r.phase == Phase.HUMAN_HANDOFF
+
+
+async def test_a_reply_stuck_in_a_loop_is_replaced(settings):
+    loop = agent(lambda rs: "Claro, me conta mais. " + "(fim) (stop) " * 5)
+    reads = interpreter({"intent": "other"})
+    service, store, cid = await identified(settings, loop, interpreter=reads)
+    r = await service.handle(cid, "hmm")
+    assert "(stop)" not in r.reply
+
+
 async def test_markdown_bold_is_stripped_from_the_assistants_text(settings):
     negotiator = agent(lambda rs: "Claro! Me conta **quanto** cabe no seu mês?")
     service, store, cid = await identified(settings, negotiator)
@@ -415,6 +432,27 @@ async def test_after_a_handoff_the_assistant_answers_and_resumes_on_request(sett
     assert rules == [("resume", ("R29",)), ("info", ("R11",))]
     assert {d.status for d in await _debts(store, cid)} == {"open"}  # the debtor withdrew it
     assert store.conversations[cid].outcome is None
+
+
+async def test_after_a_handoff_the_assistant_may_say_it_was_forwarded(settings):
+    service, store, cid = await disputed(
+        settings, lambda rs: "Sua conversa já foi encaminhada para a equipe, que vai analisar."
+    )
+    r = await service.handle(cid, "e aí?")
+    assert r.reply.startswith("Sua conversa já foi encaminhada")
+
+
+async def test_after_a_handoff_the_debt_is_in_the_context(settings):
+    def answers(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        on_table = _payload(messages)["contexto"]
+        debt = next(v for k, v in on_table.items() if k.startswith("debt:"))
+        return ModelResponse(parts=[TextPart(f"Hoje: {debt}, com a {on_table['creditor']}.")])
+
+    negotiator = agent([("falar_com_atendente", {})], lambda rs: "Certo.", FunctionModel(answers))
+    service, store, cid = await identified(settings, negotiator)
+    assert (await service.handle(cid, "quero falar com alguém")).phase == Phase.HUMAN_HANDOFF
+    r = await service.handle(cid, "ah, quanto tá mesmo?")
+    assert r.reply.startswith("Hoje: valor original R$ ")
 
 
 async def test_a_handoff_is_not_undone_in_the_same_turn(settings):

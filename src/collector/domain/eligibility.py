@@ -7,9 +7,8 @@ from collector.domain.policy import Policy
 
 
 def updated_balance(principal: Money, days: int, policy: Policy) -> Money:
-    fee = principal.times(policy.late_fee)
-    interest = principal.times(policy.monthly_interest * days / Decimal(30))
-    return principal + fee + interest
+    factor = 1 + policy.late_fee + policy.monthly_interest * days / Decimal(30)
+    return principal.times(factor)
 
 
 def debt_reasons(due: date, today: date, policy: Policy) -> list[str]:

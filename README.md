@@ -64,10 +64,11 @@ muda a cada execução):
 
 ```text
 Olá! Aqui é a Ana, assistente virtual da Recupera. Falo com Ana? Para sua segurança, antes de continuar preciso confirmar alguns dados.
-Identidade confirmada, obrigada. Falo em nome de Loja Exemplo (CNPJ 12.345.678/0001-90). Dívida 1: valor original R$ 1.000,00; valor atualizado R$ 1.153,33. Posso oferecer: Opção 1: à vista por R$ 1.038,00; Opção 2: entrada de R$ 109,57 + 6x (5 de R$ 164,34 e a última de R$ 164,39), total R$ 1.095,66. Qual você prefere?
+Obrigada, identidade confirmada! Falo em nome de Loja Exemplo (CNPJ 12.345.678/0001-90). A dívida está assim: valor original R$ 1.000,00; valor atualizado R$ 1.153,33. Para resolver, você pode pagar à vista por R$ 1.038,00 ou parcelar com entrada de R$ 109,57 + 6x (5 de R$ 164,34 e a última de R$ 164,39), total R$ 1.095,66. Qual fica melhor para você?
 [fase=negotiation custo_usd=0.000000 action=present_offer rule_ids=R7 explicação=R7: identidade confirmada; apresenta as condições iniciais da dívida]
-Posso oferecer: Opção 1: à vista por R$ 1.038,00. Qual você prefere?
+Você pode pagar à vista por R$ 1.038,00. Posso preparar a proposta?
 [fase=negotiation custo_usd=0.000000 action=present_options rule_ids=R15 explicação=R15: o devedor prefere pagar à vista; só a opção à vista]
+Perfeito! Confira o resumo do acordo:
 Valor original: R$ 1.000,00
 Valor atualizado: R$ 1.153,33
 Desconto: 10%
@@ -75,16 +76,16 @@ Total: R$ 1.038,00
 Válida até: 09/12/2026 10:00
 O acordo é um reconhecimento da dívida.
 Se houver negativação, a baixa é feita em até 5 dias úteis após a quitação.
-Posso confirmar o acordo? Responda sim para confirmar.
+Se estiver tudo certo, responda “sim” que eu confirmo.
 [fase=awaiting_confirmation custo_usd=0.000000 action=propose rule_ids=R18 explicação=R18: opção escolhida entre as válidas do degrau atual; prepara a proposta para confirmação]
-Acordo confirmado! Valor original: R$ 1.000,00
+Pronto, acordo confirmado! Valor original: R$ 1.000,00
 Valor atualizado: R$ 1.153,33
 Desconto: 10%
 Total: R$ 1.038,00
 O acordo é um reconhecimento da dívida.
 Se houver negativação, a baixa é feita em até 5 dias úteis após a quitação.
 Pagamento à vista de R$ 1.038,00, com vencimento em 10/12/2026.
-Pix copia e cola: 00020126580014br.gov.bcb.pix...
+Para pagar, use o Pix copia e cola: 00020126580014br.gov.bcb.pix...
 [fase=agreement_closed custo_usd=0.000000 action=confirm rule_ids=R19 explicação=R19: confirmação literal da proposta aberta e dentro da validade; fecha o acordo]
 ```
 

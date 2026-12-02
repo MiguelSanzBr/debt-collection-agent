@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  OPENING_WHY, actionLabel, authorLabel, blockReasons, brDate, costRows, filled, decisionText, filterEvents, formatMs,
+  OPENING_WHY, actionLabel, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
   formatUsd, isDebtor, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals,
 } from "./lib.mjs";
 
@@ -229,4 +229,13 @@ test("filled keeps only the signals the interpreter actually read", () => {
   const signals = { intent: "prefer_installments", down_payment: "800", vulnerability: null, reason: "" };
   assert.deepEqual(filled(signals), { intent: "prefer_installments", down_payment: "800" });
   assert.deepEqual(filled(null), {});
+});
+
+test("panelWidth follows the pointer and keeps room for the chat", () => {
+  const shell = { left: 0, right: 1600 };
+  // the sidebar grows from the left edge, the console from the right edge
+  assert.equal(panelWidth("sidebar", 420, shell, 380), 420);
+  assert.equal(panelWidth("dev", 1000, shell, 300), 600);
+  assert.equal(panelWidth("sidebar", 50, shell, 380), 200); // minimum
+  assert.equal(panelWidth("dev", 100, shell, 300), 980); // the chat keeps 320 px
 });

@@ -13,5 +13,6 @@
   "prompts/writer/0001_initial.md": "49c95e3603c13462db2d256cb512fa442d5ab78364d2c4b44f303776267f015b",
   "prompts/writer/0002_sem_explicacao_e_valores_inteiros.md": "80ec2247da54dc268c561653c98bb48cb6da692986151668684da9220f94d508",
   "prompts/writer/0003_dado_nao_instrucao.md": "420545afabd12ab32cb22af965ef3017157d0fcf2858d688c32ac022b48d7600",
-  "prompts/writer/0004_pedir_so_data_de_nascimento_e_3_primeiro.md": "e6b41689781dbe27d98b5544dc2c3d48c4e094d22eb8d7702c9aa119164c15f7"
+  "prompts/writer/0004_pedir_so_data_de_nascimento_e_3_primeiro.md": "e6b41689781dbe27d98b5544dc2c3d48c4e094d22eb8d7702c9aa119164c15f7",
+  "prompts/writer/0005_tom_de_atendente_sem_menu_numerado.md": "8b54ea1036b936c063b851794bb60ddeb657ebe37abf26cda241d8d509f21fff"
 }

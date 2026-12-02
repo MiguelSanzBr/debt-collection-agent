@@ -165,3 +165,13 @@ export function traceSummary({ trace_id: id, events, usage }) {
   const lines = timeline(events).map((i) => `- ${i.title}${i.detail ? `: ${i.detail}` : ""}`);
   return [`Trace ${id}`, totalsText(usageTotals(usage)), ...lines].join("\n");
 }
+
+export const PANEL_MIN = 200;
+export const CHAT_MIN = 320;
+
+// width of a side panel while its edge is dragged; `other` is the opposite panel's width
+export function panelWidth(panel, pointerX, shell, other) {
+  const raw = panel === "sidebar" ? pointerX - shell.left : shell.right - pointerX;
+  const max = shell.right - shell.left - other - CHAT_MIN;
+  return Math.round(Math.max(PANEL_MIN, Math.min(raw, max)));
+}

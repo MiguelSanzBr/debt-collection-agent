@@ -59,9 +59,16 @@ def test_header_version_must_match_file_name(tmp_path: Path) -> None:
         load_prompt("greet", tmp_path, who="x")
 
 
-def test_writer_0004_asks_only_for_minimum_identity_data() -> None:
+def test_writer_asks_only_for_minimum_identity_data() -> None:
     prompt = load_prompt("writer", REAL_ROOT)
-    assert prompt.id == "writer@0004" and "3 primeiros dígitos" in prompt.text
+    assert prompt.id == "writer@0005" and "3 primeiros dígitos" in prompt.text
+
+
+def test_writer_0005_talks_like_an_attendant_without_a_numbered_menu() -> None:
+    prompt = load_prompt("writer", REAL_ROOT)
+    assert prompt.id == "writer@0005"
+    assert 'Nunca numere nem faça menu ("Opção 1", "Opção 2")' in prompt.text
+    assert "começando por" not in prompt.text and "R$ 300,00" in prompt.text
 
 
 def test_interpreter_accepts_without_open_proposal() -> None:

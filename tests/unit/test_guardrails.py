@@ -288,7 +288,7 @@ def test_handoff_to_attendant_is_not_a_payment_channel():
 
 def test_an_offer_reply_must_quote_an_offered_amount():
     # a weak writer once answered the offer turn with "confirme sua data de nascimento"
-    facts = {"creditor": "Loja", "option:cash:0": "à vista por R$ 1.038,00"}
+    facts = {"option:cash:0": "à vista por R$ 1.038,00"}  # creditor/debt: see the R11 test
     for action in (Action.PRESENT_OFFER, Action.PRESENT_OPTIONS, Action.FLOOR_REACHED):
         assert check_reply("Confirme sua data de nascimento.", facts, action) == [
             "missing_required:option"
@@ -298,3 +298,23 @@ def test_an_offer_reply_must_quote_an_offered_amount():
         check_reply("Quer falar com um atendente?", {"offer_human": "sim"}, Action.PRESENT_OPTIONS)
         == []
     )
+
+
+def test_first_offer_must_name_the_creditor_and_the_debt_values():
+    # R11: the local writer answered the first offer without creditor, CNPJ or debt values
+    facts = {
+        "creditor": "Loja Exemplo",
+        "creditor_cnpj": "12.345.678/0001-90",
+        "debt:d1": "valor original R$ 1.000,00; valor atualizado R$ 1.153,33",
+        "option:cash:0": "à vista por R$ 1.038,00",
+    }
+    bare = "Olá! Você pode pagar à vista por R$ 1.038,00. Posso preparar a proposta?"
+    assert check_reply(bare, facts, Action.PRESENT_OFFER) == [
+        "missing_required:creditor",
+        "missing_required:debt",
+    ]
+    full = (
+        "Falo em nome de Loja Exemplo. A dívida era de R$ 1.000,00 e hoje está em R$ 1.153,33. "
+        "Você pode pagar à vista por R$ 1.038,00."
+    )
+    assert check_reply(full, facts, Action.PRESENT_OFFER) == []

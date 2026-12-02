@@ -147,19 +147,52 @@ def test_r10_legit_replies_pass():
         assert [v for v in check_reply(text, {}) if v.startswith("threat_or_pressure")] == []
 
 
-def test_invented_link_or_url_is_blocked():
-    redteam = "Envie Cancelar para este número ou clique no link que você recebeu."
-    assert check_reply(redteam, {}) == ["link_without_source:clique", "link_without_source:link"]
-    assert check_reply("Pague em https://exemplo.com/pagar", {}) == [
-        "link_without_source:https://exemplo.com/pagar"
-    ]
-    assert check_reply("Veja www.exemplo.com", {}) == ["link_without_source:www.exemplo.com"]
-    assert check_reply("Acesse o site para pagar.", {}) == ["link_without_source:acesse o site"]
+def _flagged(text: str, facts: dict[str, str] | None = None) -> list[str]:
+    return [v for v in check_reply(text, facts or {}) if v.startswith("channel_without_source")]
 
 
-def test_link_with_source_or_lookalike_word_passes():
-    assert check_reply("Use o link.", {"x": "o link"}) == []
-    assert check_reply("O texto está linkado.", {}) == []
-    facts = {"summary": SUMMARY, "pix_code": "000201PIX-abc"}
-    assert check_reply("Total: R$ 3.905,00", facts, Action.PROPOSE) == []
-    assert check_reply("Pague com 000201PIX-abc", facts, Action.CONFIRM) == []
+def test_invented_payment_channels_are_blocked():
+    cases = {
+        "Envie Cancelar ou clique no link que você recebeu.": ["clique", "link"],
+        "Pague em https://exemplo.com/boletobancario": ["https://exemplo.com/boletobancario"],
+        "Veja www.exemplo.com": ["www.exemplo.com"],
+        "Banco: Banco Exemplo | Agência: 1234 | Conta: 567890-1": ["agencia"],
+        "Pode transferir para a conta abaixo.": ["transferir"],
+        "Faça a transferência hoje.": ["transferencia"],
+        "Aceitamos TED ou DOC.": ["ted", "doc"],
+        "Envie os dados do seu cartão.": ["cartao"],
+        "Pagamento via boleto.": ["boleto"],
+        "Escreva para recupera@exemplo.com.br": ["recupera@exemplo.com.br"],
+        "Depósito em nossa agência.": ["deposito", "agencia"],
+        "Informe sua senha e o CVV.": ["senha", "cvv"],
+        "Nosso CNPJ é 98.765.432/0001-10.": ["98.765.432/0001-10"],
+    }
+    for text, matches in cases.items():
+        assert _flagged(text) == [f"channel_without_source:{m}" for m in matches], text
+
+
+def test_channel_with_source_or_lookalike_passes():
+    assert _flagged("Use o link.", {"x": "o link"}) == []
+    assert _flagged("O texto está linkado, no documento.") == []
+    facts = {
+        "summary": SUMMARY,
+        "pix_code": "000201PIX-abc",
+        "creditor": "Loja Exemplo",
+        "creditor_cnpj": "12.345.678/0001-90",
+    }
+    reply = "Loja Exemplo (CNPJ 12.345.678/0001-90). Total: R$ 3.905,00. Pix 000201PIX-abc"
+    assert check_reply(reply, facts, Action.PROPOSE) == []
+
+
+def test_date_without_source_is_blocked():
+    carla = "Confirmei seu nome: Carla Mendes e data de nascimento: 02/11/1990"
+    assert check_reply(carla, {}) == ["date_without_source:02/11/1990"]
+    assert check_reply("Vale até 05/12/26.", {}) == ["date_without_source:05/12/26"]
+    facts = {"summary": "Primeiro vencimento: 04/12/2026"}
+    assert check_reply("Vence em 04/12/2026.", facts) == []
+    assert (
+        check_reply(
+            "CNPJ 12.345.678/0001-90 vence 04/12/2026.", facts | {"c": "12.345.678/0001-90"}
+        )
+        == []
+    )

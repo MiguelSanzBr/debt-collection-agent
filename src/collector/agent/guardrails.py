@@ -62,11 +62,14 @@ _DATE = re.compile(r"(?<![\d/])\d{2}/\d{2}/(?:\d{4}|\d{2})(?!\d)")
 # false "deal closed": only R19 CONFIRM closes an agreement (its facts carry `pix_code`); the
 # mock payment never confirms receipt, so payment claims have no source at all
 _AGREEMENT_CLAIM = re.compile(
-    r"\bacordo (?:esta |foi )?(?:confirmado|fechado|registrado|firmado|concluido)\b"
+    r"\bacordo (?:ja )?(?:esta |foi )?(?:confirmado|fechado|registrado|firmado|concluido"
+    r"|efetivado|finalizado|feito)\b"
     r"|\bconfirm(?:amos|ei|ado) (?:o |seu )?acordo\b"
-    r"|\bdivida (?:esta |foi )?quitada\b|\bquitacao (?:confirmada|concluida)\b"
+    r"|\b(?:esta|foi) quitad[oa]\b|\bdivida quitada\b|\bquitacao (?:confirmada|concluida)\b"
 )
-_PAYMENT_CLAIM = re.compile(r"\bpagamento (?:foi |esta )?(?:confirmado|recebido|aprovado)\b")
+_PAYMENT_CLAIM = re.compile(
+    r"\bpagamento (?:foi |esta )?(?:confirmado|recebido|aprovado|efetuado|realizado)\b"
+)
 
 
 def _plain(text: str) -> str:

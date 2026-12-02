@@ -86,7 +86,13 @@ _REQUIRED = {
 }
 
 
+_OFFERS = {Action.PRESENT_OFFER, Action.PRESENT_OPTIONS, Action.FLOOR_REACHED}
+
+
 def _missing(text: str, facts: dict[str, str], action: Action | None) -> list[str]:
+    if action in _OFFERS:  # an offer turn must show at least one offered amount
+        offered = {a for k, v in facts.items() if k.startswith("option:") for a in amounts_in(v)}
+        return [] if not offered or amounts_in(text) & offered else ["missing_required:option"]
     if action not in _REQUIRED:
         return []
     key, pattern = _REQUIRED[action]

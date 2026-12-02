@@ -294,3 +294,14 @@ def test_summary_amounts_add_up_to_total(balances, step, count):
             }
             assert amounts == set(o.installments)
         assert f"Total: {o.total}" in text
+
+
+def test_r15_big_down_payment_gets_the_most_installments_that_fit():
+    # R$ 800 of entrada leaves R$ 295,66: 6x would be R$ 49,27, below the R$ 50 minimum
+    quotes = [q("1153.33", 400)]
+    total = build_options(quotes, 0, P)[0][1].total
+    down = total - Money.of("295.66")
+    options, missing = build_options(quotes, 0, P, down_payment=down)
+    (inst,) = [o for o in options if o.kind == "installments"]
+    assert missing == [] and inst.down_payment == down and len(inst.installments) == 5
+    assert validate(inst, quotes, P, False) == []

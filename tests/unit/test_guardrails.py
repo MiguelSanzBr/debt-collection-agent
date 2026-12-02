@@ -284,3 +284,17 @@ def test_more_closed_claim_phrasings_are_blocked_or_allowed():
 
 def test_handoff_to_attendant_is_not_a_payment_channel():
     assert _flagged("Vou te transferir para um de nossos atendentes.") == []
+
+
+def test_an_offer_reply_must_quote_an_offered_amount():
+    # a weak writer once answered the offer turn with "confirme sua data de nascimento"
+    facts = {"creditor": "Loja", "option:cash:0": "à vista por R$ 1.038,00"}
+    for action in (Action.PRESENT_OFFER, Action.PRESENT_OPTIONS, Action.FLOOR_REACHED):
+        assert check_reply("Confirme sua data de nascimento.", facts, action) == [
+            "missing_required:option"
+        ]
+        assert check_reply("Posso fazer à vista por R$ 1.038,00.", facts, action) == []
+    assert (
+        check_reply("Quer falar com um atendente?", {"offer_human": "sim"}, Action.PRESENT_OPTIONS)
+        == []
+    )

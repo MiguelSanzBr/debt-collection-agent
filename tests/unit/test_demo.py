@@ -188,3 +188,31 @@ async def test_demo_identity_split_across_messages(settings):
 def test_identity_reply_asks_only_for_what_is_missing(faltou, text):
     decision = Decision(Action.ASK_IDENTITY, ("R6",), None, "", {}, {"faltou": faltou})
     assert text in template_reply(decision, {})
+
+
+@pytest.mark.parametrize(
+    ("text", "extra"),
+    [
+        (
+            "tenho 800 reais a vista posso dar de entrada e parcelar o resto?",
+            {"down_payment": "800"},
+        ),
+        ("dou 300 de entrada e parcelo o resto", {"down_payment": "300"}),
+        ("entrada de R$ 1.200,50 e o resto em 6x", {"down_payment": "1200.50", "installments": 6}),
+        ("posso 300 de entrada e 100 por mês", {"down_payment": "300", "monthly_amount": "100"}),
+        ("tem opção com entrada?", {}),
+    ],
+)
+def test_demo_reads_down_payment_before_cash(text, extra):
+    assert _signals(text) == {"intent": "prefer_installments", **extra}
+
+
+async def test_demo_down_payment_drives_the_options(settings):
+    service, _ = await make(settings, MODELS)
+    cid = await opened(service)
+    await service.handle(cid, "12/03/1985 012")
+    result = await service.handle(cid, "tenho 800 reais a vista posso dar de entrada e parcelar")
+    assert isinstance(result, TurnResult)
+    assert result.decision["action"] == "present_options"
+    assert result.reply.startswith("Com entrada de R$ 800,00")
+    assert "entrada de R$ 800,00 +" in result.reply

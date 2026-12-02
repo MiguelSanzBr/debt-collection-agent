@@ -8,16 +8,8 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCall
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from collector.agent.replies import template_reply
-from collector.domain.engine import Action, Decision
+from collector.domain.engine import MONTHS, Action, Decision
 
-MONTHS = {
-    m: i
-    for i, m in enumerate(
-        "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro "
-        "dezembro".split(),
-        1,
-    )
-} | {"marco": 3}
 NOT_IDENTITY = r"r\$|reais|(?:por|ao|/)\s*m[eê]s|vezes|\d\s*x\b|op[cç][aã]o|parcela"
 # first match wins, so the specific rules come before "sim"
 RULES: list[tuple[str, str]] = [
@@ -67,6 +59,20 @@ def _identity(text: str) -> dict[str, Any] | None:
     return {"intent": "provide_identity", "birth_date": birth, "cpf_prefix": cpf}
 
 
+def _plan(low: str) -> dict[str, Any]:
+    """Numbers of a payment plan: "800 de entrada", "o resto em 6x", "100 por mês"."""
+    plan: dict[str, Any] = {}
+    for m in re.finditer(r"\d[\d.]*(?:,\d{1,2})?", low):
+        after, value = low[m.end() :], m[0].replace(".", "").replace(",", ".")
+        if re.match(r"\s*(?:x\b|vezes)", after):
+            plan.setdefault("installments", int(float(value)))
+        elif re.match(r"\s*(?:reais\s*)?(?:por|ao|/)\s*m[eê]s", after):
+            plan.setdefault("monthly_amount", value)
+        else:
+            plan.setdefault("down_payment", value)
+    return plan
+
+
 def _signals(text: str, phase: str | None = None) -> dict[str, Any]:
     low = text.lower()
     for intent, pattern in RULES[:2]:  # an exit request wins over any other content
@@ -74,6 +80,8 @@ def _signals(text: str, phase: str | None = None) -> dict[str, Any]:
             return {"intent": intent}
     if phase == "identification" and (identity := _identity(text)):
         return identity
+    if "entrada" in low and not re.search(r"\bn[ãa]o\b", low):  # beats "à vista" in the sentence
+        return {"intent": "prefer_installments", **_plan(low)}
     for intent, pattern in RULES[2:]:
         if m := re.search(pattern, low):
             clause = re.split(r"[.;!?]", low[: m.start()])[-1]

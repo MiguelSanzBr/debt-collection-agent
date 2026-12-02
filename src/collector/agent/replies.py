@@ -16,6 +16,18 @@ def _offers(facts: dict[str, str]) -> str:
     return f" Se preferir, posso também {' ou '.join(asks)}." if asks else ""
 
 
+def _options_lead(facts: dict[str, str]) -> str:
+    if down := facts.get("debtor_down_payment"):
+        asked = f"entrada de {down}"
+    elif monthly := facts.get("debtor_monthly_amount"):
+        asked = f"{monthly} por mês"
+    else:
+        return "Posso oferecer: "
+    if "missing" in facts:
+        return f"Com {asked} não consigo montar um parcelamento. O que posso oferecer: "
+    return f"Com {asked}, consigo assim: "
+
+
 def _clarify(facts: dict[str, str]) -> str:
     reason = facts.get("reason", "")
     if reason == "ambiguous_option":
@@ -70,7 +82,7 @@ def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
         Action.PRESENT_OFFER: f"Identidade confirmada, obrigada. Falo em nome de "
         f"{f.get('creditor')} (CNPJ {f.get('creditor_cnpj')}). {_listed(f, 'debt:')}. "
         f"Posso oferecer: {_listed(f, 'option:')}. Qual você prefere?",
-        Action.PRESENT_OPTIONS: f"Posso oferecer: {_listed(f, 'option:')}. Qual você "
+        Action.PRESENT_OPTIONS: f"{_options_lead(f)}{_listed(f, 'option:')}. Qual você "
         f"prefere?{_offers(f)}",
         Action.FLOOR_REACHED: f"Esta é a condição que tenho disponível: {_listed(f, 'option:')}."
         f"{_offers(f)}",

@@ -335,3 +335,24 @@ def test_r7_remembered_piece_does_not_excuse_a_wrong_one():
 def test_inputs_record_which_identity_pieces_were_already_confirmed():
     d = run(Intent.OTHER, replace(STATE, identity_known=(True, False)))
     assert d.inputs["identity_known"] == "birth_date"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "12 03 e 1985",
+        "12 de março de 1985",
+        "12 de marco de 85",
+        "dia 12 mes 3 ano 1985",
+        "12/03/1985.",
+        "nasci em 12-3-1985",
+    ],
+)
+def test_birth_date_as_the_interpreter_passes_it_on(text):
+    # the interpreter may copy the debtor's words; the engine reads any separator and month names
+    assert normalize_birth_date(text, date(2026, 12, 1)) == date(1985, 3, 12)
+
+
+@pytest.mark.parametrize("text", ["1985", "12/03", "março de 1985", "12 03 1985 012", "13/13/1985"])
+def test_birth_date_needs_day_month_and_year(text):
+    assert normalize_birth_date(text, date(2026, 12, 1)) is None

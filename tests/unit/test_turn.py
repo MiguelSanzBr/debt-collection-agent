@@ -452,7 +452,10 @@ async def test_guardrail_replaces_invented_amount_with_template(settings):
     blocked = [
         e for e in await store.list_events(trace_id=r.trace_id) if e.kind == "guardrail_blocked"
     ]
-    assert blocked and blocked[0].payload["violations"] == ["amount_without_source:123"]
+    assert blocked and blocked[0].payload["violations"] == [
+        "amount_without_source:123",
+        "missing_required:option",  # and it quoted none of the offered amounts
+    ]
 
 
 async def test_rollback_on_unexpected_error(settings):
@@ -582,3 +585,18 @@ async def test_prompt_ids_are_resolved_once_per_turn(settings, monkeypatch):
     monkeypatch.setattr(service, "_ids", lambda: calls.append(1) or real())
     await service.handle(cid, "12/03/1985 012")
     assert len(calls) == 1
+
+
+async def test_identity_turns_use_the_fixed_text_without_the_writer(settings):
+    # the identity request has a fixed format (R6/R7), like the opening: no LLM writes it
+    partial = {"intent": "provide_identity", "cpf_prefix": "012"}
+    models = {"interpreter": interpreter(partial), "writer": writer(invent="Informe tudo de novo.")}
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    r = await service.handle(cid, "meus dígitos são 012")
+    assert r.decision["action"] == "ask_identity"
+    assert r.reply.startswith("Ainda não consegui confirmar: falta a data de nascimento")
+    rows = await store.list_usage(trace_id=r.trace_id)
+    assert [u.component for u in rows] == ["interpreter"]
+    kinds = [e.kind for e in await store.list_events(trace_id=r.trace_id)]
+    assert "guardrail_blocked" not in kinds

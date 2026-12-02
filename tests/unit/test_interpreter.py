@@ -1,0 +1,65 @@
+import json
+
+import pytest
+from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+from collector.agent.interpreter import interpret
+from collector.domain.phases import Phase
+from collector.domain.signals import Intent
+from collector.settings import Settings
+
+
+@pytest.fixture
+def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+    return Settings(_env_file=None)
+
+
+def _model(replies: list[dict], seen: list[str] | None = None) -> FunctionModel:
+    calls = iter(replies)
+
+    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        if seen is not None:
+            seen.append(json.dumps([str(m) for m in messages], ensure_ascii=False))
+        args = next(calls)
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, args)])
+
+    return FunctionModel(fn)
+
+
+async def test_interpreter_returns_signals(settings):
+    seen: list[str] = []
+    model = _model([{"intent": "accept", "confirmation_quote": "sim, aceito"}], seen)
+    r = await interpret(
+        "sim, aceito", Phase.AWAITING_CONFIRMATION, "proposta aberta", settings, model=model
+    )
+    assert r.signals.intent == Intent.ACCEPT
+    assert r.signals.confirmation_quote == "sim, aceito"
+    assert not r.escalated
+    assert r.model_spec == settings.model_interpreter
+    assert r.messages
+    assert "proposta aberta" in seen[0] and "awaiting_confirmation" in seen[0]
+
+
+async def test_interpreter_escalates_on_invalid_output(settings):
+    model = _model([{"intent": "nonsense"}, {"intent": "nonsense"}, {"intent": "reject"}])
+    r = await interpret("não", Phase.NEGOTIATION, "", settings, model=model)
+    assert r.signals.intent == Intent.REJECT
+    assert r.escalated
+    assert r.model_spec == settings.model_interpreter_strong
+    assert "forte" in r.note and "saída inválida" in r.note
+
+
+async def test_interpreter_escalates_on_other_intent(settings):
+    model = _model([{"intent": "other"}, {"intent": "price_objection"}])
+    r = await interpret("tá caro", Phase.NEGOTIATION, "", settings, model=model)
+    assert r.signals.intent == Intent.PRICE_OBJECTION
+    assert r.escalated and "other" in r.note
+
+
+async def test_interpreter_other_in_terminal_phase_does_not_escalate(settings):
+    r = await interpret("ok", Phase.CLOSED, "", settings, model=_model([{"intent": "other"}]))
+    assert r.signals.intent == Intent.OTHER
+    assert not r.escalated

@@ -34,9 +34,11 @@ padrão de cada ação; motor, política, auditoria e guardrail são os mesmos. 
 
 ```bash
 uv sync && uv run collector seed        # devedores sintéticos d1 a d10
-# a abertura só vale em dia útil, 8h–20h (sáb. até 14h); o deslocamento leva o relógio para as 10h
-CLOCK_OFFSET_HOURS=$((10 - $(date +%-H))) uv run collector chat --debtor d1
+# fixa o relógio numa segunda às 10h para a janela de contato (R3) abrir em qualquer dia
+CLOCK_FIXED=2026-12-07T10:00:00-03:00 uv run collector chat --debtor d1
 ```
+
+Alternativa: `CLOCK_OFFSET_HOURS=<horas>` desloca o relógio real; `CLOCK_FIXED` vence se ambos existirem.
 
 Saída real do demo (linhas `devedor>` são a entrada digitada; o resto foi cortado):
 

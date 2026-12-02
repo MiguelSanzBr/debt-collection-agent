@@ -8,7 +8,7 @@ import structlog
 from pydantic_ai.models import Model
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from collector.domain.clock import Clock, ShiftedClock, SystemClock
+from collector.domain.clock import Clock, FixedClock, ShiftedClock, SystemClock
 from collector.domain.policy import Policy, load_policy
 from collector.infra.payment import MockPayment
 from collector.infra.sql_store import SqlStore, init_db, make_engine, metadata, store_factory
@@ -59,7 +59,10 @@ async def build(
     write_factory = store_factory(engine, immediate=True)
     injected = clock is not None  # an injected clock (evals) is final: no dev offset on top
     clock = clock or SystemClock()
-    if (
+    if settings.clock_fixed and not injected:
+        log.warning("clock_fixed_active", at=settings.clock_fixed.isoformat())
+        clock = FixedClock(settings.clock_fixed)
+    elif (
         settings.clock_offset_hours and not injected
     ):  # só dev; sem exigir o sandbox, o chat da CLI também usa
         log.warning("clock_offset_active", hours=settings.clock_offset_hours)

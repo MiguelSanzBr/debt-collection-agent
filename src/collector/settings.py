@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ class Settings(BaseSettings):
     prompt_writer_version: str | None = None
     policy_version: str | None = None
     clock_offset_hours: float = 0
+    clock_fixed: datetime | None = None  # ISO 8601 com offset; vence clock_offset_hours
     sandbox_ui_enabled: bool = False
     otel_endpoint: str | None = None
     trace_content: bool = False

@@ -3,8 +3,8 @@ import hmac
 import re
 from typing import Any
 
-_CPF = re.compile(r"(?<!\d)(\d{3})\.?\d{3}\.?\d{3}-?\d{2}(?!\d)")
-_PHONE = re.compile(r"(?<![\d*])(?:\+?55\s?)?\(?(\d{2})\)?\s?9?\d{4}-?\d{4}(?!\d)")
+_CPF = re.compile(r"(?<![\w*])(\d{3})\.?\d{3}\.?\d{3}-?\d{2}(?!\w)")
+_PHONE = re.compile(r"(?<![\w*])(?:\+?55\s?)?\(?(\d{2})\)?\s?9?\d{4}-?\d{4}(?!\w)")
 
 
 def mask_cpf(s: str) -> str:

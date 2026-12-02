@@ -304,9 +304,21 @@ def test_awaiting_accept_naming_other_presented_option_replaces_proposal():
     same = run(Intent.ACCEPT, state, installments=6, confirmation_quote="sim")
     assert same.action == Action.CONFIRM  # naming the open proposal's own option still confirms
     unknown = run(Intent.ACCEPT, state, installments=7, confirmation_quote="sim")
-    assert unknown.action == Action.CONFIRM
+    assert unknown.action == Action.CLARIFY
     nobody = replace(state, open_proposal=None)
     assert run(Intent.ACCEPT, nobody, installments=12).action == Action.PROPOSE
+
+
+def test_different_installment_count_does_not_confirm():
+    state = replace(AWAIT, presented_options=_opts(), last_debtor_message="sim, 7x")
+    d = run(Intent.ACCEPT, state, installments=7, confirmation_quote="sim")
+    assert (d.action, d.trigger) == (Action.CLARIFY, None) and "R19" in d.rule_ids
+    assert d.options == (PROPOSAL.option,) and "summary" in d.facts
+    d = run(Intent.ACCEPT, state, installments=6, confirmation_quote="sim")
+    assert d.action == Action.CONFIRM
+    cash = replace(AWAIT, open_proposal=replace(PROPOSAL, option=_opts()[0]))
+    d = run(Intent.ACCEPT, replace(cash, last_debtor_message="sim"), installments=7)
+    assert d.action == Action.CLARIFY
 
 
 def test_vulnerability_in_awaiting_keeps_open_proposal():
@@ -441,9 +453,16 @@ def test_no_decision_offers_above_current_step(sequence, vulnerable):
             assert o.step <= step and o.discount <= cap
             assert validate(o, [QUOTE], P, extended) == []
         above = set().union(*(_totals(k) for k in range(step + 1, 4)))
-        known = {str(QUOTE.principal), str(QUOTE.balance)}  # shown in the summary
         allowed = set().union(*(_totals(k) for k in range(step + 1)))
-        bad = [(t, v) for v in d.facts.values() for t in above - allowed - known if t in v]
+        shown = [
+            "\n".join(
+                ln
+                for ln in v.splitlines()
+                if not ln.startswith(("Valor original:", "Valor atualizado:"))
+            )
+            for v in d.facts.values()
+        ]
+        bad = [(t, v) for v in shown for t in above - allowed if t in v]
         assert not bad, (bad, step, d.action)
         p = state.open_proposal
         if d.action == Action.PROPOSE:

@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -8,8 +8,10 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCall
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from collector.bootstrap import build
+from collector.domain.models import Debtor
 from collector.domain.phases import Phase
 from collector.infra.seed import seed
+from collector.infra.sql_store import init_db, make_engine, store_factory
 from collector.settings import Settings
 from collector.turn import TurnResult
 from tests.fakes import FixedClock
@@ -48,3 +50,21 @@ async def test_concurrent_turns_on_different_conversations_do_not_lock(
     handled = await asyncio.gather(*(turns.handle(i, "12/03/1985 e 012") for i in ids))
     assert all(isinstance(h.phase, Phase) for h in handled)
     await container.engine.dispose()
+
+
+async def test_immediate_writer_and_deferred_reader_coexist(tmp_path: Path) -> None:
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path / 'w.db'}")
+    await init_db(engine)
+    async with store_factory(engine)() as store:
+        await store.save_debtor(
+            Debtor("d1", "Ana Lima", "Ana", "012", date(1985, 3, 12), False, None)
+        )
+        await store.commit()
+    async with store_factory(engine, immediate=True)() as writer, store_factory(engine)() as reader:
+        await writer.save_debtor(
+            Debtor("d2", "Bia Lima", "Bia", "345", date(1990, 1, 1), False, None)
+        )
+        assert await reader.get_debtor("d1") is not None  # committed snapshot
+        assert await reader.get_debtor("d2") is None  # writer not committed yet
+        await writer.commit()
+    await engine.dispose()

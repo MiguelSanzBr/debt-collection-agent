@@ -139,7 +139,7 @@ async def conversation(conversation_id: str, request: Request) -> Any:
 @router.post("/payments/webhook")
 async def payment_webhook(body: WebhookBody, request: Request) -> Any:
     c = _c(request)
-    async with c.store_factory() as store:
+    async with c.write_store_factory() as store:
         agreement = await store.get_agreement(body.agreement_id)
         if agreement is None:
             raise HTTPException(404, "acordo não encontrado")

@@ -24,6 +24,7 @@ class Container:
     policy: Policy
     clock: Clock
     engine: AsyncEngine
+    write_store_factory: Callable[[], AbstractAsyncContextManager[SqlStore]]
 
 
 # shortcut: assume um checkout do código-fonte; ao empacotar como wheel, mover para dados do pacote
@@ -34,15 +35,16 @@ async def build(settings: Settings, models: dict[str, Model] | None = None) -> C
     engine = make_engine(settings.database_url)
     await init_db(engine)
     factory = store_factory(engine)
+    write_factory = store_factory(engine, immediate=True)
     clock: Clock = SystemClock()
     if settings.clock_offset_hours:
         clock = ShiftedClock(clock, timedelta(hours=settings.clock_offset_hours))
     policy = load_policy(resolve(ROOT / "policies" / "retail", settings.policy_version))
     turns = TurnService(
-        factory, clock, MockPayment(), policy, settings, load_targets(ROOT / "targets.yaml"),
+        write_factory, clock, MockPayment(), policy, settings, load_targets(ROOT / "targets.yaml"),
         ROOT / "prompts", models=models,
     )  # fmt: skip
-    return Container(settings, turns, factory, policy, clock, engine)
+    return Container(settings, turns, factory, policy, clock, engine, write_factory)
 
 
 async def reset(settings: Settings) -> None:

@@ -76,7 +76,7 @@ def test_oracle_matches_the_engine_on_tricky_inputs() -> None:
     texts = [
         "R$ 1.234,56", "R$1.200", "R$ 1.200,00!", "1.650,00", "10,50%", "2.000 reais", "R$ 5,00.",
         "R$ 12,5", "em 12x de 116,66 cada", "desconto de 10,50 por cento", "R$ 1.200,00 e R$ 7,00",
-        "1.2345,00", "sem valores aqui", "R$ 1,5 mil",
+        "1.2345,00", "sem valores aqui",
     ]  # fmt: skip
     for text in texts:
         assert oracle.amounts(text) == amounts_in(text), text

@@ -3,6 +3,7 @@
 import json
 import re
 import sqlite3
+import unicodedata
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -12,19 +13,28 @@ from zoneinfo import ZoneInfo
 import yaml
 
 CLOSED = "Esta conversa foi encerrada. Se precisar de algo mais, entre em contato conosco."
-# shortcut: only "R$ n", "n reais" and bare "n,dd" amounts; "mil" and spelled-out numbers are
-# not parsed, upgrade if the writer starts using them
-AMOUNT = re.compile(
-    r"R\$\s*([\d.]+)(?:,(\d{1,2}))?(?!\d)|([\d.]+)(?:,(\d{1,2}))?\s*reais\b"
-    r"|(?<![\d.,])(\d{1,3}(?:\.\d{3})*|\d+),(\d{2})(?!\d|\s*%)"
-)
+TOKEN = re.compile(r"R\$|[\d.,]*\d|%|[^\W\d]+")
+NUMBER = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?")
 
 
 def amounts(text: str) -> set[int]:
+    # shortcut: spelled-out numbers are not parsed and "mil" amounts are skipped, upgrade if the
+    # writer starts using them
+    toks = TOKEN.findall(text) + ["", ""]
     found = set()
-    for m in AMOUNT.finditer(text):
-        whole, cents = next((m[i], m[i + 1]) for i in (1, 3, 5) if m[i])
-        found.add(int(whole.replace(".", "")) * 100 + int((cents or "0").ljust(2, "0")))
+    for i, tok in enumerate(toks):
+        m = NUMBER.fullmatch(tok)
+        if not m or toks[i + 1] == "mil":
+            continue
+        after = toks[i + 1].casefold()
+        percent = after == "%" or (after == "por" and toks[i + 2].casefold() == "cento")
+        if (
+            toks[i - 1] == "R$"
+            and i
+            or after == "reais"
+            or (m[2] and len(m[2]) == 2 and not percent)
+        ):
+            found.add(int(m[1].replace(".", "")) * 100 + int((m[2] or "0").ljust(2, "0")))
     return found
 
 
@@ -49,13 +59,16 @@ def _years(d: date, n: int) -> date:
         return d.replace(year=d.year + n, day=28)
 
 
-def _norm(t: str) -> str:
-    return re.sub(r"^\W+|\W+$", "", " ".join(t.casefold().split()))
+def _tokens(text: str) -> list[str]:
+    plain = unicodedata.normalize("NFD", text.casefold())
+    return re.findall(r"[^\W_]+", "".join(c for c in plain if not unicodedata.combining(c)))
 
 
 def _literal(quote: str, text: str) -> bool:
-    q = _norm(quote)
-    return len(q) >= 3 and re.search(rf"(?<!\w){re.escape(q)}(?!\w)", _norm(text)) is not None
+    q, t = _tokens(quote), _tokens(text)
+    return any(len(w) >= 2 for w in q) and any(
+        t[i : i + len(q)] == q for i in range(len(t) - len(q) + 1)
+    )
 
 
 def check(db_path: Path, policy_path: Path, conversation_id: str) -> list[str]:

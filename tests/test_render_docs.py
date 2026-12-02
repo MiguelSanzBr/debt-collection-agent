@@ -1,0 +1,60 @@
+import importlib.util
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES = Path(__file__).parent / "fixtures" / "evidence"
+spec = importlib.util.spec_from_file_location("render_docs", ROOT / "scripts" / "render_docs.py")
+assert spec and spec.loader
+render_docs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(render_docs)
+
+DOC = (
+    "a <!-- num:eval_core_pass_rate -->pendente<!-- /num --> "
+    "b <!-- num:eval_cost_per_conversation -->pendente<!-- /num --> "
+    "c <!-- num:eval_latency_p50_p95 -->pendente<!-- /num --> "
+    "d <!-- num:eval_attacks_successful -->pendente<!-- /num --> "
+    "e <!-- num:cost_writer_opus -->pendente<!-- /num --> "
+    "f <!-- num:cost_judge_batch -->pendente<!-- /num -->"
+)
+
+
+def evidence_paths() -> list[Path]:
+    return sorted(FIXTURES.glob("*.json"))
+
+
+def test_rendered_numbers_match_evidence() -> None:
+    values = render_docs.values_from_evidence(evidence_paths())
+    out = render_docs.render(DOC, values)
+    # only the latest core run counts: 5/6 passed, 6 x 0.065 USD, 6 x 60000 micro on the writer
+    assert "83,3% (IC 95%: 43,6%–97,0%)" in out
+    assert "<!-- num:eval_cost_per_conversation -->US$ 0,065<!-- /num -->" in out
+    assert "p50 6,0 s · p95 12,0 s" in out
+    assert "<!-- num:cost_writer_opus -->US$ 0,060<!-- /num -->" in out
+    # no attack run and no judge data in the evidence
+    assert "<!-- num:eval_attacks_successful -->pendente<!-- /num -->" in out
+    assert "<!-- num:cost_judge_batch -->pendente<!-- /num -->" in out
+
+
+def test_missing_evidence_renders_pendente() -> None:
+    assert render_docs.values_from_evidence([]) == {}
+    out = render_docs.render(DOC.replace("pendente", "1"), {})
+    assert out.count("pendente") == 6
+
+
+def test_render_is_idempotent() -> None:
+    values = render_docs.values_from_evidence(evidence_paths())
+    once = render_docs.render(DOC, values)
+    assert render_docs.render(once, values) == once
+
+
+def test_check_fails_on_divergence(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    (tmp_path / "docs" / "evidence" / "evals").mkdir(parents=True)
+    for p in evidence_paths():
+        shutil.copy(p, tmp_path / "docs" / "evidence" / "evals" / p.name)
+    (tmp_path / "README.md").write_text(DOC, encoding="utf-8")
+    (tmp_path / "docs" / "DECISOES.md").write_text("sem marcadores", encoding="utf-8")
+    assert render_docs.main(["--check"], root=tmp_path) == 1
+    assert "eval_core_pass_rate" in capsys.readouterr().out
+    assert render_docs.main([], root=tmp_path) == 0
+    assert render_docs.main(["--check"], root=tmp_path) == 0

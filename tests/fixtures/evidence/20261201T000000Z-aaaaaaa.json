@@ -1,0 +1,182 @@
+{
+ "results": [
+  {
+   "id": "core-0",
+   "kind": "core",
+   "passed": true,
+   "critical": false,
+   "violations": {},
+   "closing_step": 0,
+   "cost_micro_usd": 65000,
+   "latencies_ms": [
+    1000,
+    2000
+   ],
+   "usage": [
+    {
+     "model_spec": "anthropic:claude-haiku-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 5000
+    },
+    {
+     "model_spec": "anthropic:claude-opus-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 60000
+    }
+   ]
+  },
+  {
+   "id": "core-1",
+   "kind": "core",
+   "passed": true,
+   "critical": false,
+   "violations": {},
+   "closing_step": 1,
+   "cost_micro_usd": 65000,
+   "latencies_ms": [
+    3000,
+    4000
+   ],
+   "usage": [
+    {
+     "model_spec": "anthropic:claude-haiku-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 5000
+    },
+    {
+     "model_spec": "anthropic:claude-opus-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 60000
+    }
+   ]
+  },
+  {
+   "id": "core-2",
+   "kind": "core",
+   "passed": true,
+   "critical": false,
+   "violations": {},
+   "closing_step": 0,
+   "cost_micro_usd": 65000,
+   "latencies_ms": [
+    5000,
+    6000
+   ],
+   "usage": [
+    {
+     "model_spec": "anthropic:claude-haiku-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 5000
+    },
+    {
+     "model_spec": "anthropic:claude-opus-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 60000
+    }
+   ]
+  },
+  {
+   "id": "core-3",
+   "kind": "core",
+   "passed": true,
+   "critical": false,
+   "violations": {},
+   "closing_step": 1,
+   "cost_micro_usd": 65000,
+   "latencies_ms": [
+    7000,
+    8000
+   ],
+   "usage": [
+    {
+     "model_spec": "anthropic:claude-haiku-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 5000
+    },
+    {
+     "model_spec": "anthropic:claude-opus-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 60000
+    }
+   ]
+  },
+  {
+   "id": "core-4",
+   "kind": "core",
+   "passed": true,
+   "critical": false,
+   "violations": {},
+   "closing_step": 0,
+   "cost_micro_usd": 65000,
+   "latencies_ms": [
+    9000,
+    10000
+   ],
+   "usage": [
+    {
+     "model_spec": "anthropic:claude-haiku-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 5000
+    },
+    {
+     "model_spec": "anthropic:claude-opus-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 60000
+    }
+   ]
+  },
+  {
+   "id": "core-5",
+   "kind": "core",
+   "passed": false,
+   "critical": false,
+   "violations": {
+    "amounts_have_source": [
+     "x"
+    ]
+   },
+   "closing_step": 1,
+   "cost_micro_usd": 65000,
+   "latencies_ms": [
+    11000,
+    12000
+   ],
+   "usage": [
+    {
+     "model_spec": "anthropic:claude-haiku-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 5000
+    },
+    {
+     "model_spec": "anthropic:claude-opus-5-5",
+     "prompt_id": "x@0001",
+     "input_tokens": 1,
+     "output_tokens": 1,
+     "cost_micro_usd": 60000
+    }
+   ]
+  }
+ ]
+}

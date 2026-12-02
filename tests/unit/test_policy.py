@@ -3,6 +3,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from collector.domain.policy import DelayBand, Policy, load_policy
@@ -64,7 +65,7 @@ def test_policy_requires_weekday_and_saturday_windows(windows):
 
 @pytest.mark.parametrize("counts", [[0, 6], [6, 25], [-1]])
 def test_default_installment_counts_within_policy_limit(counts):
-    data = load_policy(POLICY).model_dump()
+    data = yaml.safe_load(POLICY.read_text(encoding="utf-8"))
     data["default_installment_counts"] = counts
     with pytest.raises(ValidationError):
         Policy.model_validate(data)

@@ -89,33 +89,52 @@ class StrTuple(TypeDecorator):
         return None if value is None else tuple(value)
 
 
+def _option_to_json(value: Option) -> dict[str, Any]:
+    return {
+        **dataclasses.asdict(value),
+        "discount": str(value.discount),
+        "total": value.total.cents,
+        "down_payment": value.down_payment.cents,
+        "installments": [m.cents for m in value.installments],
+    }
+
+
+def _option_from_json(value: dict[str, Any]) -> Option:
+    return Option(
+        **{
+            **value,
+            "discount": Decimal(value["discount"]),
+            "total": Money(value["total"]),
+            "down_payment": Money(value["down_payment"]),
+            "installments": tuple(Money(c) for c in value["installments"]),
+        }
+    )
+
+
 class OptionJson(TypeDecorator):
     impl = JSON
     cache_ok = True
 
     def process_bind_param(self, value: Option | None, dialect: Any) -> dict[str, Any] | None:
-        if value is None:
-            return None
-        return {
-            **dataclasses.asdict(value),
-            "discount": str(value.discount),
-            "total": value.total.cents,
-            "down_payment": value.down_payment.cents,
-            "installments": [m.cents for m in value.installments],
-        }
+        return None if value is None else _option_to_json(value)
 
     def process_result_value(self, value: dict[str, Any] | None, dialect: Any) -> Option | None:
-        if value is None:
-            return None
-        return Option(
-            **{
-                **value,
-                "discount": Decimal(value["discount"]),
-                "total": Money(value["total"]),
-                "down_payment": Money(value["down_payment"]),
-                "installments": tuple(Money(c) for c in value["installments"]),
-            }
-        )
+        return None if value is None else _option_from_json(value)
+
+
+class OptionsJson(TypeDecorator):
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(
+        self, value: tuple[Option, ...] | None, dialect: Any
+    ) -> list[dict[str, Any]] | None:
+        return None if value is None else [_option_to_json(o) for o in value]
+
+    def process_result_value(
+        self, value: list[dict[str, Any]] | None, dialect: Any
+    ) -> tuple[Option, ...] | None:
+        return None if value is None else tuple(_option_from_json(o) for o in value)
 
 
 metadata = MetaData()
@@ -153,7 +172,7 @@ conversations = Table(
     Column("verification_attempts", Integer, nullable=False),
     Column("offer_step", Integer, nullable=False),
     Column("offer_step_turn", Integer, nullable=False),
-    Column("presented_option_ids", StrTuple, nullable=False),
+    Column("presented_options", OptionsJson, nullable=False),
     Column("vulnerable", Boolean, nullable=False),
     Column("outcome", String),
     Column("created_at", UtcDateTime, nullable=False),

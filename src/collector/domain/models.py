@@ -39,7 +39,7 @@ class Conversation:
     verification_attempts: int
     offer_step: int
     offer_step_turn: int
-    presented_option_ids: tuple[str, ...]
+    presented_options: tuple[Option, ...]
     vulnerable: bool
     outcome: str | None
     created_at: datetime

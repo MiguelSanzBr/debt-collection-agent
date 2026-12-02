@@ -217,3 +217,14 @@ async def test_demo_down_payment_drives_the_options(settings):
     assert result.reply.startswith("Dá sim! Com entrada de R$ 800,00, você pode parcelar assim")
     assert result.reply.endswith("Posso preparar a proposta?")  # one plan: no "1 or 2" menu
     assert "entrada de R$ 800,00 +" in result.reply
+
+
+async def test_demo_monthly_amount_too_low_offers_the_closest_plan(settings):
+    service, _ = await make(settings, MODELS)
+    cid = await opened(service)
+    await service.handle(cid, "12/03/1985 012")
+    await service.handle(cid, "dou 500 de entrada e parcelo o resto")
+    result = await service.handle(cid, "consigo 50 por mês")  # the R$ 500 entrada stays
+    assert isinstance(result, TurnResult) and result.decision["action"] == "present_options"
+    assert result.reply.startswith("Com R$ 50,00 por mês não consigo fechar, mas o mais perto")
+    assert "entrada de R$ 500,00 + 11x" in result.reply

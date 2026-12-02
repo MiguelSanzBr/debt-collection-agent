@@ -106,8 +106,10 @@ def build_options(
             )
             if monthly_amount is not None:
                 break
-    if not found and down_payment is not None and installments is None and monthly_amount is None:
-        # a big down payment leaves too little for the usual counts: the most installments that fit
+    exact = found
+    if not found and installments is None and (down_payment, monthly_amount) != (None, None):
+        # nothing matches the debtor's numbers (a big down payment, a monthly amount below the
+        # minimum installment): the most installments that fit is the closest plan
         for n in range(limit, 0, -1):
             parts = (total - down).split(n)
             if min(parts) >= Money.of(policy.min_installment):
@@ -124,7 +126,7 @@ def build_options(
                     )
                 )
                 break
-    if found:
+    if exact or (found and monthly_amount is None):
         return options, []
     return options, ["monthly_amount_too_low" if monthly_amount else "installments_not_allowed"]
 

@@ -358,3 +358,18 @@ async def test_audit_stores_empty_identity_fields_as_none():
     await apply(decision(Action.ASK_IDENTITY), replace(ctx, signals=sig))
     (row,) = store.decisions
     assert row.signals["birth_date"] is None and row.signals["cpf_prefix"] is None
+
+
+async def test_audit_drops_free_text_signals_from_identification():
+    leak = "informou nascimento 12/03/1985 e CPF 999.888.777-66"
+    sig = Signals(intent=Intent.PROVIDE_IDENTITY, reason=leak, confirmation_quote=leak)
+    store, ctx = await make(Phase.IDENTIFICATION)
+    verified = decision(Action.PRESENT_OFFER, Trigger.IDENTITY_VERIFIED, present=True)
+    await apply(verified, replace(ctx, signals=sig))  # the phase at decision time counts
+    (row,) = store.decisions
+    assert row.signals["reason"] is None and row.signals["confirmation_quote"] is None
+    assert "999.888" not in repr((store.decisions, store.events))
+    store, ctx = await make()
+    await apply(decision(Action.INFO), replace(ctx, signals=sig))
+    assert store.decisions[0].signals["reason"] == leak
+    assert store.decisions[0].signals["confirmation_quote"] == leak

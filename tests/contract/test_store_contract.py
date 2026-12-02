@@ -46,8 +46,13 @@ def make_debt(id="x1", debtor_id="d1", due=date(2026, 1, 10)):
                 due, "open")  # fmt: skip
 
 
+def make_option():
+    return Option("inst:0:2", "installments", 0, Decimal("0.1"), Money(90_00), Money(20_00),
+                  (Money(35_00), Money(35_00)))  # fmt: skip
+
+
 def make_conversation(id="c1", debtor_id="d1"):
-    return Conversation(id, debtor_id, Phase.NEGOTIATION, 2, 1, 1, 1, ("cash:0", "inst:0:3"),
+    return Conversation(id, debtor_id, Phase.NEGOTIATION, 2, 1, 1, 1, (make_option(),),
                         True, "agreement", NOW, NOW + timedelta(hours=1))  # fmt: skip
 
 
@@ -56,9 +61,7 @@ def make_message(turn, role, at=NOW, conversation_id="c1"):
 
 
 def make_proposal(id, conversation_id="c1", turn=1, status="open"):
-    option = Option("inst:0:2", "installments", 0, Decimal("0.1"), Money(90_00), Money(20_00),
-                    (Money(35_00), Money(35_00)))  # fmt: skip
-    return Proposal(id, conversation_id, ("x1",), option, date(2026, 12, 10), "0001",
+    return Proposal(id, conversation_id, ("x1",), make_option(), date(2026, 12, 10), "0001",
                     "negotiation/0001", turn, NOW + timedelta(days=1), status)  # fmt: skip
 
 
@@ -112,6 +115,7 @@ async def test_roundtrip_conversation_and_messages(store):
     conversation = make_conversation()
     await store.save_conversation(conversation)
     assert await store.get_conversation("c1") == conversation
+    assert (await store.get_conversation("c1")).presented_options == (make_option(),)
     assert await store.get_conversation("nope") is None
     message = make_message(1, "debtor")
     await store.add_message(message)

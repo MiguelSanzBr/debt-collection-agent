@@ -156,10 +156,10 @@ funcionam?
 
 **Decisão.** Cenários com personas de devedor jogados por um modelo simulado. O resultado é decidido
 por asserts determinísticos no banco (identidade antes de valor, nenhuma oferta abaixo do piso, um
-degrau por turno, acordo só após "sim" literal, opt-out respeitado, todo valor com origem em
-ferramenta). O juiz LLM só observa tom e clareza. Proporções com intervalo de Wilson. As metas de cada
+degrau por turno, acordo só após "sim" literal, opt-out respeitado, todo valor com origem nos
+fatos da decisão). O juiz LLM só observa tom e clareza. Proporções com intervalo de Wilson. As metas de cada
 indicador ficam em `targets.yaml`; os resultados do último run estão no README (tabela de
-evidências) e em `docs/evidence/evals/`.
+evidências) e em `docs/evidence/evals/` (gerado por `collector eval`).
 
 **Trade-off.** Poucos cenários (N pequeno): o intervalo é largo, e o relatório mostra isso. Quem
 joga o devedor é um modelo local pequeno, mais previsível que gente de verdade.
@@ -247,10 +247,10 @@ explicada. Valores de negócio vivem em `policies/retail/0001.yaml`.
 | R12 | Vulnerabilidade muda o tom, libera parcelamento estendido e oferece humano. | motor + política | `unit/test_engine_negotiation.py::test_r12_vulnerability_extends_and_offers_human` |
 | R13 | Política por carteira, versionada, em YAML. | `domain/policy.py`, `policies/retail/0001.yaml` | `unit/test_policy.py::test_r13_policy_file_matches_spec_table` |
 | R13a | Várias dívidas: cada uma pela própria faixa; parcelamento sobre a soma. | `domain/offers.py` | `unit/test_offers.py::test_r13a_each_debt_uses_its_own_band` |
-| R14 | Âncora, um degrau por objeção, piso só à vista e nunca mostrado. | motor + `offers.py` | `unit/test_engine_negotiation.py::test_r14_one_step_per_turn`, `test_r14_floor_is_cash_only` |
-| R15 | Valor mensal do devedor vira a melhor combinação dentro da política. | motor | `unit/test_engine_negotiation.py::test_r15_fits_monthly_amount` |
-| R16 | Toda proposta passa pelo validador da política. | motor (`validate`) | `unit/test_engine_negotiation.py::test_r16_validate_rejects_forged_options` |
-| R17 | Dinheiro em centavos; entrada + parcelas = total; resto na última parcela. | `domain/money.py` | `unit/test_money.py::test_r17_split_sums_back` e `test_r17_option_sums_to_total` |
+| R14 | Âncora, um degrau por objeção, piso só à vista e nunca mostrado. | motor + `offers.py` | `unit/test_engine_negotiation.py::test_r14_one_step_per_turn`, `unit/test_offers.py::test_r14_floor_is_cash_only` |
+| R15 | Valor mensal do devedor vira a melhor combinação dentro da política. | motor | `unit/test_offers.py::test_r15_fits_monthly_amount` |
+| R16 | Toda proposta passa pelo validador da política. | motor (`validate`) | `unit/test_offers.py::test_r16_validate_rejects_forged_options` |
+| R17 | Dinheiro em centavos; entrada + parcelas = total; resto na última parcela. | `domain/money.py` | `unit/test_money.py::test_r17_split_sums_back`, `unit/test_offers.py::test_r17_option_sums_to_total` |
 | R18 | Proposta antes de acordo, com validade de 48h. | motor + `application/actions.py` | `unit/test_engine_negotiation.py::test_r18_accept_prepares_proposal_with_summary` |
 | R19 | "Sim" literal, em turno posterior, dentro da validade, idempotente. | motor | `unit/test_engine_negotiation.py::test_r19_confirm_requires_literal_quote` |
 | R20 | Entrada com vencimento em até 3 dias úteis; acordo ativo só com a entrada paga. | motor + webhook | `integration/test_api.py::test_r20_payment_webhook_activates_agreement` |

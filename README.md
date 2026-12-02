@@ -24,7 +24,8 @@ Decisões e preço de cada uma: [`docs/DECISOES.md`](docs/DECISOES.md) (D1–D16
 
 ## Resultados
 
-Metas em [`targets.yaml`](targets.yaml). Os números abaixo vêm de `docs/evidence/evals/*.json`.
+Metas em [`targets.yaml`](targets.yaml). Os números abaixo vêm de `docs/evidence/evals/*.json`
+(gerado por `collector eval`).
 
 | Indicador | Meta | Resultado |
 |---|---|---|
@@ -105,10 +106,10 @@ clareza e nunca reprova sozinho.
 | Orçamento de execução | timeout de 60s e teto de custo (R25) | `test_r25_*` | <!-- num:eval_cost_per_conversation -->pendente<!-- /num --> |
 | Prompts e política com rastro | arquivos versionados com lock de hashes (D8) | `test_versioning.py`, `test_prompts.py` | versão em cada decisão |
 
-## Duas conversas reais
+## Conversas reais
 
-Geradas com Claude de verdade (intérprete `claude-haiku-5-5`, redator `claude-opus-5-5`), com
-devedores sintéticos. As três transcrições completas, com fase, ação, regras, custo e latência de
+Foram geradas três conversas com Claude de verdade (intérprete `claude-haiku-5-5`, redator `claude-opus-5-5`), com
+devedores sintéticos; abaixo, duas delas (d1 e d3). As três transcrições completas, com fase, ação, regras, custo e latência de
 cada turno, estão em [`docs/transcripts/`](docs/transcripts/).
 
 **d1: Ana coopera e paga à vista** (6 turnos, US$ 0,058). Trecho:
@@ -150,7 +151,7 @@ intérprete (Haiku) e o redator (Opus); a tabela por modelo vem dos evals.
 
 | | d1 | d2 | d3 |
 |---|---|---|---|
-| Turnos | 6 | 4 (+1 mensagem após o fim) | 8 |
+| Turnos | 6 | 4 (a transcrição tem 5: a última veio após o fim) | 8 |
 | Custo total | US$ 0,058 | US$ 0,052 | US$ 0,084 |
 | Latência por turno | 3,2 a 9,1 s | 3,8 a 10,8 s | 4,2 a 9,6 s |
 
@@ -201,6 +202,8 @@ O mesmo motor serve a um canal de voz, mas o redator e o intérprete mudam:
 - **Guardrail de valores.** Não pega valores por extenso nem inteiros soltos; o prompt os proíbe.
 - **Uma conversa ativa por devedor.** Se uma é abandonada, o devedor fica bloqueado até um reset.
 - **Quebra de acordo (R21).** A regra existe e é testada; o job que a executa não foi escrito.
+- **Feriados.** Os feriados da política só vão até 2027-01-01; depois disso a janela de contato
+  precisa de política nova.
 - **Prescrição.** O bloqueio é um parâmetro (`block_prescribed`) porque o STJ ainda decide o
   tema (D6). As referências legais devem ser revisadas por um advogado antes de produção.
 - **Texto do redator.** O redator é um LLM: tom e naturalidade não são garantidos por código; só

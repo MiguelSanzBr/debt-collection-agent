@@ -1,0 +1,26 @@
+# Decimais entre aspas: YAML float perderia precisão.
+version: "retail@0001"
+min_delay_years: 1
+prescription_years: 5
+block_prescribed: true
+late_fee: "0.02"
+monthly_interest: "0.01"
+bands:
+  - {min_days: 365, max_days: 730, cash_steps: ["0.10", "0.20", "0.30", "0.40"], installment_steps: ["0.05", "0.15", "0.25"]}
+  - {min_days: 731, max_days: 1095, cash_steps: ["0.25", "0.35", "0.45", "0.55"], installment_steps: ["0.15", "0.25", "0.35"]}
+  - {min_days: 1096, max_days: null, cash_steps: ["0.40", "0.50", "0.60", "0.70"], installment_steps: ["0.25", "0.35", "0.45"]}
+max_installments: 24
+extended_max_installments: 36
+min_installment: "50.00"
+min_down_payment: "0.10"
+default_installment_counts: [6, 12, 24]
+proposal_ttl_hours: 48
+max_verification_attempts: 3
+verification_lock_hours: 24
+contact_windows:
+  weekday: ["08:00", "20:00"]
+  saturday: ["08:00", "14:00"]
+holidays: [2026-12-25, 2027-01-01]
+down_payment_due_business_days: 3
+max_first_due_days: 10
+breach_days_late: 30

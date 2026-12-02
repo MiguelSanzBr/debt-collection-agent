@@ -49,6 +49,7 @@ class Policy(BaseModel):
     max_first_due_days: int
     breach_days_late: int
     max_callback_days: int = 30
+    installment_interest: Decimal = Decimal("0")  # monthly rate; 0 = plain split
 
     @model_validator(mode="after")
     def _policy_consistency(self) -> "Policy":

@@ -622,3 +622,30 @@ def test_info_for_other_intent_has_its_own_explanation():
     d = run(Intent.OTHER)
     assert d.explanation == "R11: mensagem sem pedido reconhecido; repete as opções"
     assert "pedido de informação" in run(Intent.ASK_INFO).explanation
+
+
+def test_prefer_cash_then_accept_proposes_cash():
+    shown = run(Intent.PREFER_CASH)
+    d = run(Intent.ACCEPT, replace(NEG, presented_options=shown.options))
+    assert (d.action, d.trigger) == (Action.PROPOSE, Trigger.PROPOSAL_PREPARED)
+    assert d.proposal_option.id == "cash:0"
+
+
+def test_accept_option_number_picks_that_option():
+    for n in (1, 2):
+        d = run(Intent.ACCEPT, option_number=n)
+        assert d.action == Action.PROPOSE
+        assert d.proposal_option == NEG.presented_options[n - 1]
+    d = run(Intent.ACCEPT, option_number=2, installments=6)
+    assert d.action == Action.PROPOSE and d.proposal_option.id == "inst:0:6"
+
+
+def test_accept_option_number_out_of_range_clarifies():
+    for n in (0, 3, -1):
+        d = run(Intent.ACCEPT, option_number=n)
+        assert d.action == Action.CLARIFY and "R16" in d.rule_ids
+
+
+def test_option_number_conflicting_installments_clarifies():
+    d = run(Intent.ACCEPT, option_number=1, installments=6)
+    assert d.action == Action.CLARIFY and "R16" in d.rule_ids

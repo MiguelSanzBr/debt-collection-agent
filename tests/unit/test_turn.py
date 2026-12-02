@@ -330,7 +330,8 @@ async def test_interpreter_context_has_options_proposal_and_offer_flags(settings
     cid = await opened(service)
     for text in ["12/03/1985 e 012", "quero à vista", "sim"]:
         await service.handle(cid, text)
-    assert "opção" in seen[1] and "proposta aberta" not in seen[1]
+    assert "Opção 1:" in seen[1] and "proposta aberta" not in seen[1]
+    assert seen[1].index("Opção 1:") < seen[1].index("Opção 2:")
     assert "offer_human" not in seen[2]
     last = store.decisions[-1]
     flags = {"offer_human": "sim", "offer_callback": "sim"}

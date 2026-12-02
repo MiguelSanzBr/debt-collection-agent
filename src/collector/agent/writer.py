@@ -12,7 +12,6 @@ from collector.llm import route
 from collector.prompts import load_prompt
 from collector.settings import Settings
 
-PROMPTS = Path(__file__).parents[3] / "prompts"
 HISTORY_TURNS = 6
 
 
@@ -30,11 +29,12 @@ async def write_reply(
     debtor_message: str,
     settings: Settings,
     *,
+    prompt_root: Path,
     model: Model | None = None,
     sink: list[ModelMessage] | None = None,
 ) -> WriteResult:
     r = route("writer", settings)
-    prompt = load_prompt("writer", PROMPTS, settings.prompt_writer_version)
+    prompt = load_prompt("writer", prompt_root, settings.prompt_writer_version)
     agent = Agent(
         model or r.model,
         instructions=prompt.text,

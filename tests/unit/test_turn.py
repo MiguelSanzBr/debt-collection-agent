@@ -25,7 +25,6 @@ PROMPTS = ROOT / "prompts"
 NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)  # terça 12:00 em São Paulo
 TARGETS = {
     "runtime": {
-        "max_rounds": 5,
         "turn_timeout_s": 5,
         "max_cost_usd_per_conversation": 0.50,
         "max_turns_per_conversation": 30,

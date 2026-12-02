@@ -14,8 +14,6 @@ from collector.llm import Route, route
 from collector.prompts import load_prompt
 from collector.settings import Settings
 
-PROMPTS = Path(__file__).parents[3] / "prompts"
-
 
 class InterpretError(UnexpectedModelBehavior):
     def __init__(self, message: str, messages: list[ModelMessage], attempts: list[str]):
@@ -35,9 +33,14 @@ class InterpretResult:
 
 
 async def _run(
-    r: Route, content: str, settings: Settings, model: Model | None, sink: list[ModelMessage] | None
+    r: Route,
+    content: str,
+    settings: Settings,
+    prompt_root: Path,
+    model: Model | None,
+    sink: list[ModelMessage] | None,
 ) -> tuple[Signals | None, list[ModelMessage]]:
-    prompt = load_prompt("interpreter", PROMPTS, settings.prompt_interpreter_version)
+    prompt = load_prompt("interpreter", prompt_root, settings.prompt_interpreter_version)
     agent = Agent(
         model or r.model,
         output_type=Signals,
@@ -62,6 +65,7 @@ async def interpret(
     context: str,
     settings: Settings,
     *,
+    prompt_root: Path,
     model: Model | None = None,
     sink: list[ModelMessage] | None = None,
 ) -> InterpretResult:
@@ -69,12 +73,12 @@ async def interpret(
         {"phase": phase.value, "context": context, "message": message}, ensure_ascii=False
     )
     first = route("interpreter", settings)
-    signals, messages = await _run(first, content, settings, model, sink)
+    signals, messages = await _run(first, content, settings, prompt_root, model, sink)
     if signals is not None and (signals.intent != Intent.OTHER or phase in TERMINAL):
         return InterpretResult(signals, first.spec, False, first.note, messages, [first.spec])
     reason = "saída inválida" if signals is None else "intenção other com fase aberta"
     strong = route("interpreter", settings, escalate=True)
-    signals, more = await _run(strong, content, settings, model, sink)
+    signals, more = await _run(strong, content, settings, prompt_root, model, sink)
     if signals is None:
         raise InterpretError(
             "intérprete forte devolveu saída inválida",

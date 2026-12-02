@@ -22,6 +22,8 @@ from collector.settings import Settings
 from collector.turn import TurnResult
 
 FRONTEND = ROOT / "frontend"
+# shortcut: nenhuma rota tem autenticação; `collector serve` escuta em 127.0.0.1 por padrão.
+# Pôr autenticação ou um API gateway antes de expor fora do localhost.
 router = APIRouter()
 sandbox = APIRouter()
 

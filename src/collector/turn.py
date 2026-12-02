@@ -176,15 +176,22 @@ class TurnService:
         if conv is None:
             raise KeyError(conversation_id)
         trace_id = secrets.token_hex(16)
-        if conv.phase in TERMINAL:
+        now, rt, settings = self.clock.now(), self.runtime, self.settings
+        stored = REDACTED if conv.phase == Phase.IDENTIFICATION else text  # R9
+        if conv.phase in TERMINAL:  # no LLM; kept so a human sees it (an opt-out, say)
+            await store.add_message(
+                Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None)
+            )
+            closed = {"phase": conv.phase.value}
+            await store.add_event(
+                AuditEvent(conv.id, trace_id, conv.turn, "message_after_close", closed, now)
+            )
             fixed = {"action": "closed", "rule_ids": [], "explanation": "conversa já encerrada"}
             return TurnResult(conv.id, CLOSED_REPLY, conv.phase, trace_id, fixed)
         debtor = await store.get_debtor(conv.debtor_id)
         assert debtor is not None
-        now, rt, settings = self.clock.now(), self.runtime, self.settings
         history = await store.list_messages(conv.id)
         conv.turn += 1
-        stored = REDACTED if conv.phase == Phase.IDENTIFICATION else text  # R9
         interp_id, writer_id = self._ids()
         timeout = rt["turn_timeout_s"]
 
@@ -203,7 +210,8 @@ class TurnService:
                 async with asyncio.timeout(timeout):
                     result = await interpret(
                         text, conv.phase, await self._context(store, conv), settings,
-                        model=self.models.get("interpreter"), sink=interp_sink,
+                        prompt_root=self.prompt_root, model=self.models.get("interpreter"),
+                        sink=interp_sink,
                     )  # fmt: skip
             except Exception as exc:  # noqa: BLE001 - any provider failure hands off
                 if isinstance(exc, InterpretError) and exc.attempts:
@@ -240,7 +248,8 @@ class TurnService:
                 async with asyncio.timeout(timeout):
                     write = await write_reply(
                         decision, extra, history, text, settings,
-                        model=self.models.get("writer"), sink=writer_sink,
+                        prompt_root=self.prompt_root, model=self.models.get("writer"),
+                        sink=writer_sink,
                     )  # fmt: skip
             except Exception:  # noqa: BLE001 - the template is the safe fallback
                 write = None

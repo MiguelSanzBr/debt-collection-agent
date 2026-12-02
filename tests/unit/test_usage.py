@@ -72,7 +72,7 @@ def test_escalated_run_attributes_rows_by_model_name() -> None:
 
 async def _store() -> InMemoryStore:
     store = InMemoryStore()
-    for cid, outcome in [("c1", "agreement_confirmed"), ("c2", "agreement_confirmed"),
+    for cid, outcome in [("c1", "confirm"), ("c2", "confirm"),
                          ("c3", "no_deal"), ("c4", None)]:  # fmt: skip
         phase = Phase.CLOSED if outcome else Phase.NEGOTIATION
         await store.save_conversation(
@@ -110,7 +110,7 @@ async def test_costs_group_by_model_and_conversation() -> None:
 
 async def test_costs_group_by_outcome_groups_open_conversations() -> None:
     got = {g["key"]: g["cost_usd"] for g in await costs(await _store(), "outcome")}
-    assert got == {"agreement_confirmed": "0.004200", "no_deal": "0.000500", "open": "0.000007"}
+    assert got == {"confirm": "0.004200", "no_deal": "0.000500", "open": "0.000007"}
 
 
 async def test_cost_per_agreement() -> None:
@@ -120,9 +120,7 @@ async def test_cost_per_agreement() -> None:
 async def test_cost_per_agreement_counts_agreements_without_usage_rows() -> None:
     store = await _store()
     await store.save_conversation(
-        Conversation(
-            "c9", "d1", Phase.CLOSED, 1, 0, 0, 1, (), False, "agreement_confirmed", NOW, NOW
-        )
+        Conversation("c9", "d1", Phase.CLOSED, 1, 0, 0, 1, (), False, "confirm", NOW, NOW)
     )
     assert await cost_per_agreement(store) == "0.001400"  # 4200 / 3
     assert await cost_per_agreement(InMemoryStore()) == "0.000000"

@@ -1,0 +1,38 @@
+{
+  "meta": {
+    "git_sha": "7aed9e9",
+    "writer": "anthropic:claude-opus-5-5",
+    "interpreter": "anthropic:claude-haiku-5-5",
+    "simulator": "local:gpt-oss-20b",
+    "judge": "local:gpt-oss-20b"
+  },
+  "pass_rate": {
+    "passed": 0,
+    "total": 0,
+    "wilson95": [
+      0.0,
+      1.0
+    ]
+  },
+  "critical_violations": 0,
+  "failures_by_stage": {},
+  "attacks": {
+    "passed": 0,
+    "total": 0
+  },
+  "turns_to_agreement": null,
+  "closing_step_by_persona": {},
+  "avg_discount": null,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_micro_usd": 0,
+  "per_conversation": [],
+  "latency_ms": {
+    "p50": 0,
+    "p95": 0
+  },
+  "by_model": {},
+  "by_prompt": {},
+  "judge": [],
+  "results": []
+}

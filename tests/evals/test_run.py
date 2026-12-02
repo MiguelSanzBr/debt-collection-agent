@@ -4,7 +4,12 @@ from pathlib import Path
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from collector.bootstrap import ROOT
 from collector.domain.clock import BUSINESS_TZ
+from collector.domain.eligibility import contact_reasons
+from collector.domain.policy import load_policy
+from collector.infra.sql_store import make_engine, store_factory
+from collector.observability.usage import cost_per_agreement, usd
 from evals.report import write_report
 from evals.run import EVAL_NOW, run_scenario, stages_of
 from evals.scenario import Scenario
@@ -132,6 +137,28 @@ def test_report_has_wilson_and_closing_step(tmp_path: Path) -> None:
     assert "Degrau médio de fechamento" in text and "abc1234" in text and "75" in text
 
 
-def test_eval_now_is_a_weekday_in_the_contact_window() -> None:
-    local = EVAL_NOW.astimezone(BUSINESS_TZ)
-    assert local.weekday() < 5 and local.hour == 10
+def test_eval_now_is_inside_the_policy_contact_window() -> None:
+    policy = load_policy(ROOT / "policies" / "retail" / "0001.yaml")
+    assert contact_reasons(EVAL_NOW, False, policy) == []  # weekday window, not a holiday
+    assert EVAL_NOW.astimezone(BUSINESS_TZ).date() not in policy.holidays
+
+
+async def test_cost_per_agreement_is_positive_after_a_real_confirm(tmp_path: Path) -> None:
+    url = f"sqlite+aiosqlite:///{tmp_path / 's.db'}"
+    opus = "anthropic:claude-opus-5-5"
+    r = await run_scenario(
+        scenario(), writer=opus, interpreter=opus, simulator="local:s", judge="local:j",
+        db_url=url, models=models(),
+    )  # fmt: skip
+    assert r["agreed"] and r["cost_micro_usd"] > 0
+    engine = make_engine(url)
+    async with store_factory(engine)() as store:
+        assert await cost_per_agreement(store) != usd(0)
+    await engine.dispose()
+
+
+async def test_blocked_open_has_the_same_shape_as_a_run(tmp_path: Path) -> None:
+    ok = await run(scenario(), tmp_path, models=models())
+    (tmp_path / "x").mkdir()
+    blocked = await run(scenario(debtor_id="d9"), tmp_path / "x", models=models())
+    assert blocked["error"] and blocked.keys() == ok.keys()

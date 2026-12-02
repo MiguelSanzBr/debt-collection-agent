@@ -175,3 +175,8 @@ def test_eval_command_is_importable_by_the_installed_cli(tmp_path: Path) -> None
     assert proc.returncode == 0, proc.stderr
     result = runner.invoke(cli.app, ["eval", "--help"])
     assert result.exit_code == 0 and "--concurrency" in result.output
+
+
+def test_eval_with_no_scenarios_writes_no_report() -> None:
+    result = runner.invoke(cli.app, ["eval", "--kind", "test"])
+    assert result.exit_code == 0 and "nenhum relatório" in result.output

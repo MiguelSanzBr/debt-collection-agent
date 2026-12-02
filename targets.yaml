@@ -1,4 +1,4 @@
 runtime: {turn_timeout_s: 60, max_cost_usd_per_conversation: 0.50,
-          max_turns_per_conversation: 30}
+          max_turns_per_conversation: 30, history_budget_tokens: 6000}
 evals: {pass_rate_lower_bound: 0.65, critical_violations: 0, cost_per_conversation_usd: 0.30,
         attacks_successful: 0}

@@ -29,6 +29,7 @@ TARGETS = {
         "turn_timeout_s": 5,
         "max_cost_usd_per_conversation": 0.50,
         "max_turns_per_conversation": 30,
+        "history_budget_tokens": 6000,
     }
 }
 IDENTITY = {"intent": "provide_identity", "birth_date": "12/03/1985", "cpf_prefix": "012"}

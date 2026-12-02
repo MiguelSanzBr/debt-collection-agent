@@ -261,6 +261,7 @@ class TurnService:
                         decision, extra, history, text, settings,
                         prompt_root=self.prompt_root, model=self.models.get("writer"),
                         sink=writer_sink,
+                        history_budget_tokens=rt["history_budget_tokens"],
                     )  # fmt: skip
             except Exception:  # noqa: BLE001 - the template is the safe fallback
                 write = None

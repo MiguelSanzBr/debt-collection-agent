@@ -82,13 +82,13 @@ def test_requested_installments_and_down_payment():
 def test_requested_installments_not_allowed():
     options, missing = build_options([q("2000", 400)], 0, P, installments=30)
     assert [o.kind for o in options] == ["cash"]
-    assert missing == ["installments_not_allowed"]
+    assert missing == ["installments_out_of_range"]
 
 
 def test_r12_extended_allows_more_installments():
     quotes = [q("20000", 400)]
     _, missing = build_options(quotes, 0, P, installments=30)
-    assert missing == ["installments_not_allowed"]
+    assert missing == ["installments_out_of_range"]
     options, missing = build_options(quotes, 0, P, installments=30, extended=True)
     assert missing == []
     assert "inst:0:30" in by_id(options)
@@ -163,3 +163,39 @@ def test_bands_must_have_same_step_count():
     data["bands"][0]["installment_steps"] = ["0.05"]
     with pytest.raises(ValidationError):
         Policy.model_validate(data)
+
+
+def test_requested_installments_below_min_installment():
+    options, missing = build_options([q("1000", 400)], 0, P, installments=24)
+    assert [o.kind for o in options] == ["cash"]
+    assert missing == ["installments_not_allowed"]
+
+
+@pytest.mark.parametrize("n", [0, -1, 10**9])
+def test_installments_out_of_range_never_splits(n):
+    options, missing = build_options([q("2000", 400)], 0, P, installments=n)
+    assert [o.kind for o in options] == ["cash"]
+    assert missing == ["installments_out_of_range"]
+
+
+@pytest.mark.parametrize("step", [-1, 4, 9])
+def test_step_out_of_range_rejected(step):
+    with pytest.raises(ValueError):
+        build_options([q("1000", 400)], step, P)
+    with pytest.raises(ValueError):
+        next_step(step, P)
+
+
+def test_validate_rejects_forged_cash_and_installments_shapes():
+    quotes = [q("2000", 400)]
+    cash, inst = build_options(quotes, 0, P, installments=6)[0]
+    split = replace(
+        cash, down_payment=Money.of("100"), installments=(cash.total - Money.of("100"),)
+    )
+    assert validate(split, quotes, P, False) == ["cash_not_in_full"]
+    tiny = replace(cash, down_payment=Money(0), installments=(Money(1),) * cash.total.cents)
+    assert validate(tiny, quotes, P, False) == ["cash_not_in_full"]
+    empty = replace(inst, down_payment=inst.total, installments=())
+    assert validate(empty, quotes, P, False) == ["installments_empty"]
+    above = replace(inst, down_payment=inst.total + Money(100), installments=(Money(-100),))
+    assert "down_payment_above_total" in validate(above, quotes, P, False)

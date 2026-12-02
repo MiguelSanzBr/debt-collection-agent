@@ -13,6 +13,7 @@ from collector.domain.policy import Policy, load_policy
 from collector.infra.payment import MockPayment
 from collector.infra.sql_store import SqlStore, init_db, make_engine, metadata, store_factory
 from collector.observability.logging import configure_logging
+from collector.observability.tracing import setup_tracing
 from collector.settings import Settings, load_targets
 from collector.turn import TurnService
 from collector.versioning import resolve
@@ -37,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 async def build(settings: Settings, models: dict[str, Model] | None = None) -> Container:
     configure_logging()
+    setup_tracing(settings)
     engine = make_engine(settings.database_url)
     await init_db(engine)
     factory = store_factory(engine)

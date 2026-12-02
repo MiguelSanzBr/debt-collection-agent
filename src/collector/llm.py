@@ -24,10 +24,14 @@ def create_model(spec: str, settings: Settings) -> Model | str:
 
 def model_settings(spec: str, effort: str) -> ModelSettings:
     if spec.startswith("anthropic:"):
-        cached = AnthropicModelSettings(anthropic_cache_instructions=True)
+        extra_body: dict[str, object] = {"fallbacks": "default"}  # server retries on a substitute
         if effort:
-            cached["extra_body"] = {"output_config": {"effort": effort}}
-        return cached
+            extra_body["output_config"] = {"effort": effort}
+        return AnthropicModelSettings(
+            anthropic_cache_instructions=True,
+            extra_body=extra_body,
+            extra_headers={"anthropic-beta": "server-side-fallback-2026-07-01"},
+        )
     return ModelSettings()
 
 

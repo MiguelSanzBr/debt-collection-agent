@@ -1,0 +1,6 @@
+# Phoenix local para traces. UI em http://localhost:6006; OTEL_ENDPOINT=http://localhost:6006/v1/traces
+services:
+  phoenix:
+    image: arizephoenix/phoenix:version-12.0.0
+    ports:
+      - "6006:6006"

@@ -1,5 +1,5 @@
 import {
-  OPENING_WHY, authorLabel, blockReasons, brDate, costRows, decisionText, filterEvents, formatMs, formatUsd, isDebtor,
+  OPENING_WHY, authorLabel, blockReasons, brDate, costRows, filled, decisionText, filterEvents, formatMs, formatUsd, isDebtor,
   paths, phaseLabel, shortcutTexts, timeline, totalsText, usageTotals,
 } from "./lib.mjs";
 
@@ -231,7 +231,7 @@ function decisionCard(d) {
   card.append(make("div", "decision-card__title", `Turno ${d.turn} · ${decisionText(d)}`),
     make("div", "decision-card__meta",
       `Intérprete: ${d.interpreter_model ?? "-"} · Roteador: ${d.router_note || "-"}`));
-  const parts = { Sinais: d.signals, Entradas: d.inputs, Fatos: d.facts };
+  const parts = { Sinais: filled(d.signals), Entradas: d.inputs, Fatos: d.facts };
   for (const [label, value] of Object.entries(parts)) {
     card.append(make("pre", "", `${label}: ${pretty(value)}`));
   }

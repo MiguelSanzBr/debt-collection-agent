@@ -41,6 +41,9 @@ export const isDebtor = (role) => role === "debtor";
 
 export const authorLabel = (role) => (isDebtor(role) ? "Você (devedor)" : "Agente");
 
+export const filled = (obj) =>
+  Object.fromEntries(Object.entries(obj ?? {}).filter(([, v]) => v !== null && v !== ""));
+
 export const phaseLabel = (phase) => PHASES[phase] ?? phase;
 
 export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;

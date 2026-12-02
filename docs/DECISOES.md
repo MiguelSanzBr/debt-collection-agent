@@ -241,6 +241,13 @@ motivo). Arquivo publicado não muda: um lock de hashes falha o teste se mudar. 
 criar a versão seguinte; uma variável de ambiente fixa outra versão para rollback. O id da versão
 vai em cada chamada registrada e em cada acordo, e os evals comparam versões.
 
+**Exemplo (02/12).** O intérprete 0006 separa entrada de valor mensal ("tenho 800, parcelo o resto"
+é entrada) e pede null em vez de texto vazio. Foi medido só no modelo local, sem custo, com
+`scripts/negotiation_battery.py` (35 frases de negociação): 0005 e 0006 empatam no total (99 de 105
+em três rodadas cada), mas o 0006 lê a entrada em todas as rodadas e o 0005 em nenhuma. Nas duas
+versões o modelo pequeno às vezes marca vulnerabilidade sem motivo. As rodadas oficiais com Claude
+são do 0005; `PROMPT_INTERPRETER_VERSION=0005` volta a ele.
+
 ## D9. Custo e roteamento de modelos (inclui o antigo D13)
 
 **Pergunta difícil:** quanto custa cada acordo, e como gastar o modelo caro só onde ele faz

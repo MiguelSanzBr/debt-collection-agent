@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  OPENING_WHY, actionLabel, authorLabel, blockReasons, brDate, costRows, decisionText, filterEvents, formatMs,
+  OPENING_WHY, actionLabel, authorLabel, blockReasons, brDate, costRows, filled, decisionText, filterEvents, formatMs,
   formatUsd, isDebtor, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals,
 } from "./lib.mjs";
 
@@ -223,4 +223,10 @@ test("authorLabel names who wrote each bubble", () => {
 
 test("brDate shows ISO dates the way the debtor types them", () => {
   assert.equal(brDate("1985-03-12"), "12/03/1985");
+});
+
+test("filled keeps only the signals the interpreter actually read", () => {
+  const signals = { intent: "prefer_installments", down_payment: "800", vulnerability: null, reason: "" };
+  assert.deepEqual(filled(signals), { intent: "prefer_installments", down_payment: "800" });
+  assert.deepEqual(filled(null), {});
 });

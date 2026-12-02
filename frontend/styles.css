@@ -1253,10 +1253,22 @@ body {
 }
 
 .decision-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px;
+}
+
+.decision-card {
+  flex-shrink: 0;
+}
+
+#tab-costs {
+  overflow-y: auto;
 }
 
 .decision-card {

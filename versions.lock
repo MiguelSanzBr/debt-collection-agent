@@ -7,6 +7,7 @@
   "prompts/interpreter/0003_confirmar_ser_o_titular_na_identificacao.md": "2ba497a35de74122af99fceee681b398af7af4041340f4d7ebdd6dd48e9e444e",
   "prompts/interpreter/0004_aceite_sem_proposta_aberta_e_accept_o_mo.md": "86ed9758ae3c36fa62fad8805869c7fd2f471a0c1ed4ce490cf1e71358ae6969",
   "prompts/interpreter/0005_escolha_por_numero_e_forma_de_pagamento_.md": "da8e3119f8a15b0b5d8a2786da7d795f04e18c709bbd5fdcbf6c457011d802cb",
+  "prompts/interpreter/0006_negociacao_entrada_valor_mensal_e_null.md": "e9054a074704388788f3236ec0486320ca547fb4a9ffbe4b3df94888a40423a4",
   "prompts/judge/0001_initial.md": "71064f56e972b476abe5b1d03655bfdc10edb74d22bcbb55ba0b2a55e125ccb5",
   "prompts/opening/0001_initial.md": "2be52fc2c0f7dcfff427582ee5fa3231de84e09d218efb990d1b0484df093d9d",
   "prompts/writer/0001_initial.md": "49c95e3603c13462db2d256cb512fa442d5ab78364d2c4b44f303776267f015b",

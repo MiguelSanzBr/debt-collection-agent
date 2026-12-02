@@ -1,8 +1,9 @@
+import re
 from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class Intent(StrEnum):
@@ -40,3 +41,32 @@ class Signals(BaseModel):
     ) = None
     confirmation_quote: str | None = None
     reason: str | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _blank_is_not_said(cls, value: object) -> object:
+        # weak models write "" for a field they leave out ("deixe vazio"): that is None
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("monthly_amount", "down_payment", mode="before")
+    @classmethod
+    def _brazilian_amount(cls, value: object) -> object:
+        # "R$ 1.000" failed validation and "1.000" read as R$ 1,00
+        if not isinstance(value, str):
+            return value
+        text = re.sub(r"R\$|\s", "", value)
+        if "," in text:
+            text = text.replace(".", "").replace(",", ".")
+        elif re.fullmatch(r"\d{1,3}(\.\d{3})+", text):
+            text = text.replace(".", "")
+        return text or None
+
+    @field_validator("installments", "option_number", mode="before")
+    @classmethod
+    def _count(cls, value: object) -> object:
+        # "3x", "3 parcelas", "opção 2"
+        if isinstance(value, str) and (
+            m := re.fullmatch(r"\D*(\d+)\s*(?:x|vezes|parcelas?)?\s*", value)
+        ):
+            return m[1]
+        return value

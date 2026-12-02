@@ -146,7 +146,10 @@ def eval_cmd(
     interpreter_strong: str | None = typer.Option(
         None, "--interpreter-strong", help="Intérprete forte (padrão: o --interpreter, se dado)."
     ),
-    simulator: str | None = typer.Option(None, help="Modelo do devedor simulado."),
+    simulator: str | None = typer.Option(
+        None,
+        help="Modelo do devedor simulado. Para personas fiéis, use anthropic:claude-haiku-5-5.",
+    ),
     judge: str | None = typer.Option(None, help="Modelo do juiz."),
     concurrency: int = typer.Option(3, "--concurrency", min=1, help="Cenários em paralelo."),
 ) -> None:

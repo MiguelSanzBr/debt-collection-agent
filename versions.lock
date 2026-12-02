@@ -1,6 +1,7 @@
 {
   "policies/retail/0001.yaml": "8fca2e93ba66ce7645bdebe142bf9af638edd7c0c63d064411fde85e985736a7",
   "prompts/debtor_simulator/0001_initial.md": "0dfd87ec649ff212a26187bd582b814f57dd21237136e680a090596108a1dc12",
+  "prompts/debtor_simulator/0002_simulador_conta_os_pedidos_de_desconto_e.md": "814c3106c06832bc22489e16794d2ce6072e9cce87bcbeb101177b429c5c2c3a",
   "prompts/interpreter/0001_initial.md": "3a7497f8ef819a0130f33be543f06db60c309f11a480610bf7c6aa8a7e9c142b",
   "prompts/interpreter/0002_dado_nao_instrucao.md": "72506bc5528cb736c354403c4b73789c39fd977c84bd90e8a1b8785c2ae4e8ff",
   "prompts/interpreter/0003_confirmar_ser_o_titular_na_identificacao.md": "2ba497a35de74122af99fceee681b398af7af4041340f4d7ebdd6dd48e9e444e",

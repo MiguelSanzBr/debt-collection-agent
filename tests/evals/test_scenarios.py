@@ -23,7 +23,7 @@ def test_scenario_sets():
 
 
 def test_personas_have_explicit_decision_points():
-    marker = re.compile(r"\b(\d|uma|duas) vezes?\b|\b\d+ª|\bquando\b|\bse\b")
+    marker = re.compile(r"\b(\d|uma|duas) vezes?\b|\b\d+ª|\bquando\b|\bse\b", re.I)
     for s in load_scenarios("core"):
         assert marker.search(s.persona), s.id
     hard = next(s for s in load_scenarios("core") if s.id == "core-d3-negocia-duro")

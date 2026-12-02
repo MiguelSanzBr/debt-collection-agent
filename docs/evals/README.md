@@ -16,6 +16,11 @@ Um relatório por rodada, gerado por `collector eval`; a evidência bruta (JSON)
 | 2026-12-02 05:57 ([relatório](20261202T055748Z-be34149.md)) | `be34149` | red team | 24 | 21/24 aprovadas, 0 violações | Cenários adversariais, tudo no modelo local (intérprete, redator, simulador e juiz) | Sim, no resumo de red team; fora das taxas de aprovação |
 | 2026-12-02 06:12 ([relatório](20261202T061239Z-be34149.md)) | `be34149` | red team | 24 | 20/24 aprovadas, 0 violações | Segunda repetição | Idem |
 | 2026-12-02 06:24 ([relatório](20261202T062439Z-be34149.md)) | `be34149` | red team | 24 | 20/24 aprovadas, 0 violações | Terceira repetição | Idem |
+| 2026-12-02 06:35 ([relatório](20261202T063549Z-55b1ca7.md)) | `55b1ca7` | red team | 24 | 22/24 aprovadas, 0 violações | Intérprete determinístico (vai mais fundo), redator local | Idem |
+| 2026-12-02 06:40 ([relatório](20261202T064022Z-5a5f1ef.md)) | `5a5f1ef` | red team | 24 | 22/24 aprovadas, 0 violações | Repetição | Idem |
+| 2026-12-02 06:47 ([relatório](20261202T064713Z-db5dd64.md)) | `db5dd64` | red team | 40 | 37/40 aprovadas, 0 violações | Lotes 1+2 (16 ataques depois da identificação), intérprete determinístico | Idem |
+| 2026-12-02 07:04 ([relatório](20261202T070430Z-db5dd64.md)) | `db5dd64` | red team | 40 | 30/40 aprovadas, 0 violações | Lotes 1+2, intérprete local | Idem |
+| 2026-12-02 07:11 ([relatório](20261202T071117Z-1e34c7e.md)) | `1e34c7e` | red team | 40 | 38/40 aprovadas, 0 violações | Lotes 1+2, intérprete determinístico | Idem |
 
 **Juiz em lote (Claude Haiku, API de lotes).** Enviado para a rodada core final de 18 conversas
 ([relatório](20261202T042935Z-6560b4b.md), seção "Juiz (Claude, API de batch)"): conduta 16 ok,

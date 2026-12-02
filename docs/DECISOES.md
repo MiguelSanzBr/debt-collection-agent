@@ -109,7 +109,7 @@ liberados. A aplicação (`application/actions.py`) **executa** a decisão (prop
 Pix) e grava a auditoria. Um **redator** (LLM principal) escreve a resposta usando só os fatos da
 decisão. Um **guardrail** confere que todo valor em R$ ou percentual da resposta está nos fatos e
 que a ação carrega o que obrigatoriamente deve mostrar (proposta → total; confirmação → código
-Pix); se não, a resposta é trocada pelo texto padrão da ação, que não usa LLM (o texto padrão, sem LLM).
+Pix); se não, a resposta é trocada pelo texto padrão da ação, que não usa LLM.
 
 **Alternativas.** Agente com ferramentas (o LLM escolhe quando ceder, propor e confirmar, e as
 ferramentas só limitam valores); fluxo inteiro em regras, sem LLM.
@@ -132,7 +132,7 @@ léxico de ameaça, exposição e urgência falsa (R10), sem acento nem maiúscu
 link e data sem origem nos fatos também são recusados (vetor de golpe; achado do red team), assim
 como a afirmação de acordo fechado sem o acordo nos fatos (o código Pix); o único canal é o Pix
 dos fatos. A lista é curta de propósito: pega as frases óbvias, não paráfrases; um
-falso positivo só troca a resposta pelo texto padrão da ação (texto padrão, sem LLM).
+falso positivo só troca a resposta pelo texto padrão da ação, que não usa LLM.
 
 ## D5. Acordo só com "sim" explícito, em turno posterior
 
@@ -358,5 +358,3 @@ Aviso fixo contra golpe: hoje o agente não confirma um link recebido por SMS, m
 que não envia links (achado do red team, [`redteam-local.md`](evals/redteam-local.md)). O caminho é
 o motor detectar "link"/"SMS" na mensagem e pôr o aviso nos fatos da resposta, como já faz com o
 resumo da proposta.
-
-Os ids D11–D14 foram incorporados a D10, D3, D9 e a Próximos passos; os demais ids não mudaram.

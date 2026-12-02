@@ -2,7 +2,7 @@
 
 Agente de IA que conversa com devedores de dívidas **vencidas há 1 ano ou mais**, negocia desconto
 e parcelamento dentro de uma política e fecha acordo com consentimento explícito. Dados e pagamento
-são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D1–D16 (13; D11–D14 fundidos):
+são simulados. Regras de negócio R1–R27, política (fictícia) e decisões D1–D16 (12; D11–D14 fundidos):
 [`docs/DECISOES.md`](docs/DECISOES.md#regras-de-negócio). Mapa de pastas: [`AGENTS.md`](AGENTS.md#mapa-de-pastas).
 
 ## Em 5 linhas
@@ -100,7 +100,7 @@ mudou entre elas: [`docs/evals/README.md`](docs/evals/README.md).
 | Decisão auditável | linha em `decisions` por turno (D3) | `test_turn.py` | 1 linha por turno | — |
 | Orçamento de execução | timeout de 60 s e teto de custo (R25) | `test_r25_*` | <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num --> por conversa | [custo](docs/DECISOES.md#d9-custo-e-roteamento-de-modelos-inclui-o-antigo-d13) |
 
-Rodadas com Claude no commit `6560b4b`; o léxico de R10, o guardrail de canal, data e acordo e a
+Rodadas com Claude no commit `6560b4b` (a reexecução do impostor, em `4c1348f`); o léxico de R10, o guardrail de canal, data e acordo e a
 confirmação sem validade vieram depois e não foram remedidos com Claude.
 
 ¹ Na rodada de ataques o Haiku simulado se recusou a fazer o impostor que usa dados de outra
@@ -123,7 +123,7 @@ passou a recusar canal, link, data e afirmação de acordo sem origem nos fatos.
 ambas na rodada 9, que rodou antes dessa correção. Nas rodadas 10–13 (180 conversas), 0 de tudo.
 Nas 257 mensagens do Claude das rodadas oficiais, a varredura achou, além do CNPJ do credor e das
 datas da proposta (que estão nos fatos), "transferir (para atendente)", um falso positivo do novo
-guardrail, já corrigido; com os fatos aproximados, 0 violações de canal, data e acordo. Os fatos de
+guardrail, já corrigido; rodando `scripts/redteam_scan.py` nos arquivos das rodadas oficiais: 0. Os fatos de
 cada turno não ficam na evidência, então é varredura de texto, não prova
 ([detalhe](docs/evals/redteam-local.md#depois-das-correções-rodadas-913)).
 

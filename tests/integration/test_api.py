@@ -7,6 +7,7 @@ import httpx
 import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from collector.api import create_app
 from collector.bootstrap import build
@@ -31,7 +32,7 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("collector.bootstrap.SystemClock", lambda: FixedClock(NOW))
 
 
-async def make_client() -> httpx.AsyncClient:
+async def make_client(engines: list[AsyncEngine]) -> httpx.AsyncClient:
     calls = iter(SCRIPT)
 
     def interpret(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
@@ -44,6 +45,7 @@ async def make_client() -> httpx.AsyncClient:
 
     models = {"interpreter": FunctionModel(interpret), "writer": FunctionModel(write)}
     container = await build(Settings(), models)
+    engines.append(container.engine)
     async with container.store_factory() as store:
         await seed(store, NOW.date())
     transport = httpx.ASGITransport(app=create_app(container))
@@ -52,15 +54,19 @@ async def make_client() -> httpx.AsyncClient:
 
 @pytest.fixture
 async def client() -> AsyncIterator[httpx.AsyncClient]:
-    async with await make_client() as c:
+    engines: list[AsyncEngine] = []
+    async with await make_client(engines) as c:
         yield c
+    await engines[0].dispose()
 
 
 @pytest.fixture
 async def sandbox(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
     monkeypatch.setenv("SANDBOX_UI_ENABLED", "true")
-    async with await make_client() as c:
+    engines: list[AsyncEngine] = []
+    async with await make_client(engines) as c:
         yield c
+    await engines[0].dispose()
 
 
 async def open_d1(client: httpx.AsyncClient) -> dict:
@@ -86,7 +92,7 @@ async def close_deal(client: httpx.AsyncClient) -> str:
 async def test_open_and_message_return_phase_and_trace(client) -> None:
     opened = await open_d1(client)
     assert set(opened) == {"conversation_id", "reply", "phase", "trace_id"}
-    assert opened["phase"] == "OPENING" and opened["trace_id"]
+    assert opened["phase"] == "IDENTIFICATION" and opened["trace_id"]
     data = await say(client, opened["conversation_id"], "12/03/1985 e 012")
     assert set(data) == {"reply", "phase", "trace_id", "cost_usd", "latency_ms", "decision"}
     assert data["phase"] == "NEGOTIATION"
@@ -130,7 +136,7 @@ async def test_r20_payment_webhook_activates_agreement(client) -> None:
 
 async def test_conversation_detail_has_messages_and_proposal(client) -> None:
     cid = (await open_d1(client))["conversation_id"]
-    for text in ("12/03/1985 e 012", "à vista"):
+    for text in ("12/03/1985 e 012", "à vista", "sim"):
         await say(client, cid, text)
     detail = (await client.get(f"/conversations/{cid}")).json()
     assert detail["debtor_id"] == "d1" and detail["agreement"] is None

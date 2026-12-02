@@ -112,6 +112,10 @@ class InMemoryStore:
     async def get_agreement(self, agreement_id: str) -> Agreement | None:
         return copy.deepcopy(self.agreements.get(agreement_id))
 
+    async def agreement_for_proposal(self, proposal_id: str) -> Agreement | None:
+        found = (a for a in self.agreements.values() if a.proposal_id == proposal_id)
+        return copy.deepcopy(next(found, None))
+
     async def save_agreement(self, agreement: Agreement) -> None:
         self.agreements[agreement.id] = _own(agreement)
 

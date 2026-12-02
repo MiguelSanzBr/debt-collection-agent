@@ -4,11 +4,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic_ai.models import Model
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from collector.domain.clock import Clock, SystemClock
 from collector.domain.policy import Policy, load_policy
 from collector.infra.payment import MockPayment
-from collector.infra.sql_store import SqlStore, init_db, make_engine, store_factory
+from collector.infra.sql_store import SqlStore, init_db, make_engine, metadata, store_factory
 from collector.settings import Settings, load_targets
 from collector.turn import TurnService
 from collector.versioning import resolve
@@ -21,6 +22,7 @@ class Container:
     store_factory: Callable[[], AbstractAsyncContextManager[SqlStore]]
     policy: Policy
     clock: Clock
+    engine: AsyncEngine
 
 
 # shortcut: assume um checkout do código-fonte; ao empacotar como wheel, mover para dados do pacote
@@ -37,4 +39,12 @@ async def build(settings: Settings, models: dict[str, Model] | None = None) -> C
         factory, clock, MockPayment(), policy, settings, load_targets(ROOT / "targets.yaml"),
         ROOT / "prompts", models=models,
     )  # fmt: skip
-    return Container(settings, turns, factory, policy, clock)
+    return Container(settings, turns, factory, policy, clock, engine)
+
+
+async def reset(settings: Settings) -> None:
+    engine = make_engine(settings.database_url)
+    async with engine.begin() as conn:
+        await conn.run_sync(metadata.drop_all)
+    await init_db(engine)
+    await engine.dispose()

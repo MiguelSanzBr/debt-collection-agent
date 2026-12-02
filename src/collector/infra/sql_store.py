@@ -408,6 +408,10 @@ class SqlStore:
     async def get_agreement(self, agreement_id: str) -> Agreement | None:
         return await self._one(Agreement, agreements, agreement_id)
 
+    async def agreement_for_proposal(self, proposal_id: str) -> Agreement | None:
+        stmt = select(agreements).where(agreements.c.proposal_id == proposal_id)
+        return next(iter(await self._many(Agreement, stmt)), None)
+
     async def save_agreement(self, agreement: Agreement) -> None:
         await self._s.execute(_upsert(agreements, agreement))
 

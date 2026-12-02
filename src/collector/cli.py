@@ -7,12 +7,13 @@ from pathlib import Path
 from typing import Literal
 
 import typer
+import uvicorn
 from pydantic_ai.models import Model
 
 from collector.bootstrap import build
+from collector.bootstrap import reset as reset_db
 from collector.domain.clock import local_today
 from collector.infra.seed import seed as seed_debtors
-from collector.infra.sql_store import make_engine, metadata
 from collector.observability.usage import cost_per_agreement, costs, usd
 from collector.settings import Settings
 from collector.turn import TurnResult
@@ -34,10 +35,7 @@ def seed(reset: bool = typer.Option(False, help="Apaga as tabelas antes (só dev
     async def run() -> None:
         settings = Settings()
         if reset:
-            engine = make_engine(settings.database_url)
-            async with engine.begin() as conn:
-                await conn.run_sync(metadata.drop_all)
-            await engine.dispose()
+            await reset_db(settings)
         c = await build(settings, MODELS)
         async with c.store_factory() as store:
             await seed_debtors(store, local_today(c.clock))
@@ -79,6 +77,15 @@ def chat(debtor: str = typer.Option(..., "--debtor", help="Id do devedor, ex.: d
         return 0
 
     raise typer.Exit(asyncio.run(run()))
+
+
+@app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", help="Endereço de escuta."),
+    port: int = typer.Option(8000, help="Porta."),
+) -> None:
+    """Sobe a API HTTP."""
+    uvicorn.run("collector.api:app", host=host, port=port)
 
 
 @app.command("costs")

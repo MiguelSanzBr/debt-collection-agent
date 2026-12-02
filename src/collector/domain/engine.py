@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -7,7 +8,7 @@ from enum import StrEnum
 from collector.domain.clock import BUSINESS_TZ
 from collector.domain.dates import add_business_days
 from collector.domain.money import Money
-from collector.domain.offers import DebtQuote, Option, build_options, next_step, summary
+from collector.domain.offers import DebtQuote, Option, build_options, next_step, summary, validate
 from collector.domain.phases import Phase, Trigger
 from collector.domain.policy import Policy
 from collector.domain.signals import Intent, Signals
@@ -35,10 +36,10 @@ class Action(StrEnum):
 @dataclass(frozen=True)
 class OpenProposal:
     id: str
-    option_id: str
+    option: Option
+    first_due: date
     created_turn: int
     expires_at: datetime
-    first_due: date | None = None
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class EngineState:
     quotes: tuple[DebtQuote, ...]
     creditor: str
     creditor_cnpj: str
-    presented_option_ids: tuple[str, ...]
+    presented_options: tuple[Option, ...]
     open_proposal: OpenProposal | None
     last_debtor_message: str
 
@@ -78,21 +79,29 @@ _BR_DATE = re.compile(r"\s*(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|\d{4})\s*")
 _ISO_DATE = re.compile(r"\s*(\d{4})-(\d{2})-(\d{2})\s*")
 
 
-def normalize_birth_date(text: str, today: date) -> date | None:
+def _parse_date(text: str, two_digit_year: Callable[[int], int]) -> date | None:
     if m := _ISO_DATE.fullmatch(text):
         year, month, day = (int(g) for g in m.groups())
     elif m := _BR_DATE.fullmatch(text):
         day, month, year = int(m[1]), int(m[3]), int(m[4])
         if len(m[4]) == 2:
-            # shortcut: 2-digit years never mean 19xx for people under 20 nor 20xx past
-            # the current year; centenarians read wrong, ask for 4 digits if that matters.
-            year += 1900 if year > today.year % 100 else 2000
+            year = two_digit_year(year)
     else:
         return None
     try:
         return date(year, month, day)
     except ValueError:
         return None
+
+
+def normalize_birth_date(text: str, today: date) -> date | None:
+    # shortcut: 2-digit years never mean 19xx for people under 20 nor 20xx past the
+    # current year; centenarians read wrong, ask for 4 digits if that matters.
+    return _parse_date(text, lambda y: y + (1900 if y > today.year % 100 else 2000))
+
+
+def normalize_future_date(text: str, today: date) -> date | None:
+    return _parse_date(text, lambda y: 2000 + y)  # today unused: kept for symmetry
 
 
 def normalize_cpf_prefix(text: str) -> str | None:
@@ -256,14 +265,6 @@ def _options_at(
     )
 
 
-def _find_option(state: EngineState, policy: Policy, option_id: str | None) -> Option | None:
-    if option_id is None:
-        return None
-    m = re.fullmatch(r"inst:\d+:(\d+)", option_id)
-    built, _ = _options_at(state, policy, state.offer_step, installments=int(m[1]) if m else None)
-    return next((o for o in built if o.id == option_id), None)
-
-
 def _offers(
     state: EngineState,
     signals: Signals,
@@ -356,19 +357,19 @@ def _present(state: EngineState, signals: Signals, policy: Policy) -> Decision:
 
 
 def _callback(state: EngineState, signals: Signals, today: date) -> Decision:
-    when = normalize_birth_date((signals.callback_date or "").strip(), today)
+    when = normalize_future_date((signals.callback_date or "").strip(), today)
     if when is None or when < today:
         return _decision(
             Action.CLARIFY,
-            "R21",
+            "R27",
             "data de retorno ausente, inválida ou no passado; pede uma data futura",
             state,
             signals,
         )
     return _decision(
         Action.CALLBACK,
-        "R21",
-        "o devedor pediu retorno em outra data; agenda",
+        "R27",
+        "retorno agendado a pedido do devedor; agenda em outra data; agenda",
         state,
         signals,
         trigger=Trigger.CALLBACK,
@@ -384,15 +385,20 @@ def _accept(
     state: EngineState, signals: Signals, policy: Policy, now: datetime, today: date
 ) -> Decision:
     if state.phase == Phase.AWAITING_CONFIRMATION:
-        return _confirm(state, signals, policy, now, today)
-    ids = state.presented_option_ids
-    option_id: str | None = None
+        return _confirm(state, signals, policy, now)
+    shown = state.presented_options
     if signals.installments is not None:
-        option_id = f"inst:{state.offer_step}:{signals.installments}"
-    elif len(ids) == 1:
-        option_id = ids[0]
-    option = _find_option(state, policy, option_id)
-    if option is None:
+        shown = tuple(
+            o
+            for o in shown
+            if o.kind == "installments" and len(o.installments) == signals.installments
+        )
+    option = shown[0] if len(shown) == 1 else None
+    if (
+        option is None
+        or option.step > state.offer_step
+        or validate(option, list(state.quotes), policy, state.vulnerable)
+    ):
         options, _ = _options_at(state, policy, state.offer_step)
         return _decision(
             Action.CLARIFY,
@@ -404,7 +410,7 @@ def _accept(
         )
     raw_due = (signals.first_due_date or "").strip()
     first_due = (
-        normalize_birth_date(raw_due, today) if raw_due else _default_first_due(policy, today)
+        normalize_future_date(raw_due, today) if raw_due else _default_first_due(policy, today)
     )
     limit = today + timedelta(days=policy.max_first_due_days)
     if first_due is None or not today <= first_due <= limit:
@@ -434,19 +440,7 @@ def _accept(
     )
 
 
-def _open_proposal(
-    state: EngineState, policy: Policy, today: date
-) -> tuple[OpenProposal, Option, date] | None:
-    p = state.open_proposal
-    option = _find_option(state, policy, p.option_id if p else None)
-    if p is None or option is None:
-        return None
-    return p, option, p.first_due or _default_first_due(policy, today)
-
-
-def _confirm(
-    state: EngineState, signals: Signals, policy: Policy, now: datetime, today: date
-) -> Decision:
+def _confirm(state: EngineState, signals: Signals, policy: Policy, now: datetime) -> Decision:
     p = state.open_proposal
     if p is not None and now >= p.expires_at:
         options, _ = _options_at(state, policy, state.offer_step)
@@ -459,10 +453,9 @@ def _confirm(
             tuple(options),
         )
     quote = _normalize_text(signals.confirmation_quote or "")
-    view = _open_proposal(state, policy, today)
     if (
-        view is None
-        or view[0].created_turn >= state.turn
+        p is None
+        or p.created_turn >= state.turn
         or len(quote) < 3
         or quote not in _normalize_text(state.last_debtor_message)
     ):
@@ -473,7 +466,6 @@ def _confirm(
             state,
             signals,
         )
-    _, option, first_due = view
     return _decision(
         Action.CONFIRM,
         "R19",
@@ -481,32 +473,30 @@ def _confirm(
         state,
         signals,
         trigger=Trigger.AGREEMENT_CONFIRMED,
-        facts={"down_payment": str(option.down_payment), "first_due": f"{first_due:%d/%m/%Y}"},
+        facts={"down_payment": str(p.option.down_payment), "first_due": f"{p.first_due:%d/%m/%Y}"},
     )
 
 
-def _info(state: EngineState, signals: Signals, policy: Policy, today: date) -> Decision:
-    view = _open_proposal(state, policy, today)
-    if view is not None:
-        p, option, first_due = view
+def _info(state: EngineState, signals: Signals) -> Decision:
+    p = state.open_proposal
+    if p is not None:
         return _decision(
             Action.INFO,
-            "R13",
+            "R11",
             "pedido de informação; repete a proposta aberta",
             state,
             signals,
-            facts={"summary": summary(option, list(state.quotes), first_due, p.expires_at)},
-            options=(option,),
+            facts={"summary": summary(p.option, list(state.quotes), p.first_due, p.expires_at)},
+            options=(p.option,),
         )
-    options, _ = _options_at(state, policy, state.offer_step)
     return _decision(
         Action.INFO,
-        "R13",
-        "pedido de informação; repete as opções atuais",
+        "R11",
+        "pedido de informação; repete as opções apresentadas",
         state,
         signals,
-        facts=_option_facts(tuple(options)),
-        options=tuple(options),
+        facts=_option_facts(state.presented_options),
+        options=state.presented_options,
     )
 
 
@@ -527,7 +517,7 @@ def _negotiate(state: EngineState, signals: Signals, policy: Policy, now: dateti
         case Intent.ACCEPT:
             return _accept(state, signals, policy, now, today)
         case _:
-            return _info(state, signals, policy, today)
+            return _info(state, signals)
 
 
 def decide(state: EngineState, signals: Signals, policy: Policy, now: datetime) -> Decision:

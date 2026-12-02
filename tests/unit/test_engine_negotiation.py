@@ -24,6 +24,8 @@ from collector.domain.signals import Intent, Signals
 P = load_policy(Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml")
 NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)  # terça-feira, 12:00 em Brasília
 QUOTE = DebtQuote("d1", Money.of("1500"), Money.of("2000"), 400)
+
+
 def _opts(step=0, **kw):
     return tuple(build_options([QUOTE], step, P, **kw)[0])
 
@@ -44,9 +46,7 @@ NEG = EngineState(
     open_proposal=None,
     last_debtor_message="",
 )
-PROPOSAL = OpenProposal(
-    "p1", _opts()[1], date(2026, 12, 4), 2, NOW + timedelta(hours=10)
-)
+PROPOSAL = OpenProposal("p1", _opts()[1], date(2026, 12, 4), 2, NOW + timedelta(hours=10))
 AWAIT = replace(NEG, phase=Phase.AWAITING_CONFIRMATION, open_proposal=PROPOSAL)
 
 
@@ -194,7 +194,7 @@ def test_r16_accept_unknown_installments_clarifies():
     forged = replace(_opts()[1], total=Money.of("100"), installments=(Money.of("90"),))
     stale = replace(NEG, presented_options=(forged,))  # fails validate (discount above policy)
     assert run(Intent.ACCEPT, stale).action == Action.CLARIFY
-    extended = _opts(extended=True)[-1]  # 36x only valid for a vulnerable debtor
+    extended = _opts(extended=True, installments=30)[-1]  # 30x only valid for a vulnerable debtor
     assert run(Intent.ACCEPT, replace(NEG, presented_options=(extended,))).action == Action.CLARIFY
 
 

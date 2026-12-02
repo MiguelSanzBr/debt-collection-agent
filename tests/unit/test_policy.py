@@ -12,7 +12,11 @@ POLICY = Path("policies/retail/0001.yaml")
 
 def test_r13_policy_file_matches_spec_table():
     p = load_policy(POLICY)
-    assert [b.cash_steps[-1] for b in p.bands] == [Decimal("0.40"), Decimal("0.55"), Decimal("0.70")]
+    assert [b.cash_steps[-1] for b in p.bands] == [
+        Decimal("0.40"),
+        Decimal("0.55"),
+        Decimal("0.70"),
+    ]
     assert [b.installment_steps[-1] for b in p.bands] == [
         Decimal("0.25"),
         Decimal("0.35"),

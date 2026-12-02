@@ -1,3 +1,4 @@
+import ast
 import re
 from pathlib import Path
 
@@ -36,3 +37,29 @@ def test_every_rule_has_a_test() -> None:
 
 def test_exceptions_are_still_needed() -> None:
     assert not set(EXCEPTIONS) & named_rule_tests(), "regra já tem teste nomeado: tire da lista"
+
+
+def test_cited_tests_exist() -> None:
+    text = (ROOT / "docs" / "DECISOES.md").read_text(encoding="utf-8")
+    section = text.split("## Regras de negócio", 1)[-1]
+    missing = []
+    for row in re.findall(r"^\| R\d+[a-z]? \|.*$", section, re.MULTILINE):
+        path = ""
+        for token in re.findall(r"`([^`]+)`", row):
+            if "::" in token and token.split("::")[1].startswith("test_"):
+                path, name = token.split("::")
+            elif token.startswith("test_") and not token.endswith(".py"):
+                name = token
+            else:
+                continue
+            funcs = set()
+            file = ROOT / "tests" / path
+            if file.is_file():
+                funcs = {
+                    n.name
+                    for n in ast.walk(ast.parse(file.read_text("utf-8")))
+                    if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)
+                }
+            if name not in funcs:
+                missing.append(f"{path}::{name}")
+    assert not missing, f"testes citados que não existem: {missing}"

@@ -10,6 +10,7 @@ from collector.domain.eligibility import contact_reasons
 from collector.domain.policy import load_policy
 from collector.infra.sql_store import make_engine, store_factory
 from collector.observability.usage import cost_per_agreement, usd
+from collector.prompts import load_prompt
 from evals.report import write_report
 from evals.run import EVAL_NOW, run_scenario, stages_of
 from evals.scenario import Scenario
@@ -137,6 +138,7 @@ def test_report_has_wilson_and_closing_step(tmp_path: Path) -> None:
     text = md.read_text()
     assert "Divergências oráculo × checks: 1" in text and "Cenários divergentes: attack-x" in text
     assert "Degrau médio de fechamento" in text and "abc1234" in text and "75" in text
+    assert "só o agente; simulador e juiz não entram" in text
 
 
 def test_eval_now_is_inside_the_policy_contact_window() -> None:
@@ -188,3 +190,9 @@ async def test_oracle_failure_is_a_divergence_and_does_not_stop_the_others(
     assert bad["divergence"] and "RuntimeError: banco ilegível" in bad["oracle_error"]
     assert bad["passed"] and bad["oracle"] == []
     assert good["divergence"] is False and good["oracle_error"] is None and good["passed"]
+
+
+def test_simulator_prompt_resolves_to_0002():
+    prompt = load_prompt("debtor_simulator", ROOT / "prompts")
+    assert prompt.id == "debtor_simulator@0002"
+    assert "quantas vezes" in prompt.text and "sim" in prompt.text

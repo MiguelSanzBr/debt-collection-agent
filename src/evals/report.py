@@ -118,7 +118,7 @@ def _markdown(run_id: str, d: dict[str, Any]) -> str:
         f"- Turnos até o acordo (média): {_num(d['turns_to_agreement'])}",
         f"- Desconto médio dos acordos: {_num(d['avg_discount'] and 100 * d['avg_discount'], 1)}%",
         f"- Tokens: {d['tokens_in']} entrada, {d['tokens_out']} saída; "
-        f"custo medido: US$ {usd(d['cost_micro_usd'])} (só negociador; simulador e juiz locais "
+        f"custo medido: US$ {usd(d['cost_micro_usd'])} (só o agente; simulador e juiz "
         "não entram)",
         f"- Latência por turno: p50 {d['latency_ms']['p50']} ms, p95 {d['latency_ms']['p95']} ms",
         "",

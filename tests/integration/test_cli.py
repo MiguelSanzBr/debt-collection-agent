@@ -52,9 +52,9 @@ def test_seed_then_chat_closes_deal() -> None:
     assert runner.invoke(cli.app, ["seed"]).exit_code == 0
     result = chat("d1", ["12/03/1985 e 012", "quero à vista", "sim", "sim, pode fechar", "sair"])
     assert result.exit_code == 0, result.output
-    assert "PIX-" in result.output
+    assert "br.gov.bcb.pix" in result.output
     assert "fase=agreement_closed" in result.output
-    assert "action=confirm" in result.output and "R" in result.output
+    assert "action=confirm" in result.output and "R19" in result.output
     blocked = chat("d9", [])
     assert blocked.exit_code != 0 and "no_eligible_debt" in blocked.output
     assert runner.invoke(cli.app, ["seed", "--reset"]).exit_code == 0

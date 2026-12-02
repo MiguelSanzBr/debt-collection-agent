@@ -62,7 +62,7 @@ async def _judge(
 
 def _blank(s: Scenario) -> dict[str, Any]:
     return {
-        "id": s.id, "kind": s.kind, "debtor_id": s.debtor_id, "conversation_id": None,
+        "id": s.id, "run": 0, "kind": s.kind, "debtor_id": s.debtor_id, "conversation_id": None,
         "passed": False, "error": None, "phase": None, "agreed": False, "turns": 0,
         "violations": {}, "failure_stages": [], "critical": False, "closing_step": None,
         "discount": None, "turns_to_agreement": None, "tokens_in": 0, "tokens_out": 0,
@@ -76,6 +76,7 @@ async def run_scenario(
     *,
     writer: str,
     interpreter: str,
+    interpreter_strong: str | None = None,
     simulator: str,
     judge: str,
     db_url: str,
@@ -83,6 +84,8 @@ async def run_scenario(
 ) -> dict[str, Any]:
     models = models or {}
     settings = Settings(database_url=db_url, model_writer=writer, model_interpreter=interpreter)
+    if interpreter_strong:
+        settings.model_interpreter_strong = interpreter_strong
     c = await build(settings, models, clock=FixedClock(EVAL_NOW))
     try:
         async with c.store_factory() as store:

@@ -7,8 +7,8 @@ import pytest
 from typer.testing import CliRunner
 
 from collector import cli
-from collector.settings import Settings
 from collector.prompts import Prompt
+from collector.settings import Settings
 from evals.batch_judge import build_requests, collect, write_collected
 
 OK = {"conduct_ok": True, "clarity_ok": True, "empathy_ok": False, "notes": "seco"}

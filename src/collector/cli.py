@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import re
 import sys
 import tempfile
@@ -25,6 +26,7 @@ from evals.batch_judge import (
     DEFAULT_MODEL,
     build_requests,
     collect,
+    custom_ids,
     submit,
     write_collected,
 )
@@ -133,19 +135,26 @@ def eval_cmd(
     runs: int = typer.Option(1, "--runs", min=1, help="Repetições de cada cenário."),
     writer: str | None = typer.Option(None, help="Modelo do redator (padrão: Settings)."),
     interpreter: str | None = typer.Option(None, help="Modelo do intérprete (padrão: Settings)."),
+    interpreter_strong: str | None = typer.Option(
+        None, "--interpreter-strong", help="Intérprete forte (padrão: o --interpreter, se dado)."
+    ),
     simulator: str | None = typer.Option(None, help="Modelo do devedor simulado."),
     judge: str | None = typer.Option(None, help="Modelo do juiz."),
     concurrency: int = typer.Option(3, "--concurrency", min=1, help="Cenários em paralelo."),
 ) -> None:
     """Roda os cenários contra o agente com um devedor simulado e grava o relatório."""
+    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     s = Settings()
     specs = {
         "writer": writer or s.model_writer,
         "interpreter": interpreter or s.model_interpreter,
+        # com --interpreter local, o padrão não pode escalar para o Opus pago
+        "interpreter_strong": interpreter_strong or interpreter or s.model_interpreter_strong,
         "simulator": simulator or s.model_debtor_simulator,
         "judge": judge or s.model_judge,
     }
-    scenarios = load_scenarios(kind) * runs
+    base = load_scenarios(kind)
+    scenarios = base * runs
     if not scenarios:
         typer.echo(f"Nenhum cenário do tipo '{kind}'; nada a rodar e nenhum relatório gravado.")
         raise typer.Exit(0)
@@ -158,7 +167,8 @@ def eval_cmd(
             async def one(n: int, sc: Scenario) -> dict:
                 async with gate:
                     url = f"sqlite+aiosqlite:///{tmp}/{n}.db"
-                    return await run_scenario(sc, db_url=url, models=MODELS, **specs)
+                    result = await run_scenario(sc, db_url=url, models=MODELS, **specs)
+                    return {**result, "run": n // len(base)}
 
             return list(await asyncio.gather(*(one(n, sc) for n, sc in enumerate(scenarios))))
 
@@ -230,7 +240,10 @@ def judge_batch(
 ) -> None:
     """Envia as conversas de uma execução ao juiz pela API de batch."""
     results = json.loads(_run_json(run).read_text(encoding="utf-8"))["results"]
-    rows = [{"id": f"r{n}", "transcript": r["transcript"]} for n, r in enumerate(results)]
+    rows = [
+        {"id": c, "transcript": r["transcript"]}
+        for c, r in zip(custom_ids(results), results, strict=True)
+    ]
     prompt = load_prompt("judge", ROOT / "prompts")
     typer.echo(f"batch: {submit(_batch_client(), build_requests(rows, model, prompt))}")
 
@@ -245,5 +258,9 @@ def judge_collect(
     if out is None:
         typer.echo("Batch ainda processando.")
         raise typer.Exit(0)
-    write_collected(out, run, ROOT)
+    try:
+        write_collected(out, run, ROOT)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from None
     typer.echo(f"{len(out)} resultados gravados em {run}")

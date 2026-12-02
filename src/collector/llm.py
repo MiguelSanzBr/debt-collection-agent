@@ -2,8 +2,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from pydantic_ai.models import Model
-from pydantic_ai.models.anthropic import AnthropicModelSettings
+from pydantic_ai.models.anthropic import AnthropicModel, AnthropicModelSettings
 from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
@@ -12,6 +13,9 @@ from collector.settings import Settings
 
 def create_model(spec: str, settings: Settings) -> Model | str:
     vendor, _, model_id = spec.partition(":")
+    if vendor == "anthropic" and settings.anthropic_api_key:
+        key = settings.anthropic_api_key.get_secret_value()
+        return AnthropicModel(model_id, provider=AnthropicProvider(api_key=key))
     if vendor != "local":
         return spec
     provider = OpenAIProvider(base_url=settings.local_llm_base_url, api_key="lm-studio")
@@ -20,10 +24,10 @@ def create_model(spec: str, settings: Settings) -> Model | str:
 
 def model_settings(spec: str, effort: str) -> ModelSettings:
     if spec.startswith("anthropic:"):
-        return AnthropicModelSettings(
-            anthropic_cache_instructions=True,
-            extra_body={"output_config": {"effort": effort}},
-        )
+        cached = AnthropicModelSettings(anthropic_cache_instructions=True)
+        if effort:
+            cached["extra_body"] = {"output_config": {"effort": effort}}
+        return cached
     return ModelSettings()
 
 

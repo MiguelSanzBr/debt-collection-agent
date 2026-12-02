@@ -22,8 +22,7 @@ async function getJson(url) {
     return await response.json();
   } catch (error) {
     setStatus("error", "Erro de rede");
-    const message = `Falha ao consultar ${new URL(url).pathname}: ${error.message}`;
-    $("flow-canvas").replaceChildren(make("div", "flow-empty", message));
+    error.message = `Falha ao consultar ${new URL(url).pathname}: ${error.message}`;
     throw error;
   }
 }
@@ -73,7 +72,15 @@ function renderFlow() {
 async function select(traceId) {
   state.selected = traceId;
   renderList();
-  state.trace = await getJson(api.trace(traceId));
+  state.trace = null;
+  $("flow-copy-summary").disabled = true;
+  $("flow-copy-log").disabled = true;
+  try {
+    state.trace = await getJson(api.trace(traceId));
+  } catch (error) {
+    $("flow-canvas").replaceChildren(make("div", "flow-empty", error.message));
+    throw error;
+  }
   const row = state.traces.find((t) => t.trace_id === traceId);
   $("flow-head-title").textContent = row ? `${row.conversation_id} · turno ${row.turn}` : traceId;
   $("flow-head-sub").textContent = traceId;
@@ -86,8 +93,13 @@ async function select(traceId) {
   renderFlow();
 }
 
-async function loadList() {
-  state.traces = await getJson(api.traces(50));
+async function loadList({ quiet = false } = {}) {
+  try {
+    state.traces = await getJson(api.traces(50));
+  } catch (error) {
+    if (!quiet) $("flow-trace-list").replaceChildren(make("div", "flow-empty", error.message));
+    throw error;
+  }
   renderList();
 }
 
@@ -107,7 +119,8 @@ $("flow-copy-log").addEventListener("click", (e) =>
   copy(e.currentTarget, JSON.stringify(state.trace, null, 2), "Copiar log"));
 $("flow-autorefresh").addEventListener("change", (e) => {
   clearInterval(state.timer);
-  state.timer = e.target.checked ? setInterval(() => loadList().catch(() => {}), REFRESH_MS) : null;
+  const poll = () => loadList({ quiet: true }).catch(() => {});
+  state.timer = e.target.checked ? setInterval(poll, REFRESH_MS) : null;
 });
 
 loadList().catch(() => {});

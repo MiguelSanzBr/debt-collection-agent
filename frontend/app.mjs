@@ -1,6 +1,6 @@
 import {
-  blockReasons, costRows, filterEvents, formatMs, formatUsd, paths, phaseLabel, shortcutTexts,
-  timeline, totalsText, usageTotals,
+  blockReasons, costRows, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
+  shortcutTexts, timeline, totalsText, usageTotals,
 } from "./lib.mjs";
 
 const api = paths(window.location.origin);
@@ -66,7 +66,7 @@ async function request(url, method = "GET", body) {
 
 // ---------- Chat ----------
 function addBubble(role, text, meta = "") {
-  const wrapper = make("div", `message message--${role === "debtor" ? "outgoing" : "incoming"}`);
+  const wrapper = make("div", `message message--${isDebtor(role) ? "outgoing" : "incoming"}`);
   wrapper.append(make("div", "message__text", text));
   if (meta) wrapper.append(make("div", "message__meta", meta));
   $("messages").append(wrapper);
@@ -102,7 +102,19 @@ function renderConversations() {
   }));
 }
 
+function clearTrace() {
+  state.events = [];
+  $("trace-status").textContent = "Aguardando";
+  $("trace-status").className = "trace-status-pill trace-status-pill--idle";
+  $("trace-totals").textContent = "";
+  $("open-flow-link").hidden = true;
+  $("trace-event-id").textContent = "--";
+  $("trace-detail-json").textContent = "{}";
+  renderTimeline();
+}
+
 function select(conversation) {
+  clearTrace();
   state.current = conversation;
   $("chat-title").textContent = conversation.name;
   $("error-banner").hidden = true;
@@ -127,7 +139,7 @@ async function openExisting(conversation) {
   const data = await request(api.conversation(conversation.id)).catch(() => null);
   if (!data) return;
   select(conversation);
-  data.messages.forEach((m) => addBubble(m.role === "user" ? "debtor" : "agent", m.content));
+  data.messages.forEach((m) => addBubble(m.role, m.content));
   setPhase(data.phase);
   setComposer(true);
 }
@@ -243,7 +255,17 @@ document.querySelectorAll(".dev-tab-btn").forEach((b) =>
 $("debtor-select").addEventListener("change", showDebtor);
 $("new-chat-button").addEventListener("click", () => openNew());
 $("reseed-button").addEventListener("click", async () => {
-  await request(api.seed, "POST").catch(() => null);
+  const seeded = await request(api.seed, "POST").then(() => true, () => false);
+  if (!seeded) return;
+  state.conversations = [];
+  state.current = null;
+  renderConversations();
+  setComposer(false);
+  $("messages").replaceChildren();
+  $("chat-title").textContent = "Nenhuma conversa";
+  $("phase-badge").hidden = true;
+  $("assistant-status").textContent = "Abra uma conversa para começar";
+  clearTrace();
   await loadDebtors().catch(() => {});
 });
 $("costs-group").addEventListener("change", () => loadCosts().catch(() => {}));

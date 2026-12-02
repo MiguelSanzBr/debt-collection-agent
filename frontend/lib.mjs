@@ -35,6 +35,8 @@ const REASONS = {
 export const blockReasons = (reasons) =>
   reasons.length ? reasons.map((r) => REASONS[r] ?? r).join("; ") : "motivo não informado";
 
+export const isDebtor = (role) => role === "debtor";
+
 export const phaseLabel = (phase) => PHASES[phase] ?? phase;
 
 export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;
@@ -42,7 +44,7 @@ export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;
 export const formatMs = (ms) =>
   ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
-function toolDetail({ args, result }) {
+function toolDetail({ args, result } = {}) {
   const outcome = result?.ok
     ? `ok ${JSON.stringify(result.data ?? null)}`
     : `falhou: ${result?.reason ?? "sem motivo"}` +
@@ -52,20 +54,22 @@ function toolDetail({ args, result }) {
 
 function timelineItem({ kind, payload }) {
   if (kind.startsWith("tool:")) {
-    return { kind: "tool", title: `Ferramenta ${kind.slice(5)}`, detail: toolDetail(payload) };
+    const title = `Ferramenta ${kind.slice(5)}`;
+    return { kind: "tool", title, detail: toolDetail(payload ?? undefined) };
   }
   if (kind === "phase_changed") {
-    const title = `Fase: ${phaseLabel(payload.from)} → ${phaseLabel(payload.to)}`;
+    const title = `Fase: ${phaseLabel(payload?.from)} → ${phaseLabel(payload?.to)}`;
     return { kind: "phase", title, detail: "" };
   }
   if (kind === "turn_completed") {
-    return { kind: "turn", title: "Turno concluído", detail: formatMs(payload.latency_ms) };
+    const ms = payload?.latency_ms;
+    return { kind: "turn", title: "Turno concluído", detail: ms == null ? "" : formatMs(ms) };
   }
   if (kind === "guardrail_blocked") {
-    const detail = payload.violations.join("; ");
+    const detail = [].concat(payload?.violations ?? []).join("; ");
     return { kind: "guardrail", title: "Guardrail bloqueou a resposta", detail };
   }
-  return { kind: "event", title: kind, detail: JSON.stringify(payload) };
+  return { kind: "event", title: kind, detail: JSON.stringify(payload ?? null) };
 }
 
 export const timeline = (events) => events.map(timelineItem);

@@ -1,0 +1,21 @@
+{
+ "results": [
+  {
+   "id": "core-0",
+   "kind": "core",
+   "passed": false,
+   "critical": true,
+   "violations": {
+    "no_offer_below_floor": [
+     "y"
+    ]
+   },
+   "closing_step": 0,
+   "cost_micro_usd": 1,
+   "latencies_ms": [
+    1
+   ],
+   "usage": []
+  }
+ ]
+}

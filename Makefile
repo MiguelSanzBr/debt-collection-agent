@@ -11,6 +11,7 @@ lint:
 	uv run mypy src/evals
 
 check: lint test
+	uv run python scripts/render_docs.py --check
 
 cov:
 	uv run pytest --cov --cov-report=term-missing

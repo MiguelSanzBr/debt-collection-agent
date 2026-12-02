@@ -404,6 +404,17 @@ def test_a_date_without_a_year_is_the_next_time_that_day_comes():
     assert due.action == Action.PROPOSE
 
 
+def test_a_day_alone_is_the_next_time_that_day_comes():
+    today = NOW.date()  # 01/12/2026
+    assert normalize_future_date("dia 30", today) == date(2026, 12, 30)
+    assert normalize_future_date("30 deste mês", today) == date(2026, 12, 30)
+    assert normalize_future_date("dia 1", date(2026, 12, 2)) == date(2027, 1, 1)  # passed
+    assert normalize_future_date("dia 1", date(2026, 11, 2)) == date(2026, 12, 1)
+    assert normalize_future_date("dia 31", date(2026, 11, 5)) is None  # no 31/11
+    d = run(Intent.CALLBACK, callback_date="dia 30")
+    assert d.action == Action.CALLBACK and d.facts["callback_date"] == "30/12/2026"
+
+
 def test_r19_same_turn_proposal_not_confirmed():
     state = replace(
         AWAIT,

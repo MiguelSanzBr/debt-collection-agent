@@ -557,3 +557,18 @@ async def test_llm_prompts_and_ledger_use_the_service_prompt_root(settings, tmp_
     assert seen == ["MARCADOR-interpreter", "MARCADOR-writer"]
     ids = {u.prompt_id for u in await store.list_usage(trace_id=r.trace_id)}
     assert ids == {"interpreter@9999", "writer@9999"}
+
+
+async def test_missing_history_budget_still_calls_writer(settings):
+    runtime = {k: v for k, v in TARGETS["runtime"].items() if k != "history_budget_tokens"}
+    calls: list[int] = []
+
+    def counting(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        calls.append(1)
+        return writer().function(messages, info)  # type: ignore[misc]
+
+    models = {"interpreter": interpreter(IDENTITY), "writer": FunctionModel(counting)}
+    service, _ = await make(settings, models, targets={"runtime": runtime})
+    cid = await opened(service)
+    await service.handle(cid, "12/03/1985 012")
+    assert calls

@@ -214,3 +214,16 @@ async def test_facts_are_not_affected_by_trimming(settings):
     payload = json.loads(sent[0])
     assert payload["facts"] == facts | {"agent_name": "Ana"}
     assert [m["content"][:2] for m in payload["history"]] == ["9a", "9d"]
+
+
+def test_templates_number_options_without_internal_ids():
+    facts = {"option:cash:0": "à vista por R$ 900,00", "option:inst:0:6": "6x de R$ 160,00"}
+    for action, extra in (
+        (Action.PRESENT_OPTIONS, {}),
+        (Action.CLARIFY, {"reason": "ambiguous_option"}),
+        (Action.FLOOR_REACHED, {}),
+        (Action.INFO, {}),
+    ):
+        text = template_reply(_decision(action, facts | extra), {})
+        assert "Opção 1: à vista" in text and "Opção 2: 6x" in text, action
+        assert "cash:" not in text and "inst:" not in text, action

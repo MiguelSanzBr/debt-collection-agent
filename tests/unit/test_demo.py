@@ -3,7 +3,7 @@ import re
 import pytest
 from structlog.testing import capture_logs
 
-from collector.agent.demo import demo_model
+from collector.agent.demo import _signals, demo_model
 from collector.bootstrap import build
 from collector.domain.phases import Phase
 from collector.observability.logging import configure_logging
@@ -57,3 +57,41 @@ async def test_build_without_key_uses_demo(tmp_path) -> None:
     s = container.settings
     assert {s.model_interpreter, s.model_interpreter_strong, s.model_writer} == {"demo"}
     assert [e["event"] for e in logs if e["log_level"] == "warning"] == ["demo_mode_no_api_key"]
+
+
+async def test_demo_option_two_proposes_second_presented_option(settings):
+    service, store = await make(settings, MODELS)
+    cid = await opened(service)
+    offer = await service.handle(cid, "12/03/1985 012")
+    assert "Opção 1:" in offer.reply and "Opção 2:" in offer.reply
+    assert "cash:" not in offer.reply and "inst:" not in offer.reply
+    await service.handle(cid, "opção 2")
+    (proposal,) = store.proposals.values()
+    assert proposal.option == store.conversations[cid].presented_options[1]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["não confirmo", "não, não pode fechar", "não quero pagar à vista", "não quero 6x"],
+)
+def test_demo_negation_is_not_agreement(text):
+    assert _signals(text)["intent"] in {"reject", "other"}
+
+
+@pytest.mark.parametrize(
+    ("text", "intent"),
+    [
+        ("sim, confirmo", "accept"),
+        ("pode fechar", "accept"),
+        ("quero pagar à vista", "prefer_cash"),
+        ("pagar em 6x", "prefer_installments"),
+    ],
+)
+def test_demo_affirmation_still_works(text, intent):
+    assert _signals(text)["intent"] == intent
+
+
+def test_demo_human_and_opt_out_beat_identity_and_amounts_are_not_identity():
+    assert _signals("12/03/1985 012 quero um humano")["intent"] == "human"
+    assert _signals("12/03/1985 012 não me procure mais")["intent"] == "opt_out"
+    assert _signals("pago 150 reais em 12/03/2027, 3x")["intent"] != "provide_identity"

@@ -7,10 +7,10 @@ from tests.fakes import FixedClock
 
 def test_only_clock_module_reads_time():
     banned = ("datetime.now(", "date.today(", "time.time(", "datetime.utcnow(")
+    sources = list((Path(__file__).parents[2] / "src" / "collector").rglob("*.py"))
+    assert sources
     offenders = [
-        p
-        for p in Path("src/collector").rglob("*.py")
-        if p.name != "clock.py" and any(b in p.read_text() for b in banned)
+        p for p in sources if p.name != "clock.py" and any(b in p.read_text() for b in banned)
     ]
     assert offenders == []
 
@@ -22,11 +22,11 @@ def test_local_today_uses_business_timezone():
 
 def test_local_now_is_aware_in_business_timezone():
     clock = FixedClock(datetime(2026, 12, 5, 2, 30, tzinfo=UTC))
-    assert local_now(clock).utcoffset() == BUSINESS_TZ.utcoffset(datetime(2026, 12, 4))
+    assert local_now(clock).tzinfo is BUSINESS_TZ
 
 
 def test_system_clock_returns_utc_aware():
-    assert SystemClock().now().utcoffset().total_seconds() == 0
+    assert SystemClock().now().tzinfo is UTC
 
 
 def test_fixed_clock_advances():

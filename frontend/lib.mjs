@@ -54,6 +54,9 @@ const ACTIONS = {
   callback: "Agendar retorno", opt_out: "Encerrar a pedido",
 };
 
+export const OPENING_WHY =
+  "Por quê: mensagem de abertura padrão (template versionado, sem LLM)";
+
 export const actionLabel = (action) => ACTIONS[action] ?? action ?? "-";
 
 const rulesText = (d) => (d.rule_ids?.length ? d.rule_ids.join(", ") : "nenhuma");
@@ -110,9 +113,11 @@ export function usageTotals(usage) {
 }
 
 const CATEGORIES = {
-  decision: "decision", phase_changed: "phase", turn_completed: "turn", guardrail_blocked: "guardrail",
+  decision: "decision", phase_changed: "phase", turn_completed: "turn",
+  guardrail_blocked: "guardrail",
 };
-const eventCategory = (kind) => (kind.startsWith("tool:") ? "tool" : (CATEGORIES[kind] ?? "other"));
+const eventCategory = (kind) =>
+  kind.startsWith("tool:") ? "tool" : (CATEGORIES[kind] ?? "other");
 
 export const filterEvents = (events, filter) =>
   filter === "all" ? events : events.filter((e) => eventCategory(e.kind) === filter);

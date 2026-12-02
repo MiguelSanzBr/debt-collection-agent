@@ -1,14 +1,17 @@
 import {
-  blockReasons, costRows, decisionText, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
-  shortcutTexts, timeline, totalsText, usageTotals,
+  OPENING_WHY, blockReasons, costRows, decisionText, filterEvents, formatMs, formatUsd, isDebtor,
+  paths, phaseLabel, shortcutTexts, timeline, totalsText, usageTotals,
 } from "./lib.mjs";
 
 const api = paths(window.location.origin);
 const $ = (id) => document.getElementById(id);
 const FILTERS = {
-  all: "Todos", decision: "Decisão", tool: "Ferramentas", phase: "Fase", turn: "Turno", guardrail: "Guardrail",
+  all: "Todos", decision: "Decisão", tool: "Ferramentas", phase: "Fase", turn: "Turno",
+  guardrail: "Guardrail",
 };
-const LEVELS = { decision: "info", tool: "info", phase: "debug", turn: "info", guardrail: "warn", event: "debug" };
+const LEVELS = {
+  decision: "info", tool: "info", phase: "debug", turn: "info", guardrail: "warn", event: "debug",
+};
 
 const state = { debtors: [], conversations: [], current: null, events: [], filter: "all" };
 
@@ -131,7 +134,7 @@ async function openNew() {
   const conversation = { id: data.conversation_id, name: debtor.first_name, phase: data.phase };
   state.conversations.unshift(conversation);
   select(conversation);
-  addBubble("agent", data.reply, "", data.decision ? decisionText(data.decision) : "");
+  addBubble("agent", data.reply, "", OPENING_WHY);
   setPhase(data.phase);
   setComposer(true);
   await showTrace(data.trace_id).catch(() => {});
@@ -144,6 +147,7 @@ async function openExisting(conversation) {
   data.messages.forEach((m) => addBubble(m.role, m.content));
   setPhase(data.phase);
   setComposer(true);
+  loadDecisions().catch(() => {});
 }
 
 async function sendMessage(text) {
@@ -226,7 +230,9 @@ function decisionCard(d) {
 
 async function loadDecisions() {
   if (!state.current) return;
-  const rows = await request(api.decisions(state.current.id));
+  const id = state.current.id;
+  const rows = await request(api.decisions(id));
+  if (state.current?.id !== id) return; // resposta de outra conversa
   $("decision-list").replaceChildren(...rows.map(decisionCard).reverse());
 }
 

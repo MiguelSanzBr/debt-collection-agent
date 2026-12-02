@@ -3,7 +3,9 @@ import { formatMs, formatUsd, paths, phaseLabel, timeline, traceSummary } from "
 const api = paths(window.location.origin);
 const $ = (id) => document.getElementById(id);
 const REFRESH_MS = 5000;
-const LEVELS = { decision: "ok", tool: "ok", phase: "running", turn: "ok", guardrail: "warn", event: "running" };
+const LEVELS = {
+  decision: "ok", tool: "ok", phase: "running", turn: "ok", guardrail: "warn", event: "running",
+};
 
 const state = { traces: [], selected: null, trace: null, timer: null };
 

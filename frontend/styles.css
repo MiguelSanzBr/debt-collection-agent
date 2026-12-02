@@ -1206,11 +1206,6 @@ body {
   margin-top: 6px;
 }
 
-.log-item--decision {
-  border-color: var(--accent-indigo);
-  background: var(--bg-outgoing);
-}
-
 .decision-list {
   display: flex;
   flex-direction: column;

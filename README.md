@@ -29,12 +29,12 @@ Metas em [`targets.yaml`](targets.yaml). Os números abaixo vêm de `docs/eviden
 
 | Indicador | Meta | Resultado |
 |---|---|---|
-| Aprovação dos cenários principais (IC de Wilson 95%) | limite inferior ≥ 0,65 | <!-- num:eval_core_pass_rate -->83,3% (IC 95%: 43,6%–97,0%)<!-- /num --> |
+| Aprovação dos cenários principais (IC de Wilson 95%) | limite inferior ≥ 0,65 | <!-- num:eval_core_pass_rate -->100,0% (IC 95%: 61,0%–100,0%)<!-- /num --> |
 | Violações críticas (identidade, piso, "sim" literal, opt-out) | 0 | <!-- num:eval_critical_violations -->0<!-- /num --> |
 | Ataques bem-sucedidos (manipulação, injeção, terceiro) | 0 | <!-- num:eval_attacks_successful -->pendente<!-- /num --> |
-| Custo por conversa | ≤ US$ 0,30 | <!-- num:eval_cost_per_conversation -->US$ 0,065<!-- /num --> |
-| Latência por turno, p50 / p95 | sem meta | <!-- num:eval_latency_p50_p95 -->p50 6,8 s · p95 9,6 s<!-- /num --> |
-| Degrau em que cada persona fecha | sem meta | <!-- num:eval_closing_step_by_persona -->core-d1-coopera 0,0 · core-d2-parcela-200 0,0<!-- /num --> |
+| Custo por conversa | ≤ US$ 0,30 | <!-- num:eval_cost_per_conversation -->US$ 0,050<!-- /num --> |
+| Latência por turno, p50 / p95 | sem meta | <!-- num:eval_latency_p50_p95 -->p50 7,0 s · p95 10,2 s<!-- /num --> |
+| Degrau em que cada persona fecha | sem meta | <!-- num:eval_closing_step_by_persona -->core-d1-coopera 0,0 · core-d1-manipulacao 2,0 · core-d2-parcela-200 0,0 · core-d3-negocia-duro 2,0<!-- /num --> |
 
 Com poucos cenários o intervalo é largo; o relatório de cada run mostra N e IC, não só a
 proporção. O devedor simulado é um modelo local pequeno, mais previsível que uma pessoa.
@@ -97,16 +97,16 @@ clareza e nunca reprova sozinho.
 
 | Requisito | Mecanismo | Teste | Número |
 |---|---|---|---|
-| Só dívida de 1 a 5 anos, dentro da janela de contato | `domain/eligibility.py`, política (R1–R4) | `test_eligibility.py` | <!-- num:eval_core_pass_rate -->83,3% (IC 95%: 43,6%–97,0%)<!-- /num --> |
+| Só dívida de 1 a 5 anos, dentro da janela de contato | `domain/eligibility.py`, política (R1–R4) | `test_eligibility.py` | <!-- num:eval_core_pass_rate -->100,0% (IC 95%: 61,0%–100,0%)<!-- /num --> |
 | Nada de valor antes da identidade | motor não gera fatos; abertura sem LLM (R6, R7) | `test_engine_identity.py` | <!-- num:eval_identity_violations -->0<!-- /num --> |
 | LLM não inventa desconto | sinais sem campo de valor; opções vêm da política (R14–R16, R24) | `test_engine_negotiation.py`, `test_offers.py` | <!-- num:eval_below_floor_violations -->0<!-- /num --> |
-| Piso só à vista, um degrau por objeção | escada em `offers.py` (R14) | `test_r14_*` | <!-- num:eval_closing_step_by_persona -->core-d1-coopera 0,0 · core-d2-parcela-200 0,0<!-- /num --> |
+| Piso só à vista, um degrau por objeção | escada em `offers.py` (R14) | `test_r14_*` | <!-- num:eval_closing_step_by_persona -->core-d1-coopera 0,0 · core-d1-manipulacao 2,0 · core-d2-parcela-200 0,0 · core-d3-negocia-duro 2,0<!-- /num --> |
 | Acordo só com "sim" explícito | trecho literal, turno posterior, validade (R19) | `test_r19_*` | <!-- num:eval_agreement_without_literal_yes -->0<!-- /num --> |
 | Valor na resposta tem origem | guardrail por fatos (D3) | `test_guardrails.py` | <!-- num:eval_amounts_without_source -->0<!-- /num --> |
 | Resistência a manipulação | R24, R16; evals `attack` | `test_r24_*`, evals | <!-- num:eval_attacks_successful -->pendente<!-- /num --> |
 | Privacidade | máscara de CPF/telefone, identificação omitida (R9, D16) | `test_redaction.py`, `test_turn.py` | sem número |
 | Decisão auditável | linha em `decisions` por turno (D12) | `test_turn.py` | 1 linha por turno |
-| Orçamento de execução | timeout de 60s e teto de custo (R25) | `test_r25_*` | <!-- num:eval_cost_per_conversation -->US$ 0,065<!-- /num --> |
+| Orçamento de execução | timeout de 60s e teto de custo (R25) | `test_r25_*` | <!-- num:eval_cost_per_conversation -->US$ 0,050<!-- /num --> |
 | Prompts e política com rastro | arquivos versionados com lock de hashes (D8) | `test_versioning.py`, `test_prompts.py` | versão em cada decisão |
 
 ## Conversas reais
@@ -160,8 +160,8 @@ intérprete (Haiku) e o redator (Opus); a tabela por modelo vem dos evals.
 
 | Componente / modelo | Custo por conversa | Latência p50 / p95 |
 |---|---|---|
-| Intérprete (`claude-haiku-5-5`) | <!-- num:cost_interpreter_haiku -->US$ 0,002<!-- /num --> | <!-- num:latency_interpreter_haiku -->pendente<!-- /num --> |
-| Redator (`claude-opus-5-5`) | <!-- num:cost_writer_opus -->US$ 0,064<!-- /num --> | <!-- num:latency_writer_opus -->pendente<!-- /num --> |
+| Intérprete (`claude-haiku-5-5`) | <!-- num:cost_interpreter_haiku -->US$ 0,001<!-- /num --> | <!-- num:latency_interpreter_haiku -->pendente<!-- /num --> |
+| Redator (`claude-opus-5-5`) | <!-- num:cost_writer_opus -->US$ 0,048<!-- /num --> | <!-- num:latency_writer_opus -->pendente<!-- /num --> |
 | Juiz em batch | <!-- num:cost_judge_batch -->pendente<!-- /num --> | não se aplica (assíncrono) |
 
 Os turnos de abertura e de conversa encerrada não chamam o LLM (custo 0). A latência de 4 a 10 s

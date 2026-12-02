@@ -87,7 +87,7 @@ class InMemoryStore:
             for p in self.proposals.values()
             if p.conversation_id == conversation_id and p.status == "open"
         ]
-        return copy.deepcopy(max(open_, key=lambda p: p.created_turn, default=None))
+        return copy.deepcopy(max(reversed(open_), key=lambda p: p.created_turn, default=None))
 
     async def create_agreement(self, agreement: Agreement) -> Agreement:
         for existing in self.agreements.values():

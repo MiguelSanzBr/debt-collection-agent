@@ -17,6 +17,8 @@ from collector.domain.money import Money
 
 # Writes are visible in the same store instance at once and durable only after commit().
 # Parents are saved before children (debtor, conversation, proposal): the SQL store has FKs.
+# Dict payloads (payload, inputs, facts, signals) must be JSON-native (str, int, float, bool,
+# None, list, dict).
 class Store(Protocol):
     async def get_debtor(self, debtor_id: str) -> Debtor | None: ...
     async def save_debtor(self, debtor: Debtor) -> None: ...

@@ -19,8 +19,10 @@ from sqlalchemy import (
     TypeDecorator,
     event,
     select,
+    text,
 )
 from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 from collector.domain.models import (
@@ -44,7 +46,11 @@ class UtcDateTime(TypeDecorator):
     cache_ok = True
 
     def process_bind_param(self, value: datetime | None, dialect: Any) -> datetime | None:
-        return None if value is None else value.astimezone(UTC).replace(tzinfo=None)
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("naive datetime")
+        return value.astimezone(UTC).replace(tzinfo=None)
 
     def process_result_value(self, value: datetime | None, dialect: Any) -> datetime | None:
         return None if value is None else value.replace(tzinfo=UTC)
@@ -270,8 +276,7 @@ class SqlStore:
         self._s = session
 
     async def _one[T](self, cls: type[T], table: Table, id: str) -> T | None:
-        row = (await self._s.execute(select(table).where(table.c.id == id))).mappings().first()
-        return cls(**row) if row else None
+        return next(iter(await self._many(cls, select(table).where(table.c.id == id))), None)
 
     async def _many[T](self, cls: type[T], stmt: Any) -> list[T]:
         fields = {f.name for f in dataclasses.fields(cls)}  # type: ignore[arg-type]
@@ -315,7 +320,12 @@ class SqlStore:
         stmt = (
             select(messages)
             .where(messages.c.conversation_id == conversation_id)
-            .order_by(messages.c.turn, messages.c.created_at, messages.c.role == "agent")
+            .order_by(
+                messages.c.turn,
+                messages.c.created_at,
+                messages.c.role == "agent",
+                messages.c.seq,
+            )
         )
         return await self._many(Message, stmt)
 
@@ -339,18 +349,24 @@ class SqlStore:
         stmt = (
             select(proposals)
             .where(proposals.c.conversation_id == conversation_id, proposals.c.status == "open")
-            .order_by(proposals.c.created_turn.desc())
+            .order_by(proposals.c.created_turn.desc(), text("proposals.rowid DESC"))
             .limit(1)
         )
         return next(iter(await self._many(Proposal, stmt)), None)
 
     async def create_agreement(self, agreement: Agreement) -> Agreement:
-        stmt = select(agreements).where(agreements.c.proposal_id == agreement.proposal_id)
-        if existing := next(iter(await self._many(Agreement, stmt)), None):
+        by_proposal = select(agreements).where(agreements.c.proposal_id == agreement.proposal_id)
+        if existing := next(iter(await self._many(Agreement, by_proposal)), None):
             return existing
         if await self.get_agreement(agreement.id):
             raise ValueError(f"agreement {agreement.id} belongs to another proposal")
-        await self._s.execute(insert(agreements).values(**_values(agreement)))
+        try:
+            async with self._s.begin_nested():
+                await self._s.execute(insert(agreements).values(**_values(agreement)))
+        except IntegrityError:  # another session created it between the select and the insert
+            if existing := next(iter(await self._many(Agreement, by_proposal)), None):
+                return existing
+            raise
         return agreement
 
     async def get_agreement(self, agreement_id: str) -> Agreement | None:

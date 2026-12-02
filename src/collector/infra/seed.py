@@ -36,13 +36,13 @@ SCENARIO_HINTS = {
 
 
 async def seed(store: Store, today: date) -> None:
-    for id, name, birth, cpf, owed in _DEBTORS:
-        await store.save_debtor(Debtor(id, name, name.split()[0], cpf, birth, False, None))
+    for debtor_id, name, birth, cpf, owed in _DEBTORS:
+        await store.save_debtor(Debtor(debtor_id, name, name.split()[0], cpf, birth, False, None))
         for n, (reais, days) in enumerate(owed, 1):
             due = today - timedelta(days=days)
+            debt_id = f"{debtor_id}-{n}"
+            principal = Money(reais * 100)
             await store.save_debt(
-                Debt(
-                    f"{id}-{n}", id, CREDITOR, CNPJ, f"LJ-{id}-{n}", Money(reais * 100), due, "open"
-                )
+                Debt(debt_id, debtor_id, CREDITOR, CNPJ, f"LJ-{debt_id}", principal, due, "open")
             )
     await store.commit()

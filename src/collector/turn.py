@@ -24,7 +24,7 @@ from collector.domain.eligibility import opening_reasons
 from collector.domain.engine import Action, Decision, decide, option_facts
 from collector.domain.models import AuditEvent, Conversation, Message, UsageRow
 from collector.domain.offers import summary
-from collector.domain.phases import TERMINAL, Phase, Trigger, transition
+from collector.domain.phases import PAUSED, TERMINAL, Phase, Trigger, transition
 from collector.domain.policy import Policy
 from collector.domain.ports import PaymentPort, Store
 from collector.domain.signals import Intent, Signals
@@ -44,8 +44,9 @@ SAFE_REPLY = (
 )
 REDACTED = "[dados de identificação omitidos]"
 CONVERSING = frozenset({Phase.IDENTIFICATION, Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION})
-# after the agreement the assistant keeps answering about it; the engine decides nothing more
-TALKING = CONVERSING | {Phase.AGREEMENT_CLOSED}
+# after the agreement the assistant keeps answering about it (the engine decides nothing more);
+# handed off or with a callback, it answers too, and the debtor may resume negotiating (R29)
+TALKING = CONVERSING | {Phase.AGREEMENT_CLOSED} | PAUSED
 CONVERSE = {"action": "converse", "rule_ids": [], "explanation": "conversa sem decisão do motor"}
 CLOSED_REPLY = "Esta conversa foi encerrada. Se precisar de algo mais, entre em contato conosco."
 CLOSED_REPLIES = {  # after the end, a fixed reply that fits how it ended (pipeline: no LLM)
@@ -392,8 +393,11 @@ class TurnService:
         return TurnResult(conv.id, reply, conv.phase, trace_id, decision)
 
     async def _talks_after_close(self, store: Store, conv: Conversation) -> bool:
-        """A closed agreement still gets answers (agent mode), within the per-conversation caps."""
-        if self.settings.negotiation_mode != "agent" or conv.phase != Phase.AGREEMENT_CLOSED:
+        """A closed agreement, a handoff or a callback still gets answers (agent mode), once the
+        identity was verified, within the per-conversation caps."""
+        if self.settings.negotiation_mode != "agent" or conv.phase not in TALKING:
+            return False
+        if conv.phase in PAUSED and not identity_verified(conv):
             return False
         rt = self.runtime
         spent = sum(u.cost_micro_usd for u in await store.list_usage(conversation_id=conv.id))
@@ -407,6 +411,11 @@ class TurnService:
             rows = await store.list_decisions(conv.id)
             return next((dict(d.facts) for d in reversed(rows) if d.action == "confirm"), {})
         facts = option_facts(conv.presented_options)
+        if conv.phase in PAUSED:  # why it paused, in plain words (no rule ids)
+            rows = await store.list_decisions(conv.id)
+            ended = (conv.outcome or "").split(":")[0]  # "callback:2026-12-10" -> "callback"
+            why = next((d.explanation for d in reversed(rows) if d.action == ended), "")
+            facts["situacao"] = why.split(": ", 1)[-1]
         if p := await store.open_proposal(conv.id):
             debts = await store.list_debts(conv.debtor_id)
             today = local_now(self.clock).date()
@@ -446,21 +455,20 @@ class TurnService:
         before = replace(conv), replace(debtor)
         today = local_now(self.clock).date()
         context = await self._on_table(store, conv)
-        if conv.phase == Phase.AGREEMENT_CLOSED:  # kept for the team, as with the fixed reply
-            closed = {"phase": conv.phase.value}
-            await store.add_event(
-                AuditEvent(conv.id, trace_id, conv.turn, "message_after_close", closed, now)
-            )
         decisions: list[tuple[Decision, dict[str, str]]] = []
         broken: list[Exception] = []
 
         async def run_tool(
             signals: Signals, model: str = spec, note: str = "negociador"
         ) -> dict[str, Any]:
+            paused = conv.phase in PAUSED and before[0].phase in PAUSED  # since the turn began
             if conv.phase == Phase.AGREEMENT_CLOSED:
                 return {"encerrada": True, "aviso": "acordo já fechado; nada muda por aqui. "
                         "Responda com o que está no `contexto`"}  # fmt: skip
-            if conv.phase in TERMINAL:  # handed off or closed earlier in this turn
+            if paused and signals.intent not in (Intent.RESUME, Intent.OPT_OUT):
+                return {"pausada": True, "aviso": "conversa com a equipe; para negociar de novo, "
+                        "chame voltar_a_negociar se a pessoa pedir"}  # fmt: skip
+            if conv.phase in TERMINAL and not paused:  # handed off or closed earlier in this turn
                 return {"encerrada": True, "aviso": "conversa encerrada; só se despeça"}
             open_proposal = await store.open_proposal(conv.id)
             debts = await store.list_debts(debtor.id)
@@ -495,13 +503,16 @@ class TurnService:
                 log.exception("negotiation_failed", trace_id=trace_id, conversation_id=conv.id)
                 await store.rollback()  # drops what this turn wrote
                 conv, debtor = replace(before[0]), replace(before[1])
-                decision = _r25(f"falha do negociador ({type(exc).__name__})", conv.phase)
-                ctx = TurnContext(
-                    store, self.clock, self.payment, self.policy, conv, debtor,
-                    await store.open_proposal(conv.id), trace_id, prompt_id,
-                    Signals(intent=Intent.OTHER), spec, decision.explanation,
-                )  # fmt: skip
-                decisions = [(decision, await apply(decision, ctx))]
+                if conv.phase in TERMINAL:  # already ended: no second handoff, the fixed reply
+                    decisions = []
+                else:
+                    decision = _r25(f"falha do negociador ({type(exc).__name__})", conv.phase)
+                    ctx = TurnContext(
+                        store, self.clock, self.payment, self.policy, conv, debtor,
+                        await store.open_proposal(conv.id), trace_id, prompt_id,
+                        Signals(intent=Intent.OTHER), spec, decision.explanation,
+                    )  # fmt: skip
+                    decisions = [(decision, await apply(decision, ctx))]
         interp_sink: list[ModelMessage] = []
         reader = settings.model_interpreter
         if (
@@ -526,6 +537,11 @@ class TurnService:
                     await store.rollback()
                     conv, debtor = replace(before[0]), replace(before[1])
                 decisions = []
+        if before[0].phase in TERMINAL:  # kept for the team, as with the fixed reply
+            closed = {"phase": before[0].phase.value}
+            await store.add_event(
+                AuditEvent(conv.id, trace_id, conv.turn, "message_after_close", closed, now)
+            )
         await store.add_message(Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None))
 
         facts = dict(context)
@@ -541,6 +557,8 @@ class TurnService:
                 violations = check_reply(written, facts, last[0].action if last else None)
             if written is not None and not violations:
                 reply = written
+            elif not last and conv.phase in PAUSED:  # nothing decided: the pause, as before
+                reply = CLOSED_REPLIES.get(conv.phase, CLOSED_REPLY)
             else:
                 nothing = {
                     Phase.IDENTIFICATION: Action.ASK_IDENTITY,

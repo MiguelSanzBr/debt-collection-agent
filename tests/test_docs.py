@@ -30,7 +30,7 @@ def named_rule_tests() -> set[int]:
 
 def test_every_rule_has_a_test() -> None:
     rules = documented_rules()
-    assert rules == set(range(1, 29)), "DECISOES.md deve listar R1 a R28"
+    assert rules == set(range(1, 30)), "DECISOES.md deve listar R1 a R29"
     missing = rules - named_rule_tests() - set(EXCEPTIONS)
     assert not missing, f"regras sem teste nem exceção: {sorted(missing)}"
 

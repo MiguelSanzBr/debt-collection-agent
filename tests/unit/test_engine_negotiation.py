@@ -809,3 +809,21 @@ def test_option_facts_carry_each_options_discount():
     facts = option_facts(options)
     for o in options:
         assert re.fullmatch(r"\d+(,\d+)?%", facts[f"desconto:{o.id}"])
+
+
+HANDED_OFF = replace(NEG, phase=Phase.HUMAN_HANDOFF, last_debtor_message="quero pagar sim")
+
+
+def test_r29_debtor_resumes_negotiating_in_their_own_words():
+    d = run(Intent.RESUME, HANDED_OFF, confirmation_quote="quero pagar")
+    assert (d.action, d.rule_ids, d.trigger) == (Action.RESUME, ("R29",), Trigger.DEBTOR_RESUMED)
+    assert d.explanation.startswith("R29:")
+
+
+def test_r29_resume_needs_the_debtors_own_words():
+    d = run(Intent.RESUME, HANDED_OFF, confirmation_quote="pode retomar")  # not in the message
+    assert (d.action, d.trigger, d.facts["reason"]) == (Action.CLARIFY, None, "resume_unclear")
+
+
+def test_r29_resume_in_an_open_negotiation_only_informs():
+    assert run(Intent.RESUME, confirmation_quote="quero pagar").action == Action.INFO

@@ -72,7 +72,7 @@ const ACTIONS = {
   clarify: "Esclarecer", info: "Informar", handoff: "Passar para humano",
   callback: "Agendar retorno", opt_out: "Encerrar a pedido",
   closed: "Conversa já encerrada", counteroffer: "Contraproposta registrada",
-  converse: "Conversa",
+  converse: "Conversa", resume: "Retomar negociação",
 };
 
 export const OPENING_WHY =

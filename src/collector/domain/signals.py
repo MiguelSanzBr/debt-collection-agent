@@ -23,6 +23,7 @@ class Intent(StrEnum):
     OPT_OUT = "opt_out"
     CALLBACK = "callback"
     COUNTEROFFER = "counteroffer"  # the debtor's own terms; the engine offers or saves them (R28)
+    RESUME = "resume"  # back to negotiating after a handoff or a scheduled callback (R29)
     OTHER = "other"
 
 

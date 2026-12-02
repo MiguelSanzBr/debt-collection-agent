@@ -24,6 +24,7 @@ class Trigger(StrEnum):
     DISPUTED = "disputed"
     HUMAN_REQUESTED = "human_requested"
     OPTED_OUT = "opted_out"
+    DEBTOR_RESUMED = "debtor_resumed"
 
 
 class InvalidTransition(Exception):
@@ -33,6 +34,9 @@ class InvalidTransition(Exception):
 TERMINAL = frozenset(
     {Phase.AGREEMENT_CLOSED, Phase.CALLBACK_SCHEDULED, Phase.HUMAN_HANDOFF, Phase.CLOSED}
 )
+# ended for the assistant, but the debtor may come back to negotiate (R29) or opt out
+PAUSED = frozenset({Phase.CALLBACK_SCHEDULED, Phase.HUMAN_HANDOFF})
+_WAY_BACK = {Trigger.DEBTOR_RESUMED: Phase.NEGOTIATION, Trigger.OPTED_OUT: Phase.CLOSED}
 
 _EXITS = {Trigger.HUMAN_REQUESTED: Phase.HUMAN_HANDOFF, Trigger.OPTED_OUT: Phase.CLOSED}
 _NEGOTIATING_EXITS = {
@@ -61,6 +65,8 @@ TRANSITIONS: dict[Phase, dict[Trigger, Phase]] = {
         **_NEGOTIATING_EXITS,
         **_EXITS,
     },
+    Phase.CALLBACK_SCHEDULED: _WAY_BACK,
+    Phase.HUMAN_HANDOFF: _WAY_BACK,
 }
 
 

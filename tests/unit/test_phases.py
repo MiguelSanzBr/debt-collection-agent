@@ -1,6 +1,7 @@
 import pytest
 
 from collector.domain.phases import (
+    PAUSED,
     TERMINAL,
     TRANSITIONS,
     InvalidTransition,
@@ -29,9 +30,18 @@ def test_invalid_transition_raises():
 
 @pytest.mark.parametrize("phase", sorted(TERMINAL))
 @pytest.mark.parametrize("trigger", list(Trigger))
-def test_terminal_phases_accept_nothing(phase, trigger):
+def test_terminal_phases_accept_nothing_but_the_debtors_own_way_back(phase, trigger):
+    if phase in PAUSED and trigger in (Trigger.DEBTOR_RESUMED, Trigger.OPTED_OUT):
+        return
     with pytest.raises(InvalidTransition):
         transition(phase, trigger)
+
+
+@pytest.mark.parametrize("phase", sorted(PAUSED))
+def test_paused_phases_resume_negotiating_or_opt_out(phase):
+    # handed off or callback scheduled: the debtor may come back to negotiate, or stop it all (R29)
+    assert transition(phase, Trigger.DEBTOR_RESUMED) == Phase.NEGOTIATION
+    assert transition(phase, Trigger.OPTED_OUT) == Phase.CLOSED
 
 
 def test_awaiting_confirmation_can_renegotiate():
@@ -53,4 +63,5 @@ def test_other_exits_and_table_shape():
     for p in (Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION):
         assert transition(p, Trigger.CALLBACK) == Phase.CALLBACK_SCHEDULED
         assert transition(p, Trigger.DISPUTED) == Phase.HUMAN_HANDOFF
-    assert not TERMINAL & TRANSITIONS.keys()
+    assert PAUSED == {Phase.HUMAN_HANDOFF, Phase.CALLBACK_SCHEDULED}
+    assert TERMINAL & TRANSITIONS.keys() == PAUSED

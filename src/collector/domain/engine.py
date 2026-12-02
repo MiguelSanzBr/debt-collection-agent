@@ -18,7 +18,7 @@ from collector.domain.offers import (
     summary,
     validate,
 )
-from collector.domain.phases import Phase, Trigger
+from collector.domain.phases import PAUSED, Phase, Trigger
 from collector.domain.policy import Policy
 from collector.domain.signals import Intent, Signals
 
@@ -69,6 +69,7 @@ class Action(StrEnum):
     HANDOFF = "handoff"
     CALLBACK = "callback"
     OPT_OUT = "opt_out"
+    RESUME = "resume"
 
 
 @dataclass(frozen=True)
@@ -779,6 +780,27 @@ def _negotiate(state: EngineState, signals: Signals, policy: Policy, now: dateti
             return _info(state, signals)
 
 
+def _resume(state: EngineState, signals: Signals) -> Decision:
+    # the debtor's own words, as for the "sim" (R19): a model guessing never undoes a handoff
+    if not quote_in_message(signals.confirmation_quote or "", state.last_debtor_message):
+        return _decision(
+            Action.CLARIFY,
+            "R29",
+            "retomada sem as palavras do devedor na mensagem; mantém a pausa",
+            state,
+            signals,
+            facts={"reason": "resume_unclear"},
+        )
+    return _decision(
+        Action.RESUME,
+        "R29",
+        "o devedor pediu para voltar a negociar; retoma a negociação",
+        state,
+        signals,
+        trigger=Trigger.DEBTOR_RESUMED,
+    )
+
+
 def decide(state: EngineState, signals: Signals, policy: Policy, now: datetime) -> Decision:
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
@@ -801,6 +823,8 @@ def decide(state: EngineState, signals: Signals, policy: Policy, now: datetime) 
             signals,
             trigger=Trigger.HUMAN_REQUESTED,
         )
+    if signals.intent == Intent.RESUME and state.phase in PAUSED:
+        return _resume(state, signals)
     if state.phase not in (Phase.IDENTIFICATION, Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION):
         raise ValueError(f"decide does not handle phase {state.phase}")
     if signals.intent == Intent.THIRD_PARTY:

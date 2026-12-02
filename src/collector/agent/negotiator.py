@@ -32,6 +32,7 @@ Count = int | str | None  # "6", "6x"
 @dataclass
 class Deps:
     run_tool: RunTool
+    proposal_open: bool = False  # at the start of the turn; a "sim" only confirms one (R19)
 
 
 @dataclass
@@ -138,6 +139,11 @@ def build_agent(model: Model | str, instructions: str, settings: Any) -> Agent[D
     async def confirmar_acordo(ctx: RunContext[Deps], trecho: str) -> dict[str, Any]:
         """Com proposta aberta, a pessoa aceita com clareza. `trecho`: as palavras exatas da
         mensagem dela que dizem sim."""
+        if not ctx.deps.proposal_open:
+            raise ModelRetry(
+                "Não há proposta aberta para confirmar. Se a pessoa disse sim a uma condição, "
+                'prepare a proposta com escolher_opcao (forma="a_vista", numero ou parcelas).'
+            )
         return await _call(ctx, Intent.ACCEPT, confirmation_quote=trecho)
 
     @agent.tool
@@ -177,6 +183,16 @@ def build_agent(model: Model | str, instructions: str, settings: Any) -> Agent[D
     async def agendar_retorno(ctx: RunContext[Deps], data: str) -> dict[str, Any]:
         """A pessoa pede contato em outra data. `data`: como ela disse (ex.: 10/12)."""
         return await _call(ctx, Intent.CALLBACK, callback_date=data)
+
+    @agent.tool
+    async def voltar_a_negociar(ctx: RunContext[Deps], trecho: str) -> dict[str, Any]:
+        """Com a conversa passada para a equipe ou com retorno agendado, a pessoa pede para
+        voltar a negociar. `trecho`: as palavras exatas da mensagem dela que pedem isso. Devolve
+        as condições na mesa."""
+        resumed = await _call(ctx, Intent.RESUME, confirmation_quote=trecho)
+        if resumed.get("acao") != "resume":
+            return resumed
+        return await _call(ctx, Intent.ASK_INFO)
 
     @agent.tool
     async def parar_contato(ctx: RunContext[Deps]) -> dict[str, Any]:
@@ -219,7 +235,9 @@ async def negotiate(
     with capture_run_messages() as captured:
         try:
             result = await agent.run(
-                content, deps=Deps(run_tool), usage_limits=UsageLimits(request_limit=REQUEST_LIMIT)
+                content,
+                deps=Deps(run_tool, proposal_open="proposta_aberta" in context),
+                usage_limits=UsageLimits(request_limit=REQUEST_LIMIT),
             )
         finally:  # failed or cancelled runs still cost tokens
             if sink is not None:

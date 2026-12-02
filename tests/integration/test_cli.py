@@ -1,6 +1,6 @@
 import json
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -97,7 +97,48 @@ def test_prompt_new_copies_latest(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     created = writer / "0004_tom_mais_curto.md"
     text = created.read_text()
     assert 'version: "0004"' in text and 'previous: "0003"' in text
-    assert 'reason: "Tom mais curto"' in text and 'created_at: "2026-12-01"' in text
+    assert 'reason: "Tom mais curto"' in text and f'created_at: "{NOW.date()}"' in text
     assert text.split("---\n", 2)[2] == before.decode().split("---\n", 2)[2]
     assert latest.read_bytes() == before
     assert runner.invoke(cli.app, ["prompt", "check"]).exit_code == 0
+
+
+def test_prompt_new_unknown_name_is_clean_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _repo_copy(tmp_path, monkeypatch)
+    result = runner.invoke(cli.app, ["prompt", "new", "nada", "x"])
+    assert result.exit_code == 1 and "nada" in result.output
+    assert not isinstance(result.exception, FileNotFoundError)
+
+
+def test_chat_unknown_debtor_exits_with_reason() -> None:
+    result = chat("zzz", [])
+    assert result.exit_code != 0 and "debtor_not_found" in result.output
+
+
+def test_costs_on_empty_db_prints_table() -> None:
+    result = runner.invoke(cli.app, ["costs", "--group-by", "outcome"])
+    assert result.exit_code == 0 and "custo por acordo" in result.output
+
+
+def test_seed_twice_is_idempotent() -> None:
+    assert runner.invoke(cli.app, ["seed"]).exit_code == 0
+    assert runner.invoke(cli.app, ["seed"]).exit_code == 0
+
+
+def test_seed_uses_the_container_clock() -> None:
+    from sqlalchemy import text
+
+    from collector.infra.sql_store import make_engine
+
+    runner.invoke(cli.app, ["seed"])
+    import asyncio
+
+    async def due() -> str:
+        engine = make_engine(Settings().database_url)
+        async with engine.connect() as conn:
+            row = await conn.execute(text("select due_date from debts where id='d1-1'"))
+            return str(row.scalar_one())
+
+    assert asyncio.run(due()) == str(NOW.date() - timedelta(days=400))

@@ -35,7 +35,10 @@ def test_route_interpreter_escalates_to_strong(settings):
 def test_route_writer_uses_writer_model(settings):
     r = route("writer", settings)
     assert r.spec == settings.model_writer
-    assert r.settings["extra_body"] == {"fallbacks": "default", "output_config": {"effort": "medium"}}
+    assert r.settings["extra_body"] == {
+        "fallbacks": "default",
+        "output_config": {"effort": "medium"},
+    }
     assert r.settings["anthropic_cache_instructions"] is True
 
 
@@ -71,9 +74,7 @@ def test_anthropic_spec_uses_key_from_settings(settings):
 
 
 def test_empty_effort_keeps_only_fallback():
-    assert model_settings("anthropic:claude-opus-5-5", "")["extra_body"] == {
-        "fallbacks": "default"
-    }
+    assert model_settings("anthropic:claude-opus-5-5", "")["extra_body"] == {"fallbacks": "default"}
 
 
 def test_anthropic_settings_carry_fallback():

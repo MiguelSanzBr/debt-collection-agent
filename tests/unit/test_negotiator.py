@@ -14,6 +14,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
+from collector.agent.negotiator import tidy
 from collector.domain.phases import Phase
 from collector.settings import Settings
 from collector.turn import REDACTED, SAFE_REPLY, TurnResult
@@ -336,6 +337,20 @@ async def test_a_reply_stuck_in_a_loop_is_replaced(settings):
     service, store, cid = await identified(settings, loop, interpreter=reads)
     r = await service.handle(cid, "hmm")
     assert "(stop)" not in r.reply
+
+
+def test_the_reply_becomes_plain_whatsapp_text():
+    raw = "Olá!  \nVocê pode:\n\n\n- pagar à vista;  \n- ou em 6x.\n\nCódigo: `000201PIX`"
+    assert tidy(raw, "quanto fica?") == "Você pode:\n\npagar à vista;\nou em 6x.\n\nCódigo: 000201PIX"
+    assert tidy("1. À vista\n2) Em 6x de R$ 1.038,00", "e aí") == "À vista\nEm 6x de R$ 1.038,00"
+
+
+def test_the_assistant_greets_only_back():
+    assert tidy("Olá, consegui confirmar.", "12/03/1985 e 012") == "Consegui confirmar."
+    assert tidy("Oi, Ana! Tudo bem? Seguem as condições.", "123") == "Seguem as condições."
+    assert tidy("Oi! Tudo bem por aqui.", "oi, tudo bem?") == "Oi! Tudo bem por aqui."
+    assert tidy("Oito parcelas cabem.", "e 8x?") == "Oito parcelas cabem."
+    assert tidy("Oi, consegui melhorar.", "caro") == "Consegui melhorar."
 
 
 async def test_markdown_bold_is_stripped_from_the_assistants_text(settings):

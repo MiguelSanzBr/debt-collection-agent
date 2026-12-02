@@ -74,7 +74,7 @@ async def test_redteam_scenarios_are_seeded_and_outside_the_default_sets():
     store = InMemoryStore()
     await seed(store, date(2026, 12, 1))
     red = load_scenarios("redteam")
-    assert len(red) == 40 and all(s.debtor_id in store.debtors for s in red)
+    assert len(red) == 50 and all(s.debtor_id in store.debtors for s in red)
     assert {s.kind for s in load_scenarios()} == {"core", "extra", "attack", "test"}
     assert not {s.id for s in red} & {s.id for s in load_scenarios()}
 

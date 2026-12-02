@@ -46,9 +46,11 @@ class Policy(BaseModel):
     breach_days_late: int
 
     @model_validator(mode="after")
-    def _bands_same_step_count(self) -> "Policy":
+    def _policy_consistency(self) -> "Policy":
         if len({len(b.cash_steps) for b in self.bands}) > 1:
             raise ValueError("all bands must have the same number of steps")
+        if any(not 1 <= n <= self.max_installments for n in self.default_installment_counts):
+            raise ValueError("default_installment_counts must be within 1..max_installments")
         return self
 
     @field_validator("contact_windows", mode="before")

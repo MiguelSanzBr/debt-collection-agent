@@ -30,96 +30,230 @@ def store(request) -> Store:
 
 
 def make_debtor(id="d1"):
-    return Debtor(id, "Maria Silva", "Maria", "123", date(1985, 3, 12), False, None)
+    return Debtor(id, "Maria Silva", "Maria", "123", date(1985, 3, 12), False, NOW)
 
 
-def make_debt(id="x1", debtor_id="d1"):
+def make_debt(id="x1", debtor_id="d1", due=date(2026, 1, 10)):
     return Debt(id, debtor_id, "Banco X", "00.000.000/0001-00", "C-1", Money(100_00),
-                date(2026, 1, 10), "open")  # fmt: skip
+                due, "open")  # fmt: skip
 
 
 def make_conversation(id="c1", debtor_id="d1"):
-    return Conversation(id, debtor_id, Phase.OPENING, 0, 0, 0, 0, (), False, None, NOW, None)
+    return Conversation(id, debtor_id, Phase.NEGOTIATION, 2, 1, 1, 1, ("cash:0", "inst:0:3"),
+                        True, "agreement", NOW, NOW + timedelta(hours=1))  # fmt: skip
+
+
+def make_message(turn, role, at=NOW, conversation_id="c1"):
+    return Message(conversation_id, turn, role, f"{role}{turn}", "t1", at, '{"raw": 1}')
 
 
 def make_proposal(id, conversation_id="c1", turn=1, status="open"):
-    option = Option("cash:0", "cash", 0, Decimal("0.1"), Money(90_00), Money(90_00), ())
+    option = Option("inst:0:2", "installments", 0, Decimal("0.1"), Money(90_00), Money(20_00),
+                    (Money(35_00), Money(35_00)))  # fmt: skip
     return Proposal(id, conversation_id, ("x1",), option, date(2026, 12, 10), "0001",
                     "negotiation/0001", turn, NOW + timedelta(days=1), status)  # fmt: skip
 
 
+def make_agreement(id="a1", proposal_id="p1"):
+    return Agreement(id, proposal_id, "awaiting_down_payment", "pix1", date(2026, 12, 10), NOW)
+
+
 def make_event(trace_id, conversation_id="c1", turn=1):
-    return AuditEvent(conversation_id, trace_id, turn, "tool_call", {"k": 1}, NOW)
+    payload = {"k": 1, "nested": {"list": [1, "a", {"b": None}]}}
+    return AuditEvent(conversation_id, trace_id, turn, "tool_call", payload, NOW)
 
 
 def make_usage(trace_id, conversation_id):
     return UsageRow(trace_id, conversation_id, 1, "negotiator", "m", "p", "0001",
-                    10, 5, 0, 0, 123, NOW)  # fmt: skip
+                    10, 5, 3, 2, 123, NOW)  # fmt: skip
+
+
+def make_decision(trace_id, conversation_id="c1", turn=1):
+    return DecisionRow(conversation_id, turn, trace_id, "offer", ("r1", "r2"), "why",
+                       {"a": "1"}, {"b": "2"}, {"s": {"deep": [1, 2]}}, "m", "note", "0001",
+                       "e1", NOW)  # fmt: skip
+
+
+async def seed(store, *conversations):
+    # os pais vêm antes dos filhos: o SqlStore aplica chaves estrangeiras
+    await store.save_debtor(make_debtor())
+    for conversation_id in conversations:
+        await store.save_conversation(make_conversation(conversation_id))
 
 
 async def test_roundtrip_debtor_and_debts(store):
     assert await store.get_debtor("d1") is None
+    await store.save_debtor(make_debtor("d2"))
     await store.save_debtor(make_debtor())
     await store.save_debt(make_debt("x1"))
-    await store.save_debt(make_debt("x2", "other"))
+    await store.save_debt(make_debt("x2", "d2"))
     assert await store.get_debtor("d1") == make_debtor()
     assert await store.list_debts("d1") == [make_debt("x1")]
+    await store.commit()
+
+
+async def test_list_debts_ordered_by_due_date_then_id(store):
+    await seed(store)
+    for id, due in [("b", date(2026, 2, 1)), ("c", date(2026, 1, 1)), ("a", date(2026, 2, 1))]:
+        await store.save_debt(make_debt(id, due=due))
+    assert [d.id for d in await store.list_debts("d1")] == ["c", "a", "b"]
+
+
+async def test_roundtrip_conversation_and_messages(store):
+    await seed(store)
     conversation = make_conversation()
     await store.save_conversation(conversation)
     assert await store.get_conversation("c1") == conversation
     assert await store.get_conversation("nope") is None
-    message = Message("c1", 1, "debtor", "oi", "t1", NOW, None)
+    message = make_message(1, "debtor")
     await store.add_message(message)
     assert await store.list_messages("c1") == [message]
     assert await store.list_messages("other") == []
-    await store.commit()
 
 
-async def test_create_agreement_is_idempotent(store):
-    first = Agreement("a1", "p1", "awaiting_down_payment", "pix1", date(2026, 12, 10), NOW)
-    again = Agreement("a2", "p1", "awaiting_down_payment", "pix2", date(2026, 12, 10), NOW)
-    assert await store.create_agreement(first) == first
-    assert await store.create_agreement(again) == first
-    assert await store.get_agreement("a2") is None
-    assert await store.get_agreement("a1") == first
-    first.status = "active"
-    await store.save_agreement(first)
+async def test_list_messages_ordered_by_turn_then_time_debtor_first(store):
+    await seed(store)
+    later = NOW + timedelta(seconds=5)
+    for turn, role, at in [
+        (2, "debtor", NOW),
+        (1, "agent", NOW),
+        (1, "debtor", NOW),
+        (3, "agent", later),
+        (3, "debtor", later),
+        (3, "agent", NOW),
+    ]:
+        await store.add_message(make_message(turn, role, at))
+    got = [(m.turn, m.role, m.created_at) for m in await store.list_messages("c1")]
+    assert got == [
+        (1, "debtor", NOW),
+        (1, "agent", NOW),
+        (2, "debtor", NOW),
+        (3, "agent", NOW),
+        (3, "debtor", later),
+        (3, "agent", later),
+    ]
+
+
+async def test_debtor_and_conversation_are_not_aliased(store):
+    await seed(store)
+    debtor = await store.get_debtor("d1")
+    debtor.opted_out = True
+    assert await store.get_debtor("d1") == make_debtor()
+    await store.save_debtor(debtor)
+    assert (await store.get_debtor("d1")).opted_out is True
+
+    await store.save_conversation(make_conversation())
+    conversation = await store.get_conversation("c1")
+    conversation.phase = Phase.CLOSED
+    assert await store.get_conversation("c1") == make_conversation()
+    await store.save_conversation(conversation)
+    assert (await store.get_conversation("c1")).phase is Phase.CLOSED
+
+
+async def test_debt_proposal_agreement_are_not_aliased(store):
+    await seed(store, "c1")
+    await store.save_debt(make_debt())
+    (debt,) = await store.list_debts("d1")
+    debt.status = "paid"
+    assert (await store.list_debts("d1"))[0].status == "open"
+    await store.save_debt(debt)
+    assert (await store.list_debts("d1"))[0].status == "paid"
+
+    await store.save_proposal(make_proposal("p1"))
+    proposal = await store.get_proposal("p1")
+    proposal.status = "accepted"
+    assert (await store.get_proposal("p1")).status == "open"
+    await store.save_proposal(proposal)
+    assert (await store.get_proposal("p1")).status == "accepted"
+
+    await store.create_agreement(make_agreement())
+    agreement = await store.get_agreement("a1")
+    agreement.status = "active"
+    assert (await store.get_agreement("a1")).status == "awaiting_down_payment"
+    await store.save_agreement(agreement)
     assert (await store.get_agreement("a1")).status == "active"
 
 
-async def test_open_proposal_returns_latest_open(store):
+async def test_create_agreement_is_idempotent(store):
+    await seed(store, "c1")
+    await store.save_proposal(make_proposal("p1"))
+    first = make_agreement("a1", "p1")
+    again = make_agreement("a2", "p1")
+    assert await store.create_agreement(first) == first
+    assert await store.create_agreement(again) == first
+    assert await store.get_agreement("a2") is None
+    assert await store.get_agreement("nope") is None
+
+
+async def test_create_agreement_rejects_id_of_other_proposal(store):
+    await seed(store, "c1")
+    await store.save_proposal(make_proposal("p1"))
+    await store.save_proposal(make_proposal("p2", turn=2))
+    await store.create_agreement(make_agreement("a1", "p1"))
+    with pytest.raises(ValueError):
+        await store.create_agreement(make_agreement("a1", "p2"))
+
+
+async def test_open_proposal_returns_the_open_one_ignoring_expiry(store):
+    await seed(store, "c1", "c2")
     assert await store.open_proposal("c1") is None
-    await store.save_proposal(make_proposal("p1", turn=1))
-    await store.save_proposal(make_proposal("p2", turn=3))
-    await store.save_proposal(make_proposal("p3", turn=5, status="rejected"))
-    await store.save_proposal(make_proposal("p4", conversation_id="other", turn=9))
+    await store.save_proposal(make_proposal("p1", turn=1, status="rejected"))
+    await store.save_proposal(make_proposal("p3", turn=5, status="accepted"))
+    await store.save_proposal(make_proposal("p4", conversation_id="c2", turn=9))
+    assert await store.open_proposal("c1") is None
+    expired = make_proposal("p2", turn=3)
+    expired.expires_at = NOW - timedelta(days=30)
+    await store.save_proposal(expired)
     assert (await store.open_proposal("c1")).id == "p2"
-    assert (await store.get_proposal("p3")).status == "rejected"
+    assert (await store.get_proposal("p3")).status == "accepted"
     assert await store.get_proposal("nope") is None
 
 
-async def test_events_filter_by_trace(store):
-    await store.add_event(make_event("t1"))
+async def test_open_proposal_with_broken_invariant_returns_highest_turn(store):
+    await seed(store, "c1")
+    await store.save_proposal(make_proposal("p2", turn=3))
+    await store.save_proposal(make_proposal("p1", turn=1))
+    await store.save_proposal(make_proposal("p3", turn=2))
+    assert (await store.open_proposal("c1")).id == "p2"
+
+
+async def test_events_filter_by_trace_in_insertion_order(store):
+    await seed(store, "c1", "c2")
     await store.add_event(make_event("t2"))
+    await store.add_event(make_event("t1"))
     await store.add_event(make_event("t3", conversation_id="c2"))
-    assert [e.trace_id for e in await store.list_events(trace_id="t2")] == ["t2"]
-    assert [e.trace_id for e in await store.list_events(conversation_id="c1")] == ["t1", "t2"]
-    assert len(await store.list_events()) == 3
-    decision = DecisionRow("c1", 1, "t1", "offer", ("r1",), "why", {"a": "1"}, {"b": "2"}, {},
-                           "m", "note", "0001", "e1", NOW)  # fmt: skip
-    await store.add_decision(decision)
-    assert await store.list_decisions(trace_id="t1") == [decision]
-    assert await store.list_decisions(trace_id="t9") == []
-    assert await store.list_decisions(conversation_id="c1") == [decision]
-    assert await store.list_decisions() == [decision]
+    await store.add_event(make_event("t1", turn=2))
+    assert [e.turn for e in await store.list_events(trace_id="t1")] == [1, 2]
+    assert [e.trace_id for e in await store.list_events(conversation_id="c1")] == [
+        "t2",
+        "t1",
+        "t1",
+    ]
+    assert [e.trace_id for e in await store.list_events()] == ["t2", "t1", "t3", "t1"]
+    assert await store.list_events(conversation_id="c1", trace_id="t3") == []
+    assert (await store.list_events(trace_id="t3"))[0].payload == make_event("t3").payload
 
 
 async def test_usage_filter_by_conversation(store):
-    await store.add_usage(make_usage("t1", "c1"))
+    await seed(store, "c1", "c2")
     await store.add_usage(make_usage("t2", "c2"))
-    assert [u.trace_id for u in await store.list_usage(conversation_id="c2")] == ["t2"]
+    await store.add_usage(make_usage("t1", "c1"))
+    await store.add_usage(make_usage("t3", "c2"))
+    assert [u.trace_id for u in await store.list_usage(conversation_id="c2")] == ["t2", "t3"]
     assert [u.trace_id for u in await store.list_usage(trace_id="t1")] == ["t1"]
-    assert len(await store.list_usage()) == 2
+    assert [u.trace_id for u in await store.list_usage()] == ["t2", "t1", "t3"]
+    assert (await store.list_usage(trace_id="t1"))[0] == make_usage("t1", "c1")
+
+
+async def test_decisions_roundtrip_and_filters(store):
+    await seed(store, "c1", "c2")
+    await store.add_decision(make_decision("t2"))
+    await store.add_decision(make_decision("t1", "c2"))
+    await store.add_decision(make_decision("t3", turn=2))
+    assert await store.list_decisions(trace_id="t1") == [make_decision("t1", "c2")]
+    assert await store.list_decisions(trace_id="t9") == []
+    assert [d.trace_id for d in await store.list_decisions(conversation_id="c1")] == ["t2", "t3"]
+    assert [d.trace_id for d in await store.list_decisions()] == ["t2", "t1", "t3"]
 
 
 async def test_fake_payment_returns_stable_code():

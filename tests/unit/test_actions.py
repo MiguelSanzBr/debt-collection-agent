@@ -301,3 +301,40 @@ async def test_mark_vulnerable_in_identification():
     store, ctx = await make(Phase.IDENTIFICATION)
     await apply(decision(Action.ASK_IDENTITY, mark_vulnerable=True), ctx)
     assert (await store.get_conversation("c1")).vulnerable is True
+
+
+async def test_audit_never_stores_identity_data():
+    store, ctx = await make(Phase.IDENTIFICATION)
+    sig = Signals(intent=Intent.PROVIDE_IDENTITY, birth_date="12/03/1985", cpf_prefix="012")
+    await apply(decision(Action.ASK_IDENTITY), replace(ctx, signals=sig))
+    (row,) = store.decisions
+    assert row.signals["birth_date"] == "***" and row.signals["cpf_prefix"] == "***"
+    dump = repr((store.decisions, store.events))
+    assert "12/03/1985" not in dump and "'012'" not in dump
+
+
+async def test_audit_keeps_absent_identity_fields_empty():
+    store, ctx = await make(Phase.IDENTIFICATION)
+    await apply(decision(Action.ASK_IDENTITY), ctx)
+    assert store.decisions[0].signals["birth_date"] is None
+
+
+async def test_propose_without_option_raises():
+    _, ctx = await make()
+    with pytest.raises(ValueError, match="PROPOSE"):
+        await apply(decision(Action.PROPOSE, Trigger.PROPOSAL_PREPARED), ctx)
+
+
+async def test_confirm_without_open_proposal_raises():
+    _, ctx = await make(Phase.AWAITING_CONFIRMATION)
+    with pytest.raises(ValueError, match="CONFIRM"):
+        await apply(_confirm(), ctx)
+
+
+async def test_already_closed_conversation_keeps_closed_at_and_outcome():
+    store, ctx = await make(Phase.CLOSED)
+    ctx.conversation.closed_at = NOW - timedelta(days=1)
+    ctx.conversation.outcome = "opt_out"
+    await apply(decision(Action.INFO), ctx)
+    conv = await store.get_conversation("c1")
+    assert (conv.closed_at, conv.outcome) == (NOW - timedelta(days=1), "opt_out")

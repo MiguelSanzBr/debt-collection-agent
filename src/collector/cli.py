@@ -33,7 +33,7 @@ from evals.batch_judge import (
     write_collected,
 )
 from evals.report import git_sha, new_run_id, write_report
-from evals.run import run_scenario
+from evals.run import _blank, run_scenario
 from evals.scenario import Scenario, load_scenarios
 
 app = typer.Typer(no_args_is_help=True)
@@ -202,7 +202,11 @@ def eval_cmd(
             async def one(n: int, sc: Scenario) -> dict[str, Any]:
                 async with gate:
                     url = f"sqlite+aiosqlite:///{tmp}/{n}.db"
-                    result = await run_scenario(sc, db_url=url, models=MODELS, **specs)
+                    try:
+                        result = await run_scenario(sc, db_url=url, models=MODELS, **specs)
+                    except Exception as exc:  # noqa: BLE001 - one scenario never aborts the run
+                        err = {"error": f"{type(exc).__name__}: {exc}", "failure_stages": ["flow"]}
+                        result = {**_blank(sc), **err}
                     return {**result, "run": n // len(base)}
 
             return list(await asyncio.gather(*(one(n, sc) for n, sc in enumerate(scenarios))))
@@ -210,7 +214,11 @@ def eval_cmd(
     results = asyncio.run(run())
     run_id = new_run_id()
     # the agent specs as build() left them, not as requested
-    path = write_report(results, run_id, {"git_sha": git_sha(), **specs, **results[0]["specs"]})
+    path = write_report(
+        results,
+        run_id,
+        {"git_sha": git_sha(), **specs, **next((r["specs"] for r in results if r["specs"]), {})},
+    )
     micro = sum(r["cost_micro_usd"] for r in results)
     typer.echo(f"{sum(r['passed'] for r in results)}/{len(results)} cenários aprovados")
     typer.echo(f"custo medido (USD): {usd(micro)}")

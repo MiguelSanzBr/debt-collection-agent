@@ -181,6 +181,8 @@ conversations = Table(
 )
 # one active conversation per debtor, enforced by the database: the check in TurnService.open
 # reads before it writes, so two concurrent opens on Postgres could both pass it
+# shortcut: init_db (create_all) does not add this index to a SQLite file created before it;
+# `collector seed --reset` recreates the tables, Postgres gets it from migration 0002
 _ACTIVE = text("phase NOT IN (" + ", ".join(f"'{p.value}'" for p in sorted(TERMINAL)) + ")")
 Index(
     "uq_conversations_active_debtor", conversations.c.debtor_id, unique=True,

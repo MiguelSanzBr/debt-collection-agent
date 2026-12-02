@@ -227,6 +227,17 @@ def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Deci
     )
 
 
+def _no_open_debt(state: EngineState, signals: Signals) -> Decision:
+    return _decision(
+        Action.HANDOFF,
+        "R5",
+        "dívida não está mais em aberto; transfere para um atendente",
+        state,
+        signals,
+        trigger=Trigger.HUMAN_REQUESTED,
+    )
+
+
 def _identify(state: EngineState, signals: Signals, policy: Policy, today: date) -> Decision:
     left = policy.max_verification_attempts - state.verification_attempts
     birth = (signals.birth_date or "").strip()
@@ -241,6 +252,8 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
     )
     both_right = all(value == want for (_, value), want in zip(provided, expected, strict=True))
     if signals.intent == Intent.PROVIDE_IDENTITY and both_right:
+        if not state.quotes:
+            return _no_open_debt(state, signals)
         return _present_offer(state, signals, policy)
     if signals.intent != Intent.PROVIDE_IDENTITY or not wrong:
         return _decision(
@@ -498,7 +511,13 @@ def _accept(
             options=state.presented_options,
         )
     if validate(option, list(state.quotes), policy, state.vulnerable):  # priced on another day
-        return _reoffer(state, signals, policy, "R16", "condições recalculadas para hoje")
+        return _reoffer(
+            state,
+            signals,
+            policy,
+            "R16",
+            "condições recalculadas; apresenta as opções válidas agora",
+        )
     raw_due = (signals.first_due_date or "").strip()
     first_due = normalize_future_date(raw_due) if raw_due else _default_first_due(policy, today)
     limit = today + timedelta(days=policy.max_first_due_days)
@@ -677,14 +696,7 @@ def decide(state: EngineState, signals: Signals, policy: Policy, now: datetime) 
             decision = replace(decision, mark_vulnerable=True)  # marks only; reveals nothing
         return decision
     if not state.quotes:  # another conversation closed an agreement on the debt
-        return _decision(
-            Action.HANDOFF,
-            "R5",
-            "dívida não está mais em aberto; transfere para um atendente",
-            state,
-            signals,
-            trigger=Trigger.HUMAN_REQUESTED,
-        )
+        return _no_open_debt(state, signals)
     if signals.intent in (Intent.DISPUTE, Intent.ALREADY_PAID):
         return _decision(
             Action.HANDOFF,

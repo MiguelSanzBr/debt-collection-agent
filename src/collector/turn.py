@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import structlog
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
 
@@ -33,7 +34,16 @@ SAFE_REPLY = (
     "Desculpe, tive um problema para montar a resposta. Vou te passar para uma pessoa da equipe."
 )
 REDACTED = "[dados de identificação omitidos]"
+log = structlog.get_logger(__name__)
 CLOSED_REPLY = "Esta conversa foi encerrada. Se precisar de algo mais, entre em contato conosco."
+
+
+def identity_verified(conv: Conversation) -> bool:
+    # proxy: options are only presented after identification, and never cleared afterwards
+    return not (
+        conv.phase == Phase.IDENTIFICATION
+        or (conv.phase in TERMINAL and not conv.presented_options)
+    )
 
 
 @dataclass(frozen=True)
@@ -177,7 +187,7 @@ class TurnService:
             raise KeyError(conversation_id)
         trace_id = secrets.token_hex(16)
         now, rt, settings = self.clock.now(), self.runtime, self.settings
-        stored = REDACTED if conv.phase == Phase.IDENTIFICATION else text  # R9
+        stored = text if identity_verified(conv) else REDACTED  # R9
         if conv.phase in TERMINAL:  # no LLM; kept so a human sees it (an opt-out, say)
             await store.add_message(
                 Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None)
@@ -233,6 +243,7 @@ class TurnService:
                 decision = decide(state, signals, self.policy, now)
             extra = await apply(decision, ctx)
         except Exception as exc:  # noqa: BLE001 - a failed decision hands off like a failed read
+            log.exception("decision_failed", trace_id=trace_id, conversation_id=conv.id)
             await store.rollback()  # drops what apply wrote before failing; nothing else is lost
             conv, debtor = ctx.conversation, ctx.debtor = replace(before[0]), replace(before[1])
             decision = _r25(f"falha ao decidir ({type(exc).__name__})", conv.phase)

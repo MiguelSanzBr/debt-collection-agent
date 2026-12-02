@@ -53,6 +53,8 @@ def chat(debtor: str = typer.Option(..., "--debtor", help="Id do devedor, ex.: d
         opened = await c.turns.open(debtor)
         if not isinstance(opened, TurnResult):
             typer.echo(f"Conversa bloqueada: {', '.join(opened)}", err=True)
+            if "conversation_already_open" in opened:
+                typer.echo("Em dev, rode `collector seed --reset` para recomeçar.", err=True)
             return 1
         typer.echo(opened.reply)
         # shortcut: leitura bloqueante do stdin no laço async, ok com um usuário;

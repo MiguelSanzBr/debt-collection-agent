@@ -31,6 +31,7 @@ const REASONS = {
   verification_locked: "Verificação bloqueada",
   below_min_delay: "Antes do intervalo mínimo entre contatos",
   prescribed: "Dívida prescrita",
+  conversation_already_open: "Já existe uma conversa em andamento com este devedor",
 };
 
 export const blockReasons = (reasons) =>

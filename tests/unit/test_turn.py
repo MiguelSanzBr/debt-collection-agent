@@ -191,6 +191,7 @@ async def test_closed_conversation_gets_fixed_reply_without_llm_and_keeps_the_me
     service, store = await make(settings, {"interpreter": FunctionModel(boom)})
     cid = await opened(service)
     store.conversations[cid].phase = Phase.CLOSED
+    store.conversations[cid].presented_options = ("any",)  # identity was verified
     r = await service.handle(cid, "não me liguem mais")
     assert "encerrada" in r.reply and r.phase == Phase.CLOSED
     assert store.conversations[cid].turn == 0 and not store.usage and not store.decisions

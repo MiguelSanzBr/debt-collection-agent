@@ -148,6 +148,10 @@ test("blockReasons maps known codes to PT-BR and keeps unknown ones", () => {
     "Sem dívida elegível; Fora da janela de contato; Devedor pediu para não ser contatado; " +
       "Verificação bloqueada; Antes do intervalo mínimo entre contatos; Dívida prescrita",
   );
+  assert.equal(
+    blockReasons(["conversation_already_open"]),
+    "Já existe uma conversa em andamento com este devedor",
+  );
   assert.equal(blockReasons(["x"]), "x");
   assert.equal(blockReasons([]), "motivo não informado");
 });

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import structlog
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
@@ -16,7 +17,7 @@ from collector.domain.phases import Phase
 from collector.domain.policy import load_policy
 from collector.infra.seed import seed
 from collector.settings import Settings
-from collector.turn import SAFE_REPLY, TurnResult, TurnService
+from collector.turn import REDACTED, SAFE_REPLY, TurnResult, TurnService
 from tests.fakes import FakePayment, FixedClock, InMemoryStore
 
 ROOT = Path(__file__).parents[2]
@@ -197,6 +198,54 @@ async def test_closed_conversation_gets_fixed_reply_without_llm_and_keeps_the_me
     assert (last.role, last.content, last.trace_id) == ("debtor", "não me liguem mais", r.trace_id)
     (event,) = await store.list_events(trace_id=r.trace_id)
     assert (event.kind, event.payload) == ("message_after_close", {"phase": "closed"})
+
+
+async def test_post_close_message_is_redacted_when_identity_was_never_verified(settings):
+    wrong = {**IDENTITY, "birth_date": "01/01/2000"}
+    models = {"interpreter": interpreter(wrong, wrong, wrong), "writer": writer()}
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    for _ in range(3):
+        await service.handle(cid, "nasci 01/01/2000")
+    assert store.conversations[cid].phase == Phase.CLOSED
+    r = await service.handle(cid, "nasci 12/03/1985, CPF 012.345.678-90")
+    assert store.messages[-1].content == REDACTED
+    kinds = [e.kind for e in await store.list_events(trace_id=r.trace_id)]
+    assert kinds == ["message_after_close"]
+
+
+async def test_post_close_message_is_kept_raw_when_identity_was_verified(settings):
+    models = {
+        "interpreter": interpreter(
+            IDENTITY,
+            {"intent": "prefer_cash"},
+            {"intent": "accept", "confirmation_quote": "sim"},
+            {"intent": "accept", "confirmation_quote": "sim, pode fechar"},
+        ),
+        "writer": writer(),
+    }
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    for t in ["12/03/1985 e 012", "quero à vista", "sim", "sim, pode fechar"]:
+        await service.handle(cid, t)
+    assert store.conversations[cid].phase == Phase.AGREEMENT_CLOSED
+    await service.handle(cid, "obrigado, valeu")
+    assert store.messages[-1].content == "obrigado, valeu"
+
+
+async def test_decision_failure_is_logged_with_ids(settings, monkeypatch):
+    def broken(*args, **kwargs):
+        raise ValueError("boom")
+
+    monkeypatch.setattr("collector.turn.decide", broken)
+    models = {"interpreter": interpreter(IDENTITY), "writer": writer()}
+    service, store = await make(settings, models)
+    cid = await opened(service)
+    with structlog.testing.capture_logs() as logs:
+        r = await service.handle(cid, "12/03/1985 e 012")
+    (entry,) = [e for e in logs if e["event"] == "decision_failed"]
+    assert (entry["conversation_id"], entry["trace_id"]) == (cid, r.trace_id)
+    assert entry["log_level"] == "error"
 
 
 async def test_unknown_conversation_raises(settings):

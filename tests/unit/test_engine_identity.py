@@ -248,3 +248,10 @@ def test_accept_in_identification_asks_identity_without_consuming_attempt():
     d = run(Intent.ACCEPT)
     assert d.action == Action.ASK_IDENTITY and d.facts["attempts_left"] == "3"
     assert d.trigger is None
+
+
+def test_verified_identity_with_no_open_debt_hands_off_r5():
+    d = run(
+        Intent.PROVIDE_IDENTITY, replace(STATE, quotes=()), birth_date="12/03/1985", cpf_prefix="123"
+    )
+    assert (d.action, d.rule_ids, d.trigger) == (Action.HANDOFF, ("R5",), Trigger.HUMAN_REQUESTED)

@@ -117,6 +117,15 @@ def test_chat_unknown_debtor_exits_with_reason() -> None:
     assert result.exit_code != 0 and "debtor_not_found" in result.output
 
 
+def test_chat_refused_for_open_conversation_hints_seed_reset() -> None:
+    runner.invoke(cli.app, ["seed"])
+    assert chat("d1", ["sair"]).exit_code == 0  # leaves the conversation open
+    again = chat("d1", [])
+    assert again.exit_code != 0 and "conversation_already_open" in again.output
+    assert "collector seed --reset" in again.output
+    assert runner.invoke(cli.app, ["seed", "--reset"]).exit_code == 0
+
+
 def test_costs_on_empty_db_prints_table() -> None:
     result = runner.invoke(cli.app, ["costs", "--group-by", "outcome"])
     assert result.exit_code == 0 and "custo por acordo" in result.output

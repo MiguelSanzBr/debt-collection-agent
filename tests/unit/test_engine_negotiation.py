@@ -681,5 +681,5 @@ def test_r16_options_from_yesterday_are_recalculated_not_clarified():
     d = run(Intent.ACCEPT, state, installments=6)
     fresh = tuple(build_options([today], 0, P)[0])
     assert (d.action, d.rule_ids, d.options) == (Action.PRESENT_OPTIONS, ("R16",), fresh)
-    assert "condições recalculadas para hoje" in d.explanation and d.present
+    assert "condições recalculadas; apresenta as opções válidas agora" in d.explanation and d.present
     assert d.facts["option:inst:0:6"] != option_facts(NEG.presented_options)["option:inst:0:6"]

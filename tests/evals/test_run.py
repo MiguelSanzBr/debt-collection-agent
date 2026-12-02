@@ -204,12 +204,16 @@ def test_simulator_prompt_resolves_to_0002():
 async def test_result_records_the_effective_specs(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)  # no .env: no key, so build() relabels the Claude specs to demo
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("NEGOTIATION_MODE", raising=False)
     r = await run_scenario(
         scenario(), writer="anthropic:claude-opus-5-5", interpreter="local:i",
         simulator="local:s", judge="local:j", db_url=f"sqlite+aiosqlite:///{tmp_path / 's.db'}",
         models=models(),
     )  # fmt: skip
-    assert r["specs"] == {"writer": "demo", "interpreter": "demo", "interpreter_strong": "demo"}
+    assert r["specs"] == {
+        "writer": "demo", "interpreter": "demo", "interpreter_strong": "demo",
+        "negotiation_mode": "agent",  # which turn ran: the assistant with tools (D17) or pipeline
+    }  # fmt: skip
 
 
 def _recording_simulator(says: list[str], personas: list[str]) -> FunctionModel:

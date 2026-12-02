@@ -34,7 +34,7 @@ STATE = EngineState(
     quotes=(QUOTE,),
     creditor="Banco Exemplo S.A.",
     creditor_cnpj="00.000.000/0001-91",
-    presented_option_ids=(),
+    presented_options=(),
     open_proposal=None,
     last_debtor_message="",
 )

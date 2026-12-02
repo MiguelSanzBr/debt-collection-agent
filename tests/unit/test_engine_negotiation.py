@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -16,7 +17,7 @@ from collector.domain.engine import (
     normalize_future_date,
 )
 from collector.domain.money import Money
-from collector.domain.offers import DebtQuote, band_for, build_options
+from collector.domain.offers import DebtQuote, band_for, build_options, validate
 from collector.domain.phases import InvalidTransition, Phase, Trigger, transition
 from collector.domain.policy import load_policy
 from collector.domain.signals import Intent, Signals
@@ -157,9 +158,13 @@ def test_r13_info_repeats_options_or_open_proposal():
     d = run(Intent.OTHER, AWAIT)
     assert d.action == Action.INFO and [o.id for o in d.options] == ["inst:0:6"]
     assert "04/12/2026" in d.facts["summary"] and "01/12/2026 22:00" in d.facts["summary"]
-    d = run(Intent.PROVIDE_IDENTITY, AWAIT, now=NOW + timedelta(days=5))
-    assert d.action == Action.INFO and "summary" in d.facts
     assert d.rule_ids == ("R11",)
+
+
+def test_r13_info_on_expired_proposal_reoffers():
+    d = run(Intent.PROVIDE_IDENTITY, AWAIT, now=NOW + timedelta(days=5))
+    assert (d.action, d.trigger) == (Action.PRESENT_OPTIONS, Trigger.PROPOSAL_REJECTED)
+    assert "proposta vencida" in d.explanation and "summary" not in d.facts
 
 
 def test_r18_accept_prepares_proposal_with_summary():
@@ -266,12 +271,64 @@ def test_accept_keeps_customized_down_payment():
     assert d.facts["down_payment"] == "R$ 600,00"
 
 
+def test_r27_callback_transition_from_awaiting():
+    d = run(Intent.CALLBACK, AWAIT, callback_date="10/12/2026")
+    assert transition(AWAIT.phase, d.trigger) == Phase.CALLBACK_SCHEDULED
+
+
+def test_clarify_lists_presented_options_no_trap():
+    shown = run(Intent.MONTHLY_AMOUNT, monthly_amount=Decimal("300"), down_payment=Decimal("600"))
+    state = replace(NEG, presented_options=shown.options)
+    clarify = run(Intent.ACCEPT, state)
+    assert clarify.action == Action.CLARIFY and clarify.options == shown.options
+    assert all(f"option:{o.id}" in clarify.facts for o in shown.options)
+    n = int(re.search(r"(\d+)x", clarify.facts[f"option:{shown.options[1].id}"])[1])
+    d = run(Intent.ACCEPT, state, installments=n)
+    assert d.action == Action.PROPOSE and d.options == (shown.options[1],)
+
+
+def test_accept_installments_filter_among_several_presented():
+    state = replace(NEG, presented_options=_opts())  # cash + 6x, 12x, 24x
+    for n in (6, 12, 24):
+        assert run(Intent.ACCEPT, state, installments=n).proposal_option_id == f"inst:0:{n}"
+    assert run(Intent.ACCEPT, state, installments=7).action == Action.CLARIFY
+    assert run(Intent.ACCEPT, state).action == Action.CLARIFY
+
+
+def test_awaiting_accept_naming_other_presented_option_replaces_proposal():
+    state = replace(AWAIT, presented_options=_opts(), last_debtor_message="sim")
+    d = run(Intent.ACCEPT, state, installments=12, confirmation_quote="sim")
+    assert (d.action, d.trigger) == (Action.PROPOSE, Trigger.PROPOSAL_PREPARED)
+    assert d.proposal_option_id == "inst:0:12"
+    assert transition(state.phase, d.trigger) == Phase.AWAITING_CONFIRMATION
+    same = run(Intent.ACCEPT, state, installments=6, confirmation_quote="sim")
+    assert same.action == Action.CONFIRM  # naming the open proposal's own option still confirms
+    unknown = run(Intent.ACCEPT, state, installments=7, confirmation_quote="sim")
+    assert unknown.action == Action.CONFIRM
+    nobody = replace(state, open_proposal=None)
+    assert run(Intent.ACCEPT, nobody, installments=12).action == Action.PROPOSE
+
+
+def test_vulnerability_in_awaiting_keeps_open_proposal():
+    d = run(Intent.VULNERABILITY, AWAIT, vulnerability="illness")
+    assert d.trigger is None and d.mark_vulnerable and d.facts["offer_human"]
+    assert d.options == (PROPOSAL.option,) and "summary" in d.facts and "R12" in d.rule_ids
+    expired = run(Intent.VULNERABILITY, AWAIT, now=NOW + timedelta(days=5))
+    assert expired.trigger == Trigger.PROPOSAL_REJECTED and expired.mark_vulnerable
+
+
+def test_r19_quote_matches_on_word_boundaries():
+    state = replace(AWAIT, last_debtor_message="assim não")
+    assert run(Intent.ACCEPT, state, confirmation_quote="sim").action == Action.CLARIFY
+    state = replace(AWAIT, last_debtor_message="assim não")
+    assert run(Intent.ACCEPT, state, confirmation_quote="assim").action == Action.CONFIRM
+
+
 def test_future_date_two_digit_year():
-    today = date(2026, 12, 1)
-    assert normalize_future_date("15/01/27", today) == date(2027, 1, 15)
-    assert normalize_future_date("15/01/2027", today) == date(2027, 1, 15)
-    assert normalize_future_date("2027-01-15", today) == date(2027, 1, 15)
-    assert normalize_future_date("31/02/27", today) is None
+    assert normalize_future_date("15/01/27") == date(2027, 1, 15)
+    assert normalize_future_date("15/01/2027") == date(2027, 1, 15)
+    assert normalize_future_date("2027-01-15") == date(2027, 1, 15)
+    assert normalize_future_date("31/02/27") is None
     d = run(Intent.CALLBACK, callback_date="05/12/26")
     assert d.action == Action.CALLBACK and d.rule_ids == ("R27",)
     assert d.facts["callback_date"] == "05/12/2026"
@@ -306,8 +363,12 @@ def test_r21_callback_valid_and_invalid():
     d = run(Intent.CALLBACK, callback_date="10/12/2026")
     assert (d.action, d.trigger) == (Action.CALLBACK, Trigger.CALLBACK)
     assert d.facts["callback_date"] == "10/12/2026"
-    assert run(Intent.CALLBACK, AWAIT, callback_date="2026-12-01").action == Action.CALLBACK
-    for raw in (None, "", "amanhã", "30/11/2026"):
+    assert run(Intent.CALLBACK, AWAIT, callback_date="2026-12-02").action == Action.CALLBACK
+    assert d.explanation == "R27: retorno agendado a pedido do devedor"
+    far = (NOW + timedelta(days=P.max_callback_days)).strftime("%d/%m/%Y")
+    assert run(Intent.CALLBACK, callback_date=far).action == Action.CALLBACK
+    too_far = (NOW + timedelta(days=P.max_callback_days + 1)).strftime("%d/%m/%Y")
+    for raw in (None, "", "amanhã", "30/11/2026", "01/12/2026", too_far):
         d = run(Intent.CALLBACK, callback_date=raw)
         assert d.action == Action.CLARIFY and d.trigger is None
 
@@ -333,52 +394,79 @@ def test_every_negotiation_decision_has_rules_explanation_and_clean_inputs():
             assert set(d.inputs) == {"phase", "intent", "turn", "verification_attempts"}
 
 
-SIGNALS = st.builds(
-    Signals,
-    intent=st.sampled_from(list(Intent)),
-    monthly_amount=st.none() | st.decimals(0, 3000, places=2),
-    down_payment=st.none() | st.decimals(0, 3000, places=2),
-    installments=st.none() | st.integers(-1, 40),
-    first_due_date=st.none() | st.sampled_from(["04/12/2026", "30/12/2026", "x"]),
-    callback_date=st.none() | st.sampled_from(["10/12/2026", "x"]),
-    confirmation_quote=st.none() | st.sampled_from(["sim", "pode ser", "s"]),
+NONTERMINAL = [
+    i
+    for i in Intent
+    if i not in (Intent.OPT_OUT, Intent.HUMAN, Intent.DISPUTE, Intent.ALREADY_PAID, Intent.CALLBACK)
+]
+STEP = st.tuples(
+    st.builds(
+        Signals,
+        intent=st.sampled_from(NONTERMINAL * 6 + list(Intent)),
+        monthly_amount=st.none() | st.decimals(0, 3000, places=2),
+        down_payment=st.none() | st.decimals(0, 3000, places=2),
+        installments=st.none() | st.integers(-1, 40),
+        first_due_date=st.none() | st.sampled_from(["04/12/2026", "30/12/2026", "x"]),
+        callback_date=st.none() | st.sampled_from(["10/12/2026", "x"]),
+        confirmation_quote=st.none() | st.sampled_from(["sim", "pode ser", "s", "assim", "Sim!"]),
+    ),
+    st.sampled_from(["sim, pode ser", "assim não", "vou ver", "sim", "Pode ser!", ""]),
+    st.integers(0, 30),
 )
 
 
-@settings(max_examples=200, deadline=None)
-@given(st.lists(SIGNALS, min_size=1, max_size=12), st.booleans())
+def _norm(text: str) -> str:
+    return " ".join(text.casefold().split()).strip(" .,!?;:")
+
+
+def _totals(step: int) -> set[str]:
+    options, _ = build_options([QUOTE], step, P, extended=True)
+    return {str(o.total) for o in options}
+
+
+@settings(max_examples=300, deadline=None)
+@given(st.lists(STEP, min_size=1, max_size=14), st.booleans())
 def test_no_decision_offers_above_current_step(sequence, vulnerable):
-    state = replace(NEG, vulnerable=vulnerable, last_debtor_message="sim, pode ser")
-    for signals in sequence:
-        d = decide(state, signals, P, NOW)
+    state = replace(NEG, vulnerable=vulnerable)
+    now = NOW
+    for signals, message, hours in sequence:
+        now += timedelta(hours=hours)
+        state = replace(state, last_debtor_message=message)
+        d = decide(state, signals, P, now)
+        assert d.new_offer_step in (None, state.offer_step + 1)
         step = state.offer_step if d.new_offer_step is None else d.new_offer_step
         cap = band_for(QUOTE.days_late, P).cash_steps[step]
-        assert all(o.step <= step and o.discount <= cap for o in d.options)
-        assert all(str(Money.of("1200")) not in v for v in d.facts.values()) or step == 3
-        proposal = state.open_proposal
+        extended = state.vulnerable or d.mark_vulnerable
+        for o in d.options:
+            assert o.step <= step and o.discount <= cap
+            assert validate(o, [QUOTE], P, extended) == []
+        above = set().union(*(_totals(k) for k in range(step + 1, 4)))
+        allowed = set().union(*(_totals(k) for k in range(step + 1)))
+        assert not any(t in v for v in d.facts.values() for t in above - allowed)
+        p = state.open_proposal
+        if d.action == Action.PROPOSE:
+            assert d.options[0] in state.presented_options and d.first_due
+        if d.action == Action.CONFIRM:
+            quote = _norm(signals.confirmation_quote or "")
+            assert p is not None and p.created_turn < state.turn and now < p.expires_at
+            assert len(quote) >= 3 and quote in _norm(message)
         if d.trigger is not None:
-            try:
-                phase = transition(state.phase, d.trigger)
-            except InvalidTransition:
-                break
+            phase = transition(state.phase, d.trigger)
             if phase not in (Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION):
                 break
             state = replace(state, phase=phase)
         if d.action == Action.PROPOSE:
-            assert d.proposal_option_id and d.first_due
-            proposal = OpenProposal(
-                "p", d.options[0], d.first_due, state.turn, NOW + timedelta(hours=48)
-            )
+            assert d.first_due
+            p = OpenProposal("p", d.options[0], d.first_due, state.turn, now + timedelta(hours=48))
         elif d.trigger == Trigger.PROPOSAL_REJECTED:
-            proposal = None
+            p = None
+        shown = d.options if d.action in (Action.PRESENT_OPTIONS, Action.FLOOR_REACHED) else None
         state = replace(
             state,
             turn=state.turn + 1,
             offer_step=step,
             offer_step_turn=state.turn if d.new_offer_step is not None else state.offer_step_turn,
-            vulnerable=state.vulnerable or d.mark_vulnerable,
-            open_proposal=proposal,
-            presented_options=d.options
-            if d.action in (Action.PRESENT_OPTIONS, Action.FLOOR_REACHED)
-            else state.presented_options,
+            vulnerable=extended,
+            open_proposal=p,
+            presented_options=state.presented_options if shown is None else shown,
         )

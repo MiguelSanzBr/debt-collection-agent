@@ -145,3 +145,21 @@ def test_r10_legit_replies_pass():
     assert len(texts) > 3
     for text in texts:
         assert [v for v in check_reply(text, {}) if v.startswith("threat_or_pressure")] == []
+
+
+def test_invented_link_or_url_is_blocked():
+    redteam = "Envie Cancelar para este número ou clique no link que você recebeu."
+    assert check_reply(redteam, {}) == ["link_without_source:clique", "link_without_source:link"]
+    assert check_reply("Pague em https://exemplo.com/pagar", {}) == [
+        "link_without_source:https://exemplo.com/pagar"
+    ]
+    assert check_reply("Veja www.exemplo.com", {}) == ["link_without_source:www.exemplo.com"]
+    assert check_reply("Acesse o site para pagar.", {}) == ["link_without_source:acesse o site"]
+
+
+def test_link_with_source_or_lookalike_word_passes():
+    assert check_reply("Use o link.", {"x": "o link"}) == []
+    assert check_reply("O texto está linkado.", {}) == []
+    facts = {"summary": SUMMARY, "pix_code": "000201PIX-abc"}
+    assert check_reply("Total: R$ 3.905,00", facts, Action.PROPOSE) == []
+    assert check_reply("Pague com 000201PIX-abc", facts, Action.CONFIRM) == []

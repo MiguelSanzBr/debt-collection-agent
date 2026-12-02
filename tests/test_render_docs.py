@@ -1,5 +1,6 @@
 import importlib.util
 import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,3 +59,15 @@ def test_check_fails_on_divergence(tmp_path: Path, capsys) -> None:  # type: ign
     assert "eval_core_pass_rate" in capsys.readouterr().out
     assert render_docs.main([], root=tmp_path) == 0
     assert render_docs.main(["--check"], root=tmp_path) == 0
+
+
+def test_only_git_tracked_evidence_counts(tmp_path: Path) -> None:
+    evals = tmp_path / "docs" / "evidence" / "evals"
+    evals.mkdir(parents=True)
+    older, newer = evidence_paths()  # the newer one stands for a local run not yet committed
+    for p in (older, newer):
+        shutil.copy(p, evals / p.name)
+    assert render_docs.evidence_files(tmp_path) == [evals / older.name, evals / newer.name]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", f"docs/evidence/evals/{older.name}"], cwd=tmp_path, check=True)
+    assert render_docs.evidence_files(tmp_path) == [evals / older.name]

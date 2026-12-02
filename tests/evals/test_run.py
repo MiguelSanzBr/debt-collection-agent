@@ -147,7 +147,10 @@ def test_eval_now_is_inside_the_policy_contact_window() -> None:
     assert EVAL_NOW.astimezone(BUSINESS_TZ).date() not in policy.holidays
 
 
-async def test_cost_per_agreement_is_positive_after_a_real_confirm(tmp_path: Path) -> None:
+async def test_cost_per_agreement_is_positive_after_a_real_confirm(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-never-used")  # models are injected
     url = f"sqlite+aiosqlite:///{tmp_path / 's.db'}"
     opus = "anthropic:claude-opus-5-5"
     r = await run_scenario(

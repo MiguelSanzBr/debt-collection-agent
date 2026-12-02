@@ -61,6 +61,7 @@ _DATE = re.compile(r"(?<![\d/])\d{2}/\d{2}/(?:\d{4}|\d{2})(?!\d)")
 
 
 def _plain(text: str) -> str:
+    text = text.translate({0x2010: "-", 0x2011: "-", 0x2013: "-"})  # the writer emits these hyphens
     return "".join(
         c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c)
     )
@@ -92,7 +93,7 @@ def check_reply(text: str, facts: dict[str, str], action: Action | None = None) 
         + [
             f"channel_without_source:{m[0]}"
             for m in _CHANNEL.finditer(_plain(text))
-            if m[0] not in plain_source
+            if not re.search(rf"(?<!\w){re.escape(m[0])}(?!\w)", plain_source)
         ]
         + [f"date_without_source:{m[0]}" for m in _DATE.finditer(text) if m[0] not in source]
     )

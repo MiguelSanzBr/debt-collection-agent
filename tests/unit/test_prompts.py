@@ -73,3 +73,4 @@ def test_interpreter_0005_is_latest_and_accepts_without_open_proposal() -> None:
 def test_interpreter_0005_separates_payment_form_from_option_number() -> None:
     prompt = load_prompt("interpreter", REAL_ROOT)
     assert prompt.id == "interpreter@0005" and "option_number" in prompt.text
+    assert '"opção 2", "a primeira"' in prompt.text and "FORMA de pagamento" in prompt.text

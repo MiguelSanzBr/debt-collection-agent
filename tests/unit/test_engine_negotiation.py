@@ -649,3 +649,15 @@ def test_accept_option_number_out_of_range_clarifies():
 def test_option_number_conflicting_installments_clarifies():
     d = run(Intent.ACCEPT, option_number=1, installments=6)
     assert d.action == Action.CLARIFY and "R16" in d.rule_ids
+
+
+def test_option_number_in_awaiting_never_confirms_another_proposal():
+    state = replace(AWAIT, presented_options=(PROPOSAL.option,), last_debtor_message="sim")
+    d = run(Intent.ACCEPT, state, option_number=2, confirmation_quote="sim")
+    assert d.action == Action.CLARIFY and "R19" in d.rule_ids and d.trigger is None
+    assert d.options == (PROPOSAL.option,)
+    ok = run(Intent.ACCEPT, state, option_number=1, confirmation_quote="sim")
+    assert ok.action == Action.CONFIRM
+    other = replace(state, presented_options=_opts())
+    d = run(Intent.ACCEPT, other, option_number=1, confirmation_quote="sim")
+    assert d.action == Action.CLARIFY and "R19" in d.rule_ids

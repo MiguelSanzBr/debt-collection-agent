@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  OPENING_WHY, actionLabel, blockReasons, costRows, decisionText, filterEvents, formatMs,
+  OPENING_WHY, actionLabel, authorLabel, blockReasons, brDate, costRows, decisionText, filterEvents, formatMs,
   formatUsd, isDebtor, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals,
 } from "./lib.mjs";
 
@@ -214,4 +214,13 @@ test("timeline renders a decision event with action, rules, explanation and inpu
 test("OPENING_WHY explains the fixed greeting", () => {
   assert.equal(OPENING_WHY,
     "Por quê: mensagem de abertura padrão (template versionado, sem LLM)");
+});
+
+test("authorLabel names who wrote each bubble", () => {
+  assert.equal(authorLabel("debtor"), "Você (devedor)");
+  assert.equal(authorLabel("agent"), "Agente");
+});
+
+test("brDate shows ISO dates the way the debtor types them", () => {
+  assert.equal(brDate("1985-03-12"), "12/03/1985");
 });

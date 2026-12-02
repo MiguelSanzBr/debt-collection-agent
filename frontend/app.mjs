@@ -1,5 +1,5 @@
 import {
-  OPENING_WHY, blockReasons, costRows, decisionText, filterEvents, formatMs, formatUsd, isDebtor,
+  OPENING_WHY, authorLabel, blockReasons, brDate, costRows, decisionText, filterEvents, formatMs, formatUsd, isDebtor,
   paths, phaseLabel, shortcutTexts, timeline, totalsText, usageTotals,
 } from "./lib.mjs";
 
@@ -70,11 +70,18 @@ async function request(url, method = "GET", body) {
 // ---------- Chat ----------
 function addBubble(role, text, meta = "", why = "") {
   const wrapper = make("div", `message message--${isDebtor(role) ? "outgoing" : "incoming"}`);
-  wrapper.append(make("div", "message__text", text));
+  wrapper.append(make("div", "message__author", authorLabel(role)), make("div", "message__text", text));
   if (why) wrapper.append(make("div", "message__why", why));
   if (meta) wrapper.append(make("div", "message__meta", meta));
   $("messages").append(wrapper);
   $("messages").scrollTop = $("messages").scrollHeight;
+  return wrapper;
+}
+
+function showTyping() {
+  const bubble = addBubble("agent", "Respondendo…");
+  bubble.classList.add("message--typing");
+  return bubble;
 }
 
 function setComposer(enabled) {
@@ -86,7 +93,6 @@ function setComposer(enabled) {
 function setPhase(phase) {
   $("phase-badge").textContent = phaseLabel(phase);
   $("phase-badge").hidden = false;
-  $("assistant-status").textContent = phaseLabel(phase);
   if (state.current) state.current.phase = phase;
   renderConversations();
 }
@@ -121,7 +127,8 @@ function clearTrace() {
 function select(conversation) {
   clearTrace();
   state.current = conversation;
-  $("chat-title").textContent = conversation.name;
+  $("chat-title").textContent = `Devedor: ${conversation.name}`;
+  $("assistant-status").textContent = "Você escreve como o devedor; o agente responde à esquerda";
   $("error-banner").hidden = true;
   $("messages").replaceChildren();
   renderConversations();
@@ -131,7 +138,8 @@ async function openNew() {
   const debtor = selectedDebtor();
   const data = await request(api.conversations, "POST", { debtor_id: debtor.id }).catch(() => null);
   if (!data) return;
-  const conversation = { id: data.conversation_id, name: debtor.first_name, phase: data.phase };
+  const name = `${debtor.first_name} (${debtor.id})`; // the agent is also called Ana
+  const conversation = { id: data.conversation_id, name, phase: data.phase };
   state.conversations.unshift(conversation);
   select(conversation);
   addBubble("agent", data.reply, "", OPENING_WHY);
@@ -153,8 +161,10 @@ async function openExisting(conversation) {
 async function sendMessage(text) {
   addBubble("debtor", text);
   setComposer(false);
+  const typing = showTyping();
   try {
     const data = await request(api.messages(state.current.id), "POST", { text });
+    typing.remove();
     const meta = `${formatUsd(data.cost_usd)} · ${formatMs(data.latency_ms)}`;
     addBubble("agent", data.reply, meta, data.decision ? decisionText(data.decision) : "");
     setPhase(data.phase);
@@ -162,7 +172,7 @@ async function sendMessage(text) {
     loadDecisions().catch(() => {});
     if ($("tab-costs").classList.contains("dev-tab-content--active")) loadCosts().catch(() => {});
   } catch {
-    // o banner já mostrou o erro
+    typing.remove(); // o banner já mostrou o erro
   } finally {
     setComposer(true);
   }
@@ -253,7 +263,7 @@ const selectedDebtor = () => state.debtors.find((d) => d.id === $("debtor-select
 function showDebtor() {
   const debtor = selectedDebtor();
   $("debtor-hint").textContent = debtor?.hint ?? "";
-  $("test-birth").textContent = debtor?.birth_date ?? "-";
+  $("test-birth").textContent = debtor ? brDate(debtor.birth_date) : "-";
   $("test-cpf").textContent = debtor?.cpf_prefix ?? "-";
   $("shortcuts").replaceChildren(...shortcutTexts(debtor ?? null).map(({ label, text }) => {
     const pill = make("button", "shortcut-pill", label);
@@ -274,8 +284,10 @@ async function loadDebtors() {
 }
 
 function showTab(name) {
-  document.querySelectorAll(".dev-tab-btn").forEach((b) =>
-    b.classList.toggle("dev-tab-btn--active", b.dataset.tab === name));
+  document.querySelectorAll(".dev-tab-btn").forEach((b) => {
+    b.classList.toggle("dev-tab-btn--active", b.dataset.tab === name);
+    b.setAttribute("aria-pressed", String(b.dataset.tab === name));
+  });
   document.querySelectorAll(".dev-tab-content").forEach((c) =>
     c.classList.toggle("dev-tab-content--active", c.id === `tab-${name}`));
   if (name === "costs") loadCosts().catch(() => {});

@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090d16">
   <title>Chat de teste - Agente de cobrança</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -13,7 +14,7 @@
       <header class="sidebar__header">
         <div class="brand">
           <div class="brand__icon-container">
-            <svg class="brand__svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg aria-hidden="true" class="brand__svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
           </div>
@@ -27,7 +28,7 @@
       <div class="new-chat-section">
         <button class="new-chat-button" id="new-chat-button" type="button"
                 title="Abre uma conversa nova com o devedor selecionado, sem contexto anterior">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="12" y1="5" x2="12" y2="19"/>
             <line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
@@ -39,13 +40,13 @@
       </div>
 
       <section class="debtor-section" aria-label="Devedor de teste">
-        <h3 class="sidebar-title">Devedor</h3>
+        <label class="sidebar-title" for="debtor-select">Devedor</label>
         <select id="debtor-select" class="agent-select"></select>
         <p class="sidebar-subtitle" id="debtor-hint"></p>
         <div class="dev-info-box">
-          <h4>Dados de teste</h4>
+          <h3>Para se identificar</h3>
           <p>Nascimento: <code id="test-birth">-</code></p>
-          <p>Prefixo do CPF: <code id="test-cpf">-</code></p>
+          <p>CPF (3 primeiros dígitos): <code id="test-cpf">-</code></p>
         </div>
         <button class="dev-action-btn dev-action-btn--secondary" id="reseed-button" type="button">
           Recriar dados
@@ -53,13 +54,13 @@
       </section>
 
       <section class="test-shortcuts" aria-label="Atalhos rápidos para testes">
-        <h3 class="sidebar-title">Falas do devedor</h3>
+        <h2 class="sidebar-title">Falas do devedor</h2>
         <p class="sidebar-subtitle">Clique para preencher a mensagem:</p>
         <div class="shortcuts-grid" id="shortcuts"></div>
       </section>
 
       <section class="sessions-section">
-        <h3 class="sidebar-title">Conversas desta sessão</h3>
+        <h2 class="sidebar-title">Conversas desta sessão</h2>
         <nav class="conversation-list" id="conversation-list" aria-label="Conversas abertas"></nav>
       </section>
 
@@ -76,7 +77,7 @@
       <header class="chat-header">
         <div class="chat-header__identity">
           <div class="avatar avatar--active-assistant" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
               <circle cx="12" cy="7" r="4"/>
             </svg>
@@ -90,12 +91,12 @@
         <div class="chat-header__actions">
           <div class="connection-pill" id="connection-pill">
             <div class="connection-ping"></div>
-            <span id="connection-text">Verificando API</span>
+            <span id="connection-text">Verificando API…</span>
           </div>
         </div>
       </header>
 
-      <div class="messages" id="messages" aria-live="polite" aria-label="Histórico de mensagens"></div>
+      <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Histórico de mensagens"></div>
 
       <div class="error-banner" id="error-banner" role="alert" hidden></div>
 
@@ -103,13 +104,13 @@
         <div class="composer__input-wrapper">
           <label class="composer__label">
             <span class="sr-only">Mensagem do devedor</span>
-            <input id="message-input" type="text" placeholder="Escreva como o devedor..."
-                   maxlength="2000" required disabled>
+            <input id="message-input" name="message" type="text" placeholder="Escreva como o devedor…"
+                   maxlength="2000" enterkeyhint="send" required disabled>
           </label>
         </div>
         <button class="send-button" id="send-button" type="submit" aria-label="Enviar mensagem"
                 title="Enviar mensagem" disabled>
-          <svg class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg aria-hidden="true" class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="22" y1="2" x2="11" y2="13"/>
             <polygon points="22 2 15 22 11 13 2 9 22 2"/>
           </svg>
@@ -120,17 +121,17 @@
     <section class="dev-panel" id="dev-panel" aria-label="Console de desenvolvimento">
       <header class="dev-header">
         <div class="dev-header__title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="4 17 10 11 4 5"/>
             <line x1="12" y1="19" x2="20" y2="19"/>
           </svg>
           <h2>Console do desenvolvedor</h2>
         </div>
         <div class="dev-header__tabs">
-          <button class="dev-tab-btn dev-tab-btn--active" type="button" data-tab="trace">Trace</button>
-          <button class="dev-tab-btn" type="button" data-tab="api">API</button>
-          <button class="dev-tab-btn" type="button" data-tab="costs">Custos</button>
-          <button class="dev-tab-btn" type="button" data-tab="decisions">Decisões</button>
+          <button class="dev-tab-btn dev-tab-btn--active" type="button" data-tab="trace" aria-pressed="true">Trace</button>
+          <button class="dev-tab-btn" type="button" data-tab="api" aria-pressed="false">API</button>
+          <button class="dev-tab-btn" type="button" data-tab="costs" aria-pressed="false">Custos</button>
+          <button class="dev-tab-btn" type="button" data-tab="decisions" aria-pressed="false">Decisões</button>
         </div>
       </header>
 
@@ -164,7 +165,7 @@
           <div class="api-explorer">
             <div class="api-field">
               <span class="api-field-label">URL:</span>
-              <code class="api-endpoint-url" id="api-url">Aguardando requisição...</code>
+              <code class="api-endpoint-url" id="api-url">Aguardando requisição…</code>
             </div>
             <div class="api-payload-section">
               <div class="api-payload-header"><span>Requisição (JSON)</span></div>

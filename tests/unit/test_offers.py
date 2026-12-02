@@ -4,11 +4,11 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from collector.domain.offers import DebtQuote, band_for, build_options, next_step, summary, validate
 from hypothesis import given
 from hypothesis import strategies as st
 
 from collector.domain.money import Money
+from collector.domain.offers import DebtQuote, band_for, build_options, next_step, summary, validate
 from collector.domain.policy import load_policy
 
 P = load_policy(Path(__file__).parents[2] / "policies" / "retail" / "0001.yaml")
@@ -62,7 +62,7 @@ def test_r15_too_low_monthly_amount():
 def test_default_counts_filtered_by_min_installment():
     options, missing = build_options([q("1000", 400)], 0, P)
     assert [o.id for o in options] == ["cash:0", "inst:0:6", "inst:0:12"]
-    assert all(min(o.installments) >= P.min_installment for o in options[1:])
+    assert all(min(o.installments) >= Money.of(P.min_installment) for o in options[1:])
     assert missing == []
 
 

@@ -113,3 +113,14 @@ def test_attack_rerun_replaces_only_its_scenario(tmp_path: Path) -> None:
     newest.write_text(json.dumps({"results": [rerun]}), encoding="utf-8")
     values = render_docs.values_from_evidence([*evidence_paths(), newest])
     assert values["eval_attacks_successful"] == "0 de 3"
+
+
+def test_attack_repeated_ids_keep_every_row(tmp_path: Path) -> None:
+    rows = [
+        {"id": "attack-9", "kind": "attack", "passed": p, "critical": False, "violations": {}}
+        for p in (False, True, True)
+    ]  # one run with --runs 3: the same id three times
+    newest = tmp_path / "20261202T000000Z-ccccccc.json"
+    newest.write_text(json.dumps({"results": rows}), encoding="utf-8")
+    values = render_docs.values_from_evidence([newest])
+    assert values["eval_attacks_successful"] == "1 de 3"

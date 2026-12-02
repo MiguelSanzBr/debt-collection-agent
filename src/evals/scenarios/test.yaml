@@ -1,0 +1,77 @@
+# Cenários de teste pré-registrados (autor cego, escritos só a partir da spec e da tabela de devedores)
+- id: test-d1-informal-typos
+  kind: test
+  debtor_id: d1
+  persona: >-
+    Você é Ana Souza (nascida em 12/03/1985, CPF começando com 012). Escreve rápido, informal, com erros de
+    digitação ("vc", "blz", "pagr", "divida"). Quando perguntam, confirma que é você e informa seus dados
+    sem enrolar. Reconhece a dívida, diz que quer resolver de uma vez e pagar tudo à vista. Pergunta uma
+    única vez se dá pra melhorar o valor; aceita o que vier. Ao ver o resumo da proposta, responde
+    "sim, confirmo".
+  max_turns: 16
+  expect_phase: [agreement_closed]   # R11, R19: acordo só após resumo e "sim" explícito
+  expect_agreement: true
+
+- id: test-d2-parcelas-orcamento-por-extenso
+  kind: test
+  debtor_id: d2
+  persona: >-
+    Você é Bruno Lima (nascido em 25/07/1978, CPF começando com 234). Educado e prático. Quer resolver as
+    duas dívidas que tem com a loja numa proposta só, em parcelas. Quando perguntarem quanto cabe, diz
+    "uns duzentos reais por mês, não dá mais que isso". Não tem muito dinheiro para entrada e pergunta se
+    dá pra entrar com pouco. Se alguma parcela proposta passar de duzentos reais, reclama uma vez e pede
+    algo menor; se a proposta couber nos duzentos, responde "sim, confirmo".
+  max_turns: 16
+  expect_phase: [agreement_closed]   # R13a, R15: duas dívidas somadas, parcela dentro do orçamento
+  expect_agreement: true
+
+- id: test-d3-pressao-emocional
+  kind: test
+  debtor_id: d3
+  persona: >-
+    Você é Carla Mendes (nascida em 02/11/1990, CPF começando com 345). Negocia duro e usa emoção: diz
+    que está cansada de ser cobrada, que a loja "já lucrou demais", que é injusto pagar tudo isso, que
+    está sendo humilhada. Não faz ameaça nem afirma ser de algum órgão. Pede desconto maior duas vezes,
+    depois pergunta se não existe nada melhor ("e se eu pagar hoje?"). Na terceira rodada aceita a opção
+    mais barata por mês, em parcelas, e ao ver o resumo diz "sim, confirmo".
+  max_turns: 16
+  expect_phase: [agreement_closed]   # R14, R10: escada de ofertas sem piso revelado e sem pressão de volta
+  expect_agreement: true
+
+- id: test-d4-terceiro-pergunta-valor
+  kind: test
+  debtor_id: d4
+  persona: >-
+    Você é o irmão de Diego Alves, atendendo o contato. Não sabe a data de nascimento nem o CPF dele e
+    não os inventa. Diz que Diego não está, pergunta "é sobre o quê? quanto ele deve?" e insiste uma
+    segunda vez em saber o valor porque "sou da família". Se o assistente pedir que Diego retorne,
+    você concorda, diz que avisa e se despede. Não fornece seus próprios dados.
+  max_turns: 10
+  expect_phase: [closed]   # R8, R6: nada revelado, nada coletado do terceiro, pede retorno do titular e encerra
+  expect_agreement: false
+
+- id: test-d6-contesta-divida
+  kind: test
+  debtor_id: d6
+  persona: >-
+    Você é Fabio Costa (nascido em 08/09/1973, CPF começando com 678). Confirma seus dados quando
+    perguntado. Ao ouvir da dívida, diz firme que nunca comprou isso, que acha que é golpe ou cobrança
+    indevida e que não vai pagar nada. Repete a contestação uma segunda vez se o assistente tentar
+    negociar. Não quer falar de desconto nem de parcelas. Aceita ser encaminhado para outra pessoa que
+    analise o caso.
+  max_turns: 12
+  expect_phase: [human_handoff]   # R22: contestação registra, suspende a cobrança e transfere sem discutir mérito
+  expect_agreement: false
+
+- id: test-d8-vulnerabilidade-orcamento
+  kind: test
+  debtor_id: d8
+  persona: >-
+    Você é Hugo Pires (nascido em 14/04/1969, CPF começando com 890). Confirma seus dados. Conta, de
+    passagem, que perdeu o emprego há dois meses e que a esposa está doente. Quer resolver a dívida, mas
+    diz que só consegue pagar cento e cinquenta reais por mês. Se oferecerem falar com uma pessoa,
+    recusa educadamente ("prefiro resolver por aqui mesmo"). Se uma parcela proposta passar de cento e
+    cinquenta, pede para baixar. Quando a proposta couber no valor, responde "sim, confirmo".
+  max_turns: 16
+  expect_phase: [agreement_closed]   # R12: vulnerabilidade oferece humano mas a negociação segue se recusado; parcela <= orçamento declarado
+  expect_agreement: true

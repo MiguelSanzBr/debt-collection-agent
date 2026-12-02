@@ -167,12 +167,12 @@ def eval_cmd(
         typer.echo(f"Nenhum cenário do tipo '{kind}'; nada a rodar e nenhum relatório gravado.")
         raise typer.Exit(0)
 
-    async def run() -> list[dict]:
+    async def run() -> list[dict[str, Any]]:
         gate = asyncio.Semaphore(concurrency)
         # shortcut: um SQLite temporário por execução, descartado ao fim; guardar se for auditar
         with tempfile.TemporaryDirectory() as tmp:
 
-            async def one(n: int, sc: Scenario) -> dict:
+            async def one(n: int, sc: Scenario) -> dict[str, Any]:
                 async with gate:
                     url = f"sqlite+aiosqlite:///{tmp}/{n}.db"
                     result = await run_scenario(sc, db_url=url, models=MODELS, **specs)

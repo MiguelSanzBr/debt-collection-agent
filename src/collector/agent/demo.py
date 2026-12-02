@@ -2,6 +2,7 @@
 
 import json
 import re
+from typing import Any
 
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, UserPromptPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -22,7 +23,7 @@ RULES: list[tuple[str, str]] = [
 ]
 
 
-def _signals(text: str) -> dict:
+def _signals(text: str) -> dict[str, Any]:
     low = text.lower()
     for intent, pattern in RULES[:2]:  # an exit request wins over any other content
         if re.search(pattern, low):
@@ -35,7 +36,7 @@ def _signals(text: str) -> dict:
             clause = re.split(r"[.;!?]", low[: m.start()])[-1]
             if intent != "price_objection" and re.search(r"\bn[ãa]o\b", clause):
                 return {"intent": "reject"}  # "não confirmo", "não quero à vista"
-            extra: dict = {}
+            extra: dict[str, Any] = {}
             if intent == "accept" and (n := re.search(r"\d+", m[0])):
                 extra = {"option_number": int(n[0])}
             elif intent == "accept":
@@ -47,7 +48,7 @@ def _signals(text: str) -> dict:
 
 
 def _respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-    prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))  # type: ignore[union-attr]
+    prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))
     payload = json.loads(str(prompt.content))
     if info.output_tools:  # the interpreter asks for structured Signals
         return ModelResponse(

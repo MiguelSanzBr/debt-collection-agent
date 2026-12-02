@@ -41,7 +41,7 @@ from collector.domain.offers import Option
 from collector.domain.phases import Phase
 
 
-class UtcDateTime(TypeDecorator):
+class UtcDateTime(TypeDecorator[Any]):
     impl = DateTime
     cache_ok = True
 
@@ -56,7 +56,7 @@ class UtcDateTime(TypeDecorator):
         return None if value is None else value.replace(tzinfo=UTC)
 
 
-class MoneyCents(TypeDecorator):
+class MoneyCents(TypeDecorator[Any]):
     impl = Integer
     cache_ok = True
 
@@ -67,7 +67,7 @@ class MoneyCents(TypeDecorator):
         return None if value is None else Money(value)
 
 
-class PhaseType(TypeDecorator):
+class PhaseType(TypeDecorator[Any]):
     impl = String
     cache_ok = True
 
@@ -78,7 +78,7 @@ class PhaseType(TypeDecorator):
         return None if value is None else Phase(value)
 
 
-class StrTuple(TypeDecorator):
+class StrTuple(TypeDecorator[Any]):
     impl = JSON
     cache_ok = True
 
@@ -111,7 +111,7 @@ def _option_from_json(value: dict[str, Any]) -> Option:
     )
 
 
-class OptionJson(TypeDecorator):
+class OptionJson(TypeDecorator[Any]):
     impl = JSON
     cache_ok = True
 
@@ -122,7 +122,7 @@ class OptionJson(TypeDecorator):
         return None if value is None else _option_from_json(value)
 
 
-class OptionsJson(TypeDecorator):
+class OptionsJson(TypeDecorator[Any]):
     impl = JSON
     cache_ok = True
 

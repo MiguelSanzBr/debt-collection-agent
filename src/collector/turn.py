@@ -299,7 +299,13 @@ class TurnService:
         await store.add_message(Message(conv.id, conv.turn, "agent", reply, trace_id, now, None))
         rows: list[UsageRow] = []
 
-        def ledger(msgs: list[ModelMessage], component: str, spec: str, prompt: str, specs=None):
+        def ledger(
+            msgs: list[ModelMessage],
+            component: str,
+            spec: str,
+            prompt: str,
+            specs: list[str] | None = None,
+        ) -> list[UsageRow]:
             return usage_rows(
                 msgs, trace_id=trace_id, conversation_id=conv.id, turn=conv.turn,
                 component=component, model_spec=spec, prompt_id=prompt,

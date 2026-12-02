@@ -470,9 +470,17 @@ class TurnService:
         decisions: list[tuple[Decision, dict[str, str]]] = []
         broken: list[Exception] = []
 
+        one_at_a_time = asyncio.Lock()
+
         async def run_tool(
             signals: Signals, model: str = spec, note: str = "negociador"
         ) -> dict[str, Any]:
+            # the model may send several calls in one response and they run in parallel: without
+            # the lock two could pass the phase checks below before either applies
+            async with one_at_a_time:
+                return await decide_one(signals, model, note)
+
+        async def decide_one(signals: Signals, model: str, note: str) -> dict[str, Any]:
             paused = conv.phase in PAUSED and before[0].phase in PAUSED  # since the turn began
             if conv.phase == Phase.AGREEMENT_CLOSED:
                 return {"encerrada": True, "aviso": "acordo já fechado; nada muda por aqui. "

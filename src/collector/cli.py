@@ -10,10 +10,10 @@ import typer
 from pydantic_ai.models import Model
 
 from collector.bootstrap import build
-from collector.domain.clock import SystemClock, local_today
+from collector.domain.clock import local_today
 from collector.infra.seed import seed as seed_debtors
 from collector.infra.sql_store import make_engine, metadata
-from collector.observability.usage import _usd, cost_per_agreement, costs
+from collector.observability.usage import cost_per_agreement, costs, usd
 from collector.settings import Settings
 from collector.turn import TurnResult
 from collector.versioning import main as versioning_main
@@ -40,7 +40,7 @@ def seed(reset: bool = typer.Option(False, help="Apaga as tabelas antes (só dev
             await engine.dispose()
         c = await build(settings, MODELS)
         async with c.store_factory() as store:
-            await seed_debtors(store, local_today(SystemClock()))
+            await seed_debtors(store, local_today(c.clock))
 
     asyncio.run(run())
     typer.echo("Devedores d1 a d10 criados.")
@@ -57,7 +57,8 @@ def chat(debtor: str = typer.Option(..., "--debtor", help="Id do devedor, ex.: d
             typer.echo(f"Conversa bloqueada: {', '.join(opened)}", err=True)
             return 1
         typer.echo(opened.reply)
-        # shortcut: leitura bloqueante do stdin dentro do laço async, ok com um único usuário
+        # shortcut: leitura bloqueante do stdin no laço async, ok com um usuário;
+        # trocar por leitura async se virar servidor
         for line in sys.stdin:
             text = line.strip()
             if text == "sair":
@@ -72,7 +73,7 @@ def chat(debtor: str = typer.Option(..., "--debtor", help="Id do devedor, ex.: d
             d = result.decision
             typer.echo(result.reply)
             typer.echo(
-                f"[fase={result.phase.value} custo_usd={_usd(micro)} action={d['action']} "
+                f"[fase={result.phase.value} custo_usd={usd(micro)} action={d['action']} "
                 f"rule_ids={','.join(d['rule_ids'])} explicação={d['explanation']}]"
             )
         return 0
@@ -106,7 +107,12 @@ def costs_cmd(
 @prompt_app.command("new")
 def prompt_new(name: str, reason: str) -> None:
     """Copia a última versão publicada do prompt para a próxima, sem editar a antiga."""
-    latest = resolve(Path("prompts") / name)
+    try:
+        latest = resolve(Path("prompts") / name)
+    except FileNotFoundError:
+        typer.echo(f"Prompt '{name}' não existe em prompts/.", err=True)
+        raise typer.Exit(1) from None
+    today = local_today(asyncio.run(build(Settings())).clock)
     number = f"{int(latest.name[:4]) + 1:04d}"
     slug = unicodedata.normalize("NFKD", reason).encode("ascii", "ignore").decode().lower()
     slug = re.sub(r"[^a-z0-9]+", "_", slug).strip("_")[:40]
@@ -114,7 +120,7 @@ def prompt_new(name: str, reason: str) -> None:
     header = {
         "version": number,
         "previous": latest.name[:4],
-        "created_at": local_today(SystemClock()).isoformat(),
+        "created_at": today.isoformat(),
         "reason": reason,
     }
     lines = "".join(f"{k}: {json.dumps(v, ensure_ascii=False)}\n" for k, v in header.items())

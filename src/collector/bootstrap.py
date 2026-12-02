@@ -1,13 +1,14 @@
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from pydantic_ai.models import Model
 
-from collector.domain.clock import SystemClock
+from collector.domain.clock import Clock, SystemClock
 from collector.domain.policy import Policy, load_policy
 from collector.infra.payment import MockPayment
-from collector.infra.sql_store import init_db, make_engine, store_factory
+from collector.infra.sql_store import SqlStore, init_db, make_engine, store_factory
 from collector.settings import Settings, load_targets
 from collector.turn import TurnService
 from collector.versioning import resolve
@@ -17,17 +18,23 @@ from collector.versioning import resolve
 class Container:
     settings: Settings
     turns: TurnService
-    store_factory: Any
+    store_factory: Callable[[], AbstractAsyncContextManager[SqlStore]]
     policy: Policy
+    clock: Clock
+
+
+# shortcut: assume um checkout do código-fonte; ao empacotar como wheel, mover para dados do pacote
+ROOT = Path(__file__).resolve().parents[2]
 
 
 async def build(settings: Settings, models: dict[str, Model] | None = None) -> Container:
     engine = make_engine(settings.database_url)
     await init_db(engine)
     factory = store_factory(engine)
-    policy = load_policy(resolve(Path("policies/retail"), settings.policy_version))
+    clock = SystemClock()
+    policy = load_policy(resolve(ROOT / "policies" / "retail", settings.policy_version))
     turns = TurnService(
-        factory, SystemClock(), MockPayment(), policy, settings, load_targets(),
-        Path("prompts"), models=models,
+        factory, clock, MockPayment(), policy, settings, load_targets(ROOT / "targets.yaml"),
+        ROOT / "prompts", models=models,
     )  # fmt: skip
-    return Container(settings, turns, factory, policy)
+    return Container(settings, turns, factory, policy, clock)

@@ -56,7 +56,7 @@ def usage_rows(
     return out
 
 
-def _usd(micro: int) -> str:
+def usd(micro: int) -> str:
     return f"{micro // 1_000_000}.{micro % 1_000_000:06d}"
 
 
@@ -88,7 +88,7 @@ async def costs(
             "calls": len(rs),
             "input_tokens": sum(r.input_tokens for r in rs),
             "output_tokens": sum(r.output_tokens for r in rs),
-            "cost_usd": _usd(sum(r.cost_micro_usd for r in rs)),
+            "cost_usd": usd(sum(r.cost_micro_usd for r in rs)),
         }
         for key, rs in sorted(groups.items())
     ]
@@ -97,9 +97,9 @@ async def costs(
 async def cost_per_agreement(store: Store) -> str:
     agreements = await store.list_conversations(outcome="agreement_confirmed")
     if not agreements:
-        return _usd(0)
+        return usd(0)
     ids = {c.id for c in agreements}
     total = sum(r.cost_micro_usd for r in await store.list_usage() if r.conversation_id in ids)
     n = len(agreements)
     # média em micro-US$ inteiros, arredondada para cima na metade, sem float
-    return _usd((2 * total + n) // (2 * n))
+    return usd((2 * total + n) // (2 * n))

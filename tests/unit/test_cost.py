@@ -14,7 +14,12 @@ def _load(vendor: str) -> dict:
 
 def test_anthropic_cost_counts_cache_once() -> None:
     fx = _load("anthropic")
-    assert cost_micro_usd(fx["model"], fx["usage"]) == fx["expected_micro_usd"]
+    # usage real do spike (opus, 2ª chamada, cache lido): input_tokens já inclui o cache.
+    # fresh = 10000 - 9985 = 15 -> 15 * 4,00 = 60
+    # cache lido = 9985 * 0,20 = 1997; saída = 4 * 20,00 = 80; escrita = 0
+    # total = 60 + 1997 + 80 = 2137 micro-US$ (= US$ 0,002137, igual ao custo do pydantic-ai)
+    assert cost_micro_usd(fx["model"], fx["usage"]) == 2137
+    assert fx["expected_micro_usd"] == 2137
 
 
 def test_openai_cost_subtracts_cached() -> None:

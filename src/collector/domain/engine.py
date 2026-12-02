@@ -17,7 +17,9 @@ from collector.domain.signals import Intent, Signals
 #   PRESENT_OFFER   creditor, creditor_cnpj; debt:<id> "valor original X; valor atualizado Y"
 #                   option:<id> (cash "à vista por X"; installments "entrada X + Nx de Y")
 #   PRESENT_OPTIONS option:<id> as above; missing (comma-separated build_options reasons) and
-#                   offer_human/offer_callback "sim" (when nothing fits, R12, floor)
+#                   offer_human/offer_callback "sim" (when nothing fits, R12, floor);
+#                   debtor_monthly_amount / debtor_down_payment (str(Money)) when the debtor's
+#                   own number drove the options (MONTHLY_AMOUNT / PREFER_INSTALLMENTS)
 #   FLOOR_REACHED   option:<id> of the current (last) step only; offer_human, offer_callback
 #   PROPOSE         summary (multi-line proposal text, R18); expires_at "dd/mm/aaaa HH:MM"
 #   CONFIRM         down_payment, first_due, summary
@@ -389,6 +391,10 @@ def _present(
         down_payment=signals.down_payment,
     )
     extra = {"missing": ",".join(missing)} | _EXITS if missing else {}
+    if signals.monthly_amount is not None:
+        extra["debtor_monthly_amount"] = str(Money.of(signals.monthly_amount))
+    if signals.down_payment is not None:
+        extra["debtor_down_payment"] = str(Money.of(signals.down_payment))
     return _offers(
         state,
         signals,

@@ -17,6 +17,13 @@ from collector.settings import Settings
 PROMPTS = Path(__file__).parents[3] / "prompts"
 
 
+class InterpretError(UnexpectedModelBehavior):
+    def __init__(self, message: str, messages: list[ModelMessage], attempts: list[str]):
+        super().__init__(message)
+        self.messages = messages
+        self.attempts = attempts
+
+
 @dataclass
 class InterpretResult:
     signals: Signals
@@ -60,7 +67,11 @@ async def interpret(
     strong = route("interpreter", settings, escalate=True)
     signals, more = await _run(strong, content, settings, model)
     if signals is None:
-        raise UnexpectedModelBehavior("intérprete forte devolveu saída inválida")
+        raise InterpretError(
+            "intérprete forte devolveu saída inválida",
+            messages + more,
+            [first.spec, strong.spec],
+        )
     note = f"{strong.note} ({reason})"
     return InterpretResult(
         signals, strong.spec, True, note, messages + more, [first.spec, strong.spec]

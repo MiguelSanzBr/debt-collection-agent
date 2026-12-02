@@ -50,4 +50,6 @@ async def write_reply(
         ensure_ascii=False,
     )
     result = await agent.run(content)
+    if not result.output.strip():
+        raise ValueError("redator devolveu texto vazio")
     return WriteResult(result.output, r.spec, result.new_messages())

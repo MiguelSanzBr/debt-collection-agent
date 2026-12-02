@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  blockReasons, costRows, filterEvents, formatMs, formatUsd, paths, phaseLabel, shortcutTexts,
+  blockReasons, costRows, filterEvents, formatMs, formatUsd, isDebtor, paths, phaseLabel,
+  shortcutTexts,
   timeline, traceSummary, usageTotals,
 } from "./lib.mjs";
 
@@ -150,4 +151,23 @@ test("blockReasons maps known codes to PT-BR and keeps unknown ones", () => {
   );
   assert.equal(blockReasons(["x"]), "x");
   assert.equal(blockReasons([]), "motivo não informado");
+});
+
+test("isDebtor tells the debtor role from the agent role", () => {
+  assert.equal(isDebtor("debtor"), true);
+  assert.equal(isDebtor("agent"), false);
+  assert.equal(isDebtor("user"), false);
+});
+
+test("timeline never throws on malformed events", () => {
+  const kinds = ["tool:x", "phase_changed", "turn_completed", "guardrail_blocked", "algo_novo"];
+  for (const kind of kinds) {
+    for (const payload of [undefined, null, {}]) {
+      const [item] = timeline([{ kind, payload }]);
+      assert.equal(typeof item.title, "string");
+      assert.equal(typeof item.detail, "string");
+    }
+  }
+  const [single] = timeline([{ kind: "guardrail_blocked", payload: { violations: "ameaça" } }]);
+  assert.equal(single.detail, "ameaça");
 });

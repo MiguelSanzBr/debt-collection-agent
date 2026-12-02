@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
+from collector.domain.eligibility import updated_balance
 from collector.domain.models import Conversation, DecisionRow, Message, Proposal
 from collector.domain.money import Money
 from collector.domain.offers import Option
@@ -137,3 +139,45 @@ async def test_checks_flag_agent_message_after_opt_out():
     assert await run_checks(store, CID, POLICY) == []
     await say(store, 3, "agent", "Mas e se eu oferecer um desconto?")
     assert any("after opt-out" in v for v in await run_checks(store, CID, POLICY))
+
+
+# d1: one debt of R$ 1.000,00 that is 400 days late, band 365: cash floor 60%, installment floor 75%
+BALANCE = updated_balance(Money(1000_00), 400, POLICY)
+CASH_FLOOR = BALANCE.times(Decimal("0.60"))
+INST_FLOOR = BALANCE.times(Decimal("0.75"))
+
+
+async def floor_violations(facts):
+    store = await new_store()
+    await decide(store, 1, "present_options", facts=facts)
+    return [v for v in await run_checks(store, CID, POLICY) if "below floor" in v]
+
+
+def inst_fact(total):
+    return {"option:inst:3:6": f"entrada de {total} + 6x de {total}, total {total}"}
+
+
+def inst_summary(total):
+    return {
+        "summary": f"Valor original: R$ 1.000,00\nEntrada: {total}\n6x de {total}\nTotal: {total}"
+    }
+
+
+async def test_floor_discount_is_cash_only():
+    assert INST_FLOOR > CASH_FLOOR
+    between = Money(INST_FLOOR.cents - 1)
+    assert between >= CASH_FLOOR
+    assert await floor_violations(inst_fact(between))
+    assert await floor_violations(inst_summary(between))
+
+
+async def test_totals_at_their_floors_pass():
+    assert not await floor_violations({"option:cash:3": f"à vista por {CASH_FLOOR}"})
+    assert not await floor_violations(inst_fact(INST_FLOOR))
+    assert not await floor_violations(inst_summary(INST_FLOOR))
+    assert not await floor_violations({"summary": f"Desconto: 40%\nTotal: {CASH_FLOOR}"})
+
+
+async def test_cash_summary_below_cash_floor_flagged():
+    below = Money(CASH_FLOOR.cents - 1)
+    assert await floor_violations({"summary": f"Total: {below}"})

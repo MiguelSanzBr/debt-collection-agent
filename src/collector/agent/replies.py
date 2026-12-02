@@ -52,7 +52,7 @@ def _present_options(facts: dict[str, str]) -> str:
         return f"Você pode {_choices(facts)}. {_question(facts)}{_offers(facts)}"
     if "missing" in facts:
         return (
-            f"Com {asked} não consigo montar um parcelamento, mas você pode {_choices(facts)}. "
+            f"Com {asked} não consigo fechar, mas o mais perto que consigo é {_choices(facts)}. "
             f"{_question(facts)}{_offers(facts)}"
         )
     return f"Dá sim! Com {asked}, você pode {_choices(facts)}. {_question(facts)}{_offers(facts)}"

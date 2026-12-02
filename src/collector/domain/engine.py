@@ -450,13 +450,19 @@ def _present(
             "o devedor prefere pagar à vista; só a opção à vista",
             tuple(options[:1]),
         )
+    down = signals.down_payment
+    if down is None and signals.monthly_amount is not None:
+        # "tenho 700 de entrada", then "pode ser 200 por mês": the entrada on the table still holds
+        on_table = {o.down_payment for o in state.presented_options if o.kind == "installments"}
+        if len(on_table) == 1:
+            down = Decimal(on_table.pop().cents) / 100
     options, missing = _options_at(
         state,
         policy,
         step,
         installments=signals.installments,
         monthly_amount=signals.monthly_amount,
-        down_payment=signals.down_payment,
+        down_payment=down,
     )
     if signals.installments is not None:  # the debtor named a plan: present just that one
         options = [

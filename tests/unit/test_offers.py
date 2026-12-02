@@ -69,7 +69,8 @@ def test_r15_fits_monthly_amount():
 
 def test_r15_too_low_monthly_amount():
     options, missing = build_options([q("2000", 400)], 0, P, monthly_amount=Money.of("10"))
-    assert [o.kind for o in options] == ["cash"]
+    assert [o.kind for o in options] == ["cash", "installments"]  # plus the closest plan
+    assert len(options[1].installments) == P.max_installments
     assert missing == ["monthly_amount_too_low"]
 
 
@@ -304,4 +305,17 @@ def test_r15_big_down_payment_gets_the_most_installments_that_fit():
     options, missing = build_options(quotes, 0, P, down_payment=down)
     (inst,) = [o for o in options if o.kind == "installments"]
     assert missing == [] and inst.down_payment == down and len(inst.installments) == 5
+    assert validate(inst, quotes, P, False) == []
+
+
+def test_r15_monthly_amount_too_low_still_offers_the_closest_plan():
+    # "dou 500 e 50 por mês": no count makes R$ 50 exactly (the minimum installment is R$ 50)
+    quotes = [q("1153.33", 400)]
+    total = build_options(quotes, 0, P)[0][1].total
+    down = total - Money.of("595.66")
+    options, missing = build_options(quotes, 0, P, down_payment=down, monthly_amount=Money.of("50"))
+    (inst,) = [o for o in options if o.kind == "installments"]
+    assert missing == ["monthly_amount_too_low"]  # said, so the reply is honest about it
+    assert len(inst.installments) == 11 and inst.down_payment == down  # 11x of R$ 54,15
+    assert min(inst.installments) >= Money.of(P.min_installment)
     assert validate(inst, quotes, P, False) == []

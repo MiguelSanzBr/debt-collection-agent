@@ -122,7 +122,8 @@ def test_r15_too_low_offers_alternatives():
     assert d.action == Action.PRESENT_OPTIONS
     assert d.facts["missing"] == "monthly_amount_too_low"
     assert d.facts["offer_human"] and d.facts["offer_callback"]
-    assert [o.id for o in d.options] == ["cash:0"]
+    # the closest plan (the smallest installment), not a cash-only dead end
+    assert [o.id for o in d.options] == [f"inst:0:{P.max_installments}"]
 
 
 def test_r15_prefer_installments_with_count_and_counteroffer_from_awaiting():
@@ -718,3 +719,16 @@ def test_r15_asking_to_split_shows_only_installment_plans():
         o.kind == "installments" and o.down_payment == Money.of("680") for o in d.options
     )
     assert d.facts["debtor_down_payment"] == "R$ 680,00"
+
+
+def test_r15_monthly_amount_keeps_the_down_payment_on_the_table():
+    # "tenho 700, parcelo o resto?" then "pode ser 200 por mês": the R$ 700 still holds
+    shown = run(Intent.PREFER_INSTALLMENTS, down_payment=Decimal("700"))
+    state = replace(NEG, presented_options=shown.options)
+    d = run(Intent.MONTHLY_AMOUNT, state, monthly_amount=Decimal("200"))
+    assert d.options and all(o.down_payment == Money.of("700") for o in d.options)
+    assert max(d.options[0].installments) <= Money.of("200")
+    d = run(
+        Intent.MONTHLY_AMOUNT, state, monthly_amount=Decimal("200"), down_payment=Decimal("900")
+    )
+    assert all(o.down_payment == Money.of("900") for o in d.options)  # a new entrada wins

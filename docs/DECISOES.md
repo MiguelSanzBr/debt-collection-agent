@@ -383,7 +383,13 @@ o plano de menor parcela) e, se ela insistir, a proposta é registrada para a eq
 avisada de que em breve recebe um retorno, e a conversa segue com a assistente. Depois do acordo
 fechado a assistente continua respondendo ("foi certo?", "e agora?") com o acordo como foi
 confirmado (resumo, vencimento, Pix); as ferramentas não mudam mais nada, a mensagem fica gravada
-para a equipe e, se o guardrail reprovar o texto, vale o texto da confirmação.
+para a equipe e, se o guardrail reprovar o texto, vale o texto da confirmação. Para fechar, a
+assistente fala como vendedora, mas só com fatos: recomenda a condição que combina com o que a
+pessoa disse, cita o desconto real de cada opção (o motor passa a expor `desconto:` nos fatos) e
+termina com uma pergunta que já prepara a proposta; urgência inventada ("só hoje", "se fechar hoje
+consigo esse valor") continua barrada pelo R10, porque a condição vale até a proposta expirar. Uma
+condição que saiu da mesa (o à vista depois de um ajuste de entrada) volta pela ferramenta, na
+condição atual.
 
 **Alternativas.** Manter intérprete → motor → redator e só soltar o redator (menos livre: a
 conversa continua presa a uma ação por turno); deixar o LLM negociar com a tabela de descontos no

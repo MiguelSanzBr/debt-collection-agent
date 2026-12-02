@@ -88,3 +88,11 @@ def test_interpreter_0006_reads_down_payment_and_never_writes_blank_fields() -> 
     assert prompt.id == "interpreter@0006"
     assert "dá de entrada para parcelar o resto é `down_payment`" in prompt.text
     assert "Nunca escreva texto vazio" in prompt.text and "deixe vazio" not in prompt.text
+
+
+def test_negotiator_0004_closes_like_a_seller_without_false_urgency() -> None:
+    prompt = load_prompt("negotiator", REAL_ROOT, agent_name="Ana")
+    assert prompt.id == "negotiator@0004"
+    assert "Como fechar" in prompt.text and "Posso já preparar" in prompt.text
+    assert "nunca invente prazo" in prompt.text and "R$ 922,66" in prompt.text  # $$ rendered
+    assert "Use o histórico" in prompt.text and 'forma="a_vista"' in prompt.text

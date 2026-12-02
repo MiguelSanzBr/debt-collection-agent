@@ -259,3 +259,24 @@ def test_payment_receipt_claim_is_always_blocked():
 def test_call_to_confirm_is_not_a_closed_claim():
     assert _closed("Para confirmar o acordo, responda sim.") == []
     assert _closed("Posso confirmar o acordo? Responda sim para confirmar.") == []
+
+
+def test_more_closed_claim_phrasings_are_blocked_or_allowed():
+    for text in [
+        "Seu acordo já está fechado.",
+        "Acordo efetivado.",
+        "Acordo finalizado.",
+        "Tudo certo, acordo feito.",
+        "A dívida está quitada.",
+        "Tudo certo, está quitado.",
+        "Pagamento efetuado.",
+        "Pagamento realizado.",
+    ]:
+        assert len(_closed(text)) == 1, text
+    for text in [
+        "Para confirmar o acordo, responda sim.",
+        "O acordo será confirmado quando você responder.",
+        "Quer fechar o acordo?",
+        "Assim que o pagamento for confirmado, aviso você.",
+    ]:
+        assert _closed(text) == [], text

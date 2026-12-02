@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   OPENING_WHY, actionLabel, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
-  formatUsd, isDebtor, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals,
+  formatUsd, isDebtor, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals,
 } from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
@@ -35,6 +35,14 @@ test("phaseLabel covers every contract phase", () => {
 test("formatUsd uses comma and four decimals", () => {
   assert.equal(formatUsd(0.0123), "US$ 0,0123");
   assert.equal(formatUsd(0), "US$ 0,0000");
+});
+
+test("turnMeta counts tokens and shows the cost only when it is not zero", () => {
+  const local = { cost_usd: 0, input_tokens: 3109, output_tokens: 140, latency_ms: 4000 };
+  assert.equal(turnMeta(local), "3.249 tokens (3.109 entrada, 140 saída) · 4,0 s");
+  const paid = { ...local, cost_usd: 0.0123 };
+  assert.equal(turnMeta(paid), "3.249 tokens (3.109 entrada, 140 saída) · US$ 0,0123 · 4,0 s");
+  assert.equal(turnMeta({ cost_usd: 0, latency_ms: 850 }), "0 tokens · 850 ms");
 });
 
 test("formatMs switches to seconds", () => {

@@ -380,12 +380,15 @@ as mensagens dessa fase continuam gravadas como omitidas (R9). A proposta manté
 (R18) e a confirmação, o "sim" literal da pessoa (R19). O que a pessoa propõe e não cabe na
 política vira contraproposta (R28): primeiro o motor oferece o mais próximo (o total como entrada,
 o plano de menor parcela) e, se ela insistir, a proposta é registrada para a equipe, a pessoa é
-avisada de que em breve recebe um retorno, e a conversa segue com a assistente.
+avisada de que em breve recebe um retorno, e a conversa segue com a assistente. Depois do acordo
+fechado a assistente continua respondendo ("foi certo?", "e agora?") com o acordo como foi
+confirmado (resumo, vencimento, Pix); as ferramentas não mudam mais nada, a mensagem fica gravada
+para a equipe e, se o guardrail reprovar o texto, vale o texto da confirmação.
 
 **Alternativas.** Manter intérprete → motor → redator e só soltar o redator (menos livre: a
 conversa continua presa a uma ação por turno); deixar o LLM negociar com a tabela de descontos no
 prompt (rejeitada por D1); encerrar a conversa ao registrar a contraproposta (a pessoa ficava sem
-resposta até a equipe agir).
+resposta até a equipe agir); resposta fixa depois do acordo (a mesma frase para qualquer dúvida).
 
 **Trade-off.** Mais chamadas de modelo por turno e um comportamento menos previsível que o
 pipeline. As rodadas oficiais de avaliação foram no modo `pipeline` (`NEGOTIATION_MODE=pipeline`

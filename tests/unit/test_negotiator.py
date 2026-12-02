@@ -10,6 +10,7 @@ from pydantic_ai.messages import (
     TextPart,
     ToolCallPart,
     ToolReturnPart,
+    UserPromptPart,
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
@@ -37,12 +38,14 @@ def _tool_returns(messages: list[ModelMessage]) -> list[dict]:
 
 
 def agent(*steps):
-    """Scripted assistant. Each step is a list of (tool, args) calls, or a function that gets
-    the tool results so far and returns the final text."""
+    """Scripted assistant. Each step is a list of (tool, args) calls, a function that gets
+    the tool results so far and returns the final text, or a FunctionModel for the request."""
     script = iter(steps)
 
     def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         step = next(script)
+        if isinstance(step, FunctionModel):
+            return step.function(messages, info)  # type: ignore[misc]
         if callable(step):
             return ModelResponse(parts=[TextPart(step(_tool_returns(messages)))])
         return ModelResponse(parts=[ToolCallPart(name, json.dumps(args)) for name, args in step])
@@ -174,6 +177,60 @@ async def test_tools_after_the_conversation_closed_are_refused(settings):
     assert r.decision["action"] == "handoff" and r.phase == Phase.HUMAN_HANDOFF
     actions = [d.action for d in await store.list_decisions(cid)]
     assert actions[-1] == "handoff" and "present_options" not in actions[-1:]
+
+
+def _payload(messages: list[ModelMessage]) -> dict:
+    prompt = next(p for p in messages[-1].parts if isinstance(p, UserPromptPart))
+    return json.loads(str(prompt.content))
+
+
+async def closed_deal(settings, *after):
+    negotiator = agent(
+        [("escolher_opcao", {"numero": 1})], lambda rs: "resumo",
+        [("confirmar_acordo", {"trecho": "sim"})], lambda rs: "Pronto!",
+        *after,
+    )  # fmt: skip
+    service, store, cid = await identified(settings, negotiator)
+    await service.handle(cid, "quero a primeira")
+    assert (await service.handle(cid, "sim")).phase == Phase.AGREEMENT_CLOSED
+    return service, store, cid
+
+
+async def test_after_the_agreement_the_assistant_keeps_talking_about_it(settings):
+    def about_it(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        payload = _payload(messages)
+        deal = payload["contexto"]
+        assert payload["fase"] == "agreement_closed" and deal["pix_code"]
+        text = f"Foi certo sim! O primeiro vencimento é {deal['first_due']}."
+        return ModelResponse(parts=[TextPart(text)])
+
+    service, store, cid = await closed_deal(settings, FunctionModel(about_it))
+    r = await service.handle(cid, "foi certo?")
+    assert r.reply.startswith("Foi certo sim! O primeiro vencimento é ")
+    assert r.phase == Phase.AGREEMENT_CLOSED and r.decision["action"] == "converse"
+    assert (store.messages[-1].role, store.messages[-1].content) == ("agent", r.reply)
+    kinds = [e.kind for e in await store.list_events(trace_id=r.trace_id)]
+    assert "message_after_close" in kinds  # the team still sees what came after the deal
+
+
+async def test_after_the_agreement_tools_change_nothing(settings):
+    service, store, cid = await closed_deal(
+        settings,
+        [("ver_opcoes", {"forma": "a_vista"})],
+        lambda rs: "Seu acordo segue como combinado." if rs[-1]["encerrada"] else "?",
+    )
+    before = len(await store.list_decisions(cid))
+    r = await service.handle(cid, "e se eu pagar à vista?")
+    assert r.reply == "Seu acordo segue como combinado." and r.phase == Phase.AGREEMENT_CLOSED
+    assert len(await store.list_decisions(cid)) == before
+
+
+async def test_after_the_agreement_an_invented_amount_falls_back_to_the_agreement(settings):
+    service, store, cid = await closed_deal(settings, lambda rs: "Te dou R$ 1,23 de desconto.")
+    r = await service.handle(cid, "tem desconto agora?")
+    assert r.reply.startswith("Pronto, acordo confirmado!") and "1,23" not in r.reply
+    assert r.phase == Phase.AGREEMENT_CLOSED
+    assert not [u for u in store.usage if u.trace_id == r.trace_id and u.component != "negotiator"]
 
 
 async def test_pipeline_mode_keeps_the_interpreter_and_writer(settings):

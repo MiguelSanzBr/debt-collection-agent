@@ -44,9 +44,11 @@ SAFE_REPLY = (
 )
 REDACTED = "[dados de identificação omitidos]"
 CONVERSING = frozenset({Phase.IDENTIFICATION, Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION})
+# after the agreement the assistant keeps answering about it; the engine decides nothing more
+TALKING = CONVERSING | {Phase.AGREEMENT_CLOSED}
 CONVERSE = {"action": "converse", "rule_ids": [], "explanation": "conversa sem decisão do motor"}
 CLOSED_REPLY = "Esta conversa foi encerrada. Se precisar de algo mais, entre em contato conosco."
-CLOSED_REPLIES = {  # after the end, a fixed reply that fits how it ended (no LLM)
+CLOSED_REPLIES = {  # after the end, a fixed reply that fits how it ended (pipeline: no LLM)
     Phase.HUMAN_HANDOFF: "Sua conversa está com a nossa equipe, e em breve você recebe um retorno "
     "por aqui.",
     Phase.AGREEMENT_CLOSED: "Seu acordo já está fechado. Se precisar de algo mais, entre em "
@@ -228,7 +230,8 @@ class TurnService:
         trace_id = secrets.token_hex(16)
         now, rt, settings = self.clock.now(), self.runtime, self.settings
         stored = text if identity_verified(conv) else REDACTED  # R9
-        if conv.phase in TERMINAL:  # no LLM; kept so a human sees it (an opt-out, say)
+        if conv.phase in TERMINAL and not await self._talks_after_close(store, conv):
+            # no LLM; kept so a human sees it (an opt-out, say)
             await store.add_message(
                 Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None)
             )
@@ -256,7 +259,7 @@ class TurnService:
             decision = _r25("limite de turnos por conversa atingido", conv.phase)
         elif spent >= cap:
             decision = _r25("limite de custo por conversa atingido", conv.phase)
-        elif settings.negotiation_mode == "agent" and conv.phase in CONVERSING:
+        elif settings.negotiation_mode == "agent" and conv.phase in TALKING:
             return await self._negotiate(store, conv, debtor, text, stored, trace_id, history)
         else:
             try:
@@ -388,8 +391,21 @@ class TurnService:
         await store.save_conversation(conv)
         return TurnResult(conv.id, reply, conv.phase, trace_id, decision)
 
+    async def _talks_after_close(self, store: Store, conv: Conversation) -> bool:
+        """A closed agreement still gets answers (agent mode), within the per-conversation caps."""
+        if self.settings.negotiation_mode != "agent" or conv.phase != Phase.AGREEMENT_CLOSED:
+            return False
+        rt = self.runtime
+        spent = sum(u.cost_micro_usd for u in await store.list_usage(conversation_id=conv.id))
+        cap = round(rt["max_cost_usd_per_conversation"] * 1_000_000)
+        return conv.turn < int(rt["max_turns_per_conversation"]) and spent < cap
+
     async def _on_table(self, store: Store, conv: Conversation) -> dict[str, str]:
-        """What the assistant may quote without a tool: the options and the open proposal."""
+        """What the assistant may quote without a tool: the options and the open proposal, or,
+        once closed, the agreement as the debtor was told it."""
+        if conv.phase == Phase.AGREEMENT_CLOSED:
+            rows = await store.list_decisions(conv.id)
+            return next((dict(d.facts) for d in reversed(rows) if d.action == "confirm"), {})
         facts = option_facts(conv.presented_options)
         if p := await store.open_proposal(conv.id):
             debts = await store.list_debts(conv.debtor_id)
@@ -430,12 +446,20 @@ class TurnService:
         before = replace(conv), replace(debtor)
         today = local_now(self.clock).date()
         context = await self._on_table(store, conv)
+        if conv.phase == Phase.AGREEMENT_CLOSED:  # kept for the team, as with the fixed reply
+            closed = {"phase": conv.phase.value}
+            await store.add_event(
+                AuditEvent(conv.id, trace_id, conv.turn, "message_after_close", closed, now)
+            )
         decisions: list[tuple[Decision, dict[str, str]]] = []
         broken: list[Exception] = []
 
         async def run_tool(
             signals: Signals, model: str = spec, note: str = "negociador"
         ) -> dict[str, Any]:
+            if conv.phase == Phase.AGREEMENT_CLOSED:
+                return {"encerrada": True, "aviso": "acordo já fechado; nada muda por aqui. "
+                        "Responda com o que está no `contexto`"}  # fmt: skip
             if conv.phase in TERMINAL:  # handed off or closed earlier in this turn
                 return {"encerrada": True, "aviso": "conversa encerrada; só se despeça"}
             open_proposal = await store.open_proposal(conv.id)
@@ -480,7 +504,11 @@ class TurnService:
                 decisions = [(decision, await apply(decision, ctx))]
         interp_sink: list[ModelMessage] = []
         reader = settings.model_interpreter
-        if not decisions and (written is None or check_reply(written, context, None)):
+        if (
+            not decisions
+            and conv.phase in CONVERSING  # after the agreement there is nothing to decide
+            and (written is None or check_reply(written, context, None))
+        ):
             # the assistant answered without asking the engine and the guardrail rejected it (a
             # weak model guessing): the engine reads the message itself, as in the pipeline
             try:
@@ -514,7 +542,10 @@ class TurnService:
             if written is not None and not violations:
                 reply = written
             else:
-                nothing = Action.ASK_IDENTITY if conv.phase == Phase.IDENTIFICATION else Action.INFO
+                nothing = {
+                    Phase.IDENTIFICATION: Action.ASK_IDENTITY,
+                    Phase.AGREEMENT_CLOSED: Action.CONFIRM,  # the agreement, as it was confirmed
+                }.get(conv.phase, Action.INFO)
                 fallback = last or (Decision(nothing, (), None, "", {}, context), {})
                 try:
                     reply = template_reply(*fallback)

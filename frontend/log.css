@@ -316,6 +316,8 @@
 
 .flow-node__dur {
   margin-left: auto;
+  min-width: 0;
+  overflow-wrap: anywhere; /* a decision's inputs are one long JSON line */
   font-family: var(--font-mono);
   font-size: 0.66rem;
   color: var(--text-muted);

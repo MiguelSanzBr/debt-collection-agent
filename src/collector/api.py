@@ -1,6 +1,6 @@
 import secrets
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any, Literal
@@ -46,9 +46,14 @@ def _c(request: Request) -> Container:
     return c
 
 
-async def _micro(c: Container, trace_id: str) -> int:
-    async with c.store_factory() as store:
-        return sum(u.cost_micro_usd for u in await store.list_usage(trace_id=trace_id))
+def _spent(usage: Iterable[Any]) -> dict[str, Any]:
+    """Cost and tokens of a turn; local models cost 0, so tokens are what measures them."""
+    usage = list(usage)
+    return {
+        "cost_usd": sum(u.cost_micro_usd for u in usage) / 1_000_000,
+        "input_tokens": sum(u.input_tokens for u in usage),
+        "output_tokens": sum(u.output_tokens for u in usage),
+    }
 
 
 async def _require(c: Container, conversation_id: str) -> None:
@@ -82,11 +87,13 @@ async def send_message(conversation_id: str, body: MessageBody, request: Request
     started = time.perf_counter()
     result = await c.turns.handle(conversation_id, body.text)
     latency_ms = int((time.perf_counter() - started) * 1000)
+    async with c.store_factory() as store:
+        usage = await store.list_usage(trace_id=result.trace_id)
     return {
         "reply": result.reply,
         "phase": result.phase.name,
         "trace_id": result.trace_id,
-        "cost_usd": await _micro(c, result.trace_id) / 1_000_000,
+        **_spent(usage),
         "latency_ms": latency_ms,
         "decision": result.decision,
     }
@@ -208,9 +215,9 @@ async def traces(request: Request, limit: int = 20) -> Any:
     async with c.store_factory() as store:
         events = await store.list_events()
         usage = await store.list_usage()
-    micro: dict[str, int] = {}
+    by_trace: dict[str, list[Any]] = {}
     for u in usage:
-        micro[u.trace_id] = micro.get(u.trace_id, 0) + u.cost_micro_usd
+        by_trace.setdefault(u.trace_id, []).append(u)
     phase: dict[str, str] = {}
     rows = []
     for e in events:
@@ -220,7 +227,7 @@ async def traces(request: Request, limit: int = 20) -> Any:
             rows.append({
                 "trace_id": e.trace_id, "conversation_id": e.conversation_id, "turn": e.turn,
                 "phase": phase.get(e.conversation_id, ""),
-                "cost_usd": micro.get(e.trace_id, 0) / 1_000_000,
+                **_spent(by_trace.get(e.trace_id, [])),
                 "latency_ms": e.payload["latency_ms"], "created_at": e.created_at,
             })  # fmt: skip
     return rows[::-1][: max(limit, 0)]  # shortcut: lê todos os eventos, paginar no banco se crescer

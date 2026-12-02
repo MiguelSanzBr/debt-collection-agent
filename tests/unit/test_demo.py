@@ -36,6 +36,9 @@ async def test_demo_closes_agreement_for_d1(settings):
     assert "confirm" in [r.decision["action"] for r in replies]
     assert replies[-1].phase == Phase.AGREEMENT_CLOSED
     assert len(store.agreements) == 1
+    after = await service.handle(cid, "foi certo?")  # still answers, with the agreement itself
+    assert after.reply.startswith("Pronto, acordo confirmado!") and "Pix" in after.reply
+    assert after.phase == Phase.AGREEMENT_CLOSED
 
 
 async def test_demo_out_of_script_is_honest(settings):

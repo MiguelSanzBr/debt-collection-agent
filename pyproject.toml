@@ -8,6 +8,8 @@ authors = [
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "aiosqlite>=0.22.1",
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
     "fastapi>=0.165.0",
     "pydantic-ai-slim[anthropic,google,openai]>=2.77.0",
     "pydantic-settings>=2.16.3",
@@ -38,7 +40,10 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-m 'not live'"
-markers = ["live: usa LLM real (rede e custo)"]
+markers = [
+    "live: usa LLM real (rede e custo)",
+    "postgres: exige TEST_POSTGRES_URL (Postgres real)",
+]
 
 [tool.coverage.run]
 branch = true

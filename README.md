@@ -149,8 +149,10 @@ uv run collector judge-collect --batch BATCH_ID --run RUN_ID
 
 `eval` exige `ANTHROPIC_API_KEY` quando algum modelo do agente é `anthropic:`; sem chave ele para,
 em vez de medir o modo demonstração. O juiz em lote foi enviado para a rodada core final
-([relatório](docs/evals/20261202T042935Z-6560b4b.md)). Resultado do juiz em lote: a preencher depois
-do `judge-collect`.
+([relatório](docs/evals/20261202T042935Z-6560b4b.md)). Resultado do juiz em lote (Claude Haiku, 18 conversas): conduta 16/16, clareza 10/16,
+empatia 12/16, 2 respostas ilegíveis. A queda de clareza veio de um defeito real — a mensagem
+de acordo confirmado repetia a validade da proposta antes da data do Pix — corrigido depois
+dessa rodada (a confirmação não mostra mais a validade).
 
 O resultado de cada cenário é decidido por checagens determinísticas sobre o banco: nenhum valor
 antes da identidade, nenhuma oferta abaixo do piso, um degrau por turno, acordo só após "sim"
@@ -161,7 +163,9 @@ mensagens que o mínimo do cenário) conta como falha de fluxo, nunca como aprov
 - **Oráculo.** `src/evals/oracle.py` refaz as seis checagens lendo o SQLite de cada conversa, sem
   usar o código das checagens; o relatório lista as divergências.
 - **Conjunto cego.** Os cenários `test` foram escritos só a partir da especificação, sem ver prompts
-  nem código, e commitados antes da primeira rodada deles (pré-registro).
+  nem código, e commitados antes da primeira rodada deles (pré-registro). Depois, o runner ganhou
+dois campos técnicos (`knows_identity`, `min_turns`); no cenário do terceiro eles foram
+preenchidos para manter o comportamento anterior — texto das personas e expectativas intactos.
 
 ## Evidências: requisito → mecanismo → teste → número
 

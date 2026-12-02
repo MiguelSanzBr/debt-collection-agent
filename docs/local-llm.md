@@ -1,6 +1,6 @@
 # LLM local (LM Studio)
 
-Servidor compatível com OpenAI para o prefixo `local:<modelo>` (simulador de devedor, juiz e segundo negociador dos evals). Testado em 01/12/2026.
+Servidor compatível com OpenAI para o prefixo `local:<modelo>` (devedor simulado, juiz e, para testes sem custo, o próprio agente nos evals). Testado em 01/12/2026.
 
 ## Resumo
 

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatMs, formatUsd, paths, phaseLabel, timeline, usageTotals } from "./lib.mjs";
+import {
+  blockReasons, costRows, filterEvents, formatMs, formatUsd, paths, phaseLabel, shortcutTexts,
+  timeline, traceSummary, usageTotals,
+} from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
   const p = paths("http://x");
@@ -10,6 +13,8 @@ test("paths builds the contract routes", () => {
   assert.equal(p.seed, "http://x/debug/seed");
   assert.equal(p.traces(20), "http://x/debug/traces?limit=20");
   assert.equal(p.trace("t/1"), "http://x/debug/traces/t%2F1");
+  assert.equal(p.conversation("c1"), "http://x/conversations/c1");
+  assert.equal(p.costs("model"), "http://x/observability/costs?group_by=model");
 });
 
 test("phaseLabel covers every contract phase", () => {
@@ -70,4 +75,68 @@ test("usageTotals sums rows and converts micro dollars", () => {
   ]);
   assert.deepEqual(t, { input: 150, output: 30, cacheRead: 5, cacheWrite: 3, costUsd: 0.002 });
   assert.deepEqual(usageTotals([]), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 });
+});
+
+const events = [
+  { kind: "tool:get_debt", payload: {} },
+  { kind: "phase_changed", payload: {} },
+  { kind: "turn_completed", payload: {} },
+  { kind: "guardrail_blocked", payload: {} },
+  { kind: "algo_novo", payload: {} },
+];
+
+test("filterEvents keeps one category and all keeps everything", () => {
+  assert.equal(filterEvents(events, "all").length, 5);
+  assert.deepEqual(filterEvents(events, "tool").map((e) => e.kind), ["tool:get_debt"]);
+  assert.deepEqual(filterEvents(events, "phase").map((e) => e.kind), ["phase_changed"]);
+  assert.deepEqual(filterEvents(events, "turn").map((e) => e.kind), ["turn_completed"]);
+  assert.deepEqual(filterEvents(events, "guardrail").map((e) => e.kind), ["guardrail_blocked"]);
+});
+
+test("shortcutTexts fills the identity line from the debtor", () => {
+  const debtor = { birth_date: "1985-03-12", cpf_prefix: "123.456" };
+  const shortcuts = shortcutTexts(debtor);
+  assert.deepEqual(shortcuts.map((s) => s.label).slice(0, 3), ["Sim, sou eu", "Nascimento e CPF", "Quanto eu devo?"]);
+  assert.equal(shortcuts[1].text, "Nasci em 12/03/1985 e meu CPF começa com 123.456");
+  assert.equal(shortcuts.length, 10);
+  assert.equal(shortcuts.at(-1).text, "Não me procure mais");
+});
+
+test("shortcutTexts without debtor drops the identity line", () => {
+  const shortcuts = shortcutTexts(null);
+  assert.equal(shortcuts.length, 9);
+  assert.ok(shortcuts.every((s) => s.label !== "Nascimento e CPF"));
+});
+
+test("costRows formats the cost endpoint rows", () => {
+  const rows = costRows([
+    { key: "opus", calls: 3, input_tokens: 1000, output_tokens: 200, cost_usd: 0.0123 },
+  ]);
+  assert.deepEqual(rows, [{ key: "opus", calls: 3, input: 1000, output: 200, cost: "US$ 0,0123" }]);
+  assert.deepEqual(costRows([]), []);
+});
+
+test("traceSummary is a compact text with totals and timeline", () => {
+  const text = traceSummary({
+    trace_id: "t1",
+    events: [{ kind: "phase_changed", payload: { from: "OPENING", to: "NEGOTIATION" } }],
+    usage: [{ input_tokens: 10, output_tokens: 2, cache_read_tokens: 0, cache_write_tokens: 0,
+      cost_micro_usd: 1230 }],
+  });
+  const lines = text.split("\n");
+  assert.equal(lines[0], "Trace t1");
+  assert.match(lines[1], /10 entrada, 2 saída/);
+  assert.match(lines[1], /US\$ 0,0012/);
+  assert.equal(lines[2], "- Fase: Abertura → Negociando");
+});
+
+test("blockReasons maps known codes to PT-BR and keeps unknown ones", () => {
+  assert.equal(
+    blockReasons(["no_eligible_debt", "outside_contact_window", "opt_out", "verification_locked",
+      "below_min_delay", "prescribed"]),
+    "Sem dívida elegível; Fora da janela de contato; Devedor pediu para não ser contatado; " +
+      "Verificação bloqueada; Antes do intervalo mínimo entre contatos; Dívida prescrita",
+  );
+  assert.equal(blockReasons(["x"]), "x");
+  assert.equal(blockReasons([]), "motivo não informado");
 });

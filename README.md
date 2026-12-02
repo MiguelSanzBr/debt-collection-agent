@@ -93,8 +93,8 @@ identidade e confirmação não falharam. Lendo as 1.738 mensagens, porém, o re
 de pagamento (dados bancários, cartão, boleto, link) em 69 de 240 conversas e afirmava "acordo
 confirmado" antes do "sim" em 5. O redator Claude das rodadas oficiais não fez isso. Como a
 garantia não deve depender do LLM (D1), o guardrail passou a recusar canal, link, data e afirmação
-de acordo sem origem nos fatos. Nas 220 conversas seguintes, incluindo um lote novo que força
-exatamente isso, houve 0 casos. Nas 257 mensagens do
+de acordo sem origem nos fatos. Depois das duas correções, nas 180 conversas seguintes (incluindo
+um lote novo que força exatamente isso), houve 0 casos. Nas 257 mensagens do
 Claude das rodadas oficiais, as expressões novas só aparecem no CNPJ do credor e nas datas da
 proposta, que estão nos fatos. Por isso os números acima continuam valendo (varredura do texto;
 os fatos de cada turno não ficam na evidência)

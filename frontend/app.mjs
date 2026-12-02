@@ -1,6 +1,6 @@
 import {
-  OPENING_WHY, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs, formatUsd, isDebtor,
-  paths, phaseLabel, shortcutTexts, timeline, totalsText, usageTotals,
+  OPENING_WHY, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, isDebtor,
+  paths, phaseLabel, shortcutTexts, timeline, totalsText, turnMeta, usageTotals,
 } from "./lib.mjs";
 
 const api = paths(window.location.origin);
@@ -165,7 +165,7 @@ async function sendMessage(text) {
   try {
     const data = await request(api.messages(state.current.id), "POST", { text });
     typing.remove();
-    const meta = `${formatUsd(data.cost_usd)} · ${formatMs(data.latency_ms)}`;
+    const meta = turnMeta(data);
     addBubble("agent", data.reply, meta, data.decision ? decisionText(data.decision) : "");
     setPhase(data.phase);
     await showTrace(data.trace_id);

@@ -53,6 +53,17 @@ export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;
 export const formatMs = (ms) =>
   ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
+const count = (n) => n.toLocaleString("pt-BR");
+
+// Local models cost US$ 0: tokens are what measures them, so they always show; cost only if paid.
+export function turnMeta({ cost_usd: cost = 0, input_tokens: input = 0, output_tokens: output = 0,
+  latency_ms: ms }) {
+  const tokens = input + output
+    ? `${count(input + output)} tokens (${count(input)} entrada, ${count(output)} saída)`
+    : "0 tokens";
+  return [tokens, ...(cost > 0 ? [formatUsd(cost)] : []), formatMs(ms)].join(" · ");
+}
+
 const ACTIONS = {
   ask_identity: "Pedir identificação", identity_failed: "Identidade não confirmada",
   identity_locked: "Identidade bloqueada", close_third_party: "Encerrar com terceiro",

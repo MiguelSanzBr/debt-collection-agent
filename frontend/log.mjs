@@ -1,4 +1,4 @@
-import { formatMs, formatUsd, paths, phaseLabel, timeline, traceSummary } from "./lib.mjs";
+import { paths, phaseLabel, timeline, traceSummary, turnMeta } from "./lib.mjs";
 
 const api = paths(window.location.origin);
 const $ = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@ function renderList() {
     top.append(make("span", "flow-trace-item__path", `${t.conversation_id} · turno ${t.turn}`),
       make("span", "badge badge--phase1", phaseLabel(t.phase)));
     const meta = make("span", "flow-trace-item__meta");
-    meta.append(make("span", "", formatUsd(t.cost_usd)), make("span", "", formatMs(t.latency_ms)),
+    meta.append(make("span", "", turnMeta(t)),
       make("span", "", new Date(t.created_at).toLocaleTimeString("pt-BR")));
     button.append(top, meta);
     button.addEventListener("click", () => select(t.trace_id));

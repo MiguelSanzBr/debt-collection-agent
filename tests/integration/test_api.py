@@ -97,9 +97,13 @@ async def test_open_and_message_return_phase_and_trace(client) -> None:
     assert set(opened) == {"conversation_id", "reply", "phase", "trace_id"}
     assert opened["phase"] == "IDENTIFICATION" and opened["trace_id"]
     data = await say(client, opened["conversation_id"], "12/03/1985 e 012")
-    assert set(data) == {"reply", "phase", "trace_id", "cost_usd", "latency_ms", "decision"}
+    assert set(data) == {
+        "reply", "phase", "trace_id", "cost_usd", "input_tokens", "output_tokens", "latency_ms",
+        "decision",
+    }  # fmt: skip
     assert data["phase"] == "NEGOTIATION"
     assert isinstance(data["cost_usd"], float) and data["latency_ms"] >= 0
+    assert data["input_tokens"] > 0 and data["output_tokens"] > 0  # local models cost 0
     assert set(data["decision"]) == {"action", "rule_ids", "explanation"}
 
 
@@ -207,6 +211,8 @@ async def test_debug_trace_returns_events_and_usage(sandbox) -> None:
     assert listed[0]["trace_id"] == data["trace_id"]  # most recent first
     assert listed[0]["phase"] == "NEGOTIATION" and listed[0]["turn"] == 1
     assert listed[0]["cost_usd"] == data["cost_usd"] and listed[0]["latency_ms"] >= 0
+    assert listed[0]["input_tokens"] == data["input_tokens"]
+    assert listed[0]["output_tokens"] == data["output_tokens"]
     assert (await sandbox.get("/debug/traces/nope")).status_code == 404
 
 

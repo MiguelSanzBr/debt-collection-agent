@@ -51,7 +51,8 @@ async def test_no_content_in_spans_by_default(settings, exporter):
     spans = exporter.get_finished_spans()
     assert len(spans) > 1  # the agent runs were instrumented too
     dump = json.dumps([dict(s.attributes) for s in spans], default=str)
-    assert "12/03/1985" not in dump and "012" not in dump.replace("0123", "")
+    # "012" alone collides with hex ids by chance; use markers that cannot
+    assert "12/03/1985" not in dump and "e 012" not in dump and "CPF 012" not in dump
 
 
 def test_no_endpoint_means_no_provider(monkeypatch):

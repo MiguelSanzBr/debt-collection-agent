@@ -4,7 +4,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import structlog
 
-# Tabela conferida em 2026-12-01; página oficial: https://platform.claude.com/docs/en/about-claude/pricing
+# Valores provisórios: conferir na página oficial de preços
+# https://platform.claude.com/docs/en/about-claude/pricing
 PRICE_VERSION = "2026-12-01"
 
 log = structlog.get_logger(__name__)

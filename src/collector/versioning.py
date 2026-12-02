@@ -51,7 +51,14 @@ def main(argv: list[str]) -> int:
         if not LOCK.exists():
             print(f"{LOCK} não existe; rode: python -m collector.versioning lock", file=sys.stderr)
             return 2
-        bad = check_lock(ROOTS, LOCK)
+        try:
+            bad = check_lock(ROOTS, LOCK)
+        except (json.JSONDecodeError, AttributeError):
+            print(
+                f"{LOCK} corrompido; regenere com: python -m collector.versioning lock",
+                file=sys.stderr,
+            )
+            return 2
         for name in bad:
             print(f"publicado foi alterado ou removido: {name}", file=sys.stderr)
         return 1 if bad else 0

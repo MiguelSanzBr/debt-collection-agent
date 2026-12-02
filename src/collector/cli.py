@@ -239,6 +239,7 @@ def judge_batch(
     ),
 ) -> None:
     """Envia as conversas de uma execução ao juiz pela API de batch."""
+    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     results = json.loads(_run_json(run).read_text(encoding="utf-8"))["results"]
     rows = [
         {"id": c, "transcript": r["transcript"]}
@@ -254,6 +255,7 @@ def judge_collect(
     run: str = typer.Option(..., "--run", help="Id da execução de eval."),
 ) -> None:
     """Grava no relatório da execução os vereditos do batch, se já terminou."""
+    os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     out = collect(_batch_client(), batch)
     if out is None:
         typer.echo("Batch ainda processando.")

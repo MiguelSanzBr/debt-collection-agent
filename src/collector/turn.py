@@ -43,7 +43,7 @@ SAFE_REPLY = (
     "Desculpe, tive um problema para montar a resposta. Vou te passar para uma pessoa da equipe."
 )
 REDACTED = "[dados de identificação omitidos]"
-NEGOTIATING = frozenset({Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION})
+CONVERSING = frozenset({Phase.IDENTIFICATION, Phase.NEGOTIATION, Phase.AWAITING_CONFIRMATION})
 CONVERSE = {"action": "converse", "rule_ids": [], "explanation": "conversa sem decisão do motor"}
 CLOSED_REPLY = "Esta conversa foi encerrada. Se precisar de algo mais, entre em contato conosco."
 CLOSED_REPLIES = {  # after the end, a fixed reply that fits how it ended (no LLM)
@@ -256,7 +256,7 @@ class TurnService:
             decision = _r25("limite de turnos por conversa atingido", conv.phase)
         elif spent >= cap:
             decision = _r25("limite de custo por conversa atingido", conv.phase)
-        elif settings.negotiation_mode == "agent" and conv.phase in NEGOTIATING:
+        elif settings.negotiation_mode == "agent" and conv.phase in CONVERSING:
             return await self._negotiate(store, conv, debtor, text, stored, trace_id, history)
         else:
             try:
@@ -433,7 +433,9 @@ class TurnService:
         decisions: list[tuple[Decision, dict[str, str]]] = []
         broken: list[Exception] = []
 
-        async def run_tool(signals: Signals) -> dict[str, Any]:
+        async def run_tool(
+            signals: Signals, model: str = spec, note: str = "negociador"
+        ) -> dict[str, Any]:
             if conv.phase in TERMINAL:  # handed off or closed earlier in this turn
                 return {"encerrada": True, "aviso": "conversa encerrada; só se despeça"}
             open_proposal = await store.open_proposal(conv.id)
@@ -442,7 +444,7 @@ class TurnService:
             decision = decide(state, signals, self.policy, now)
             ctx = TurnContext(
                 store, self.clock, self.payment, self.policy, conv, debtor, open_proposal,
-                trace_id, prompt_id, signals, spec, "negociador",
+                trace_id, prompt_id, signals, model, note,
             )  # fmt: skip
             try:
                 extra = await apply(decision, ctx)
@@ -463,7 +465,7 @@ class TurnService:
                     history_budget_tokens=rt.get("history_budget_tokens", HISTORY_BUDGET_TOKENS),
                     model=self.models.get("negotiator"), sink=sink,
                 )  # fmt: skip
-            written = result.text
+            written = result.text.replace("**", "")  # plain text: WhatsApp-style, no markdown
         except Exception as exc:  # noqa: BLE001 - see below: R25 or the engine's own text
             if broken or not decisions:  # a failed decision, or nothing decided: hand off
                 log.exception("negotiation_failed", trace_id=trace_id, conversation_id=conv.id)
@@ -476,6 +478,26 @@ class TurnService:
                     Signals(intent=Intent.OTHER), spec, decision.explanation,
                 )  # fmt: skip
                 decisions = [(decision, await apply(decision, ctx))]
+        interp_sink: list[ModelMessage] = []
+        reader = settings.model_interpreter
+        if not decisions and (written is None or check_reply(written, context, None)):
+            # the assistant answered without asking the engine and the guardrail rejected it (a
+            # weak model guessing): the engine reads the message itself, as in the pipeline
+            try:
+                async with asyncio.timeout(rt["turn_timeout_s"]):
+                    read = await interpret(
+                        text, conv.phase, await self._context(store, conv), settings,
+                        prompt_root=self.prompt_root, model=self.models.get("interpreter"),
+                        sink=interp_sink,
+                    )  # fmt: skip
+                reader = read.model_spec
+                await run_tool(read.signals, read.model_spec, "intérprete: resposta sem o motor")
+            except Exception:  # noqa: BLE001 - the context's template still answers
+                log.warning("engine_read_failed", trace_id=trace_id, conversation_id=conv.id)
+                if broken:  # apply failed half-way: drop it, as a failed decision does
+                    await store.rollback()
+                    conv, debtor = replace(before[0]), replace(before[1])
+                decisions = []
         await store.add_message(Message(conv.id, conv.turn, "debtor", stored, trace_id, now, None))
 
         facts = dict(context)
@@ -492,7 +514,8 @@ class TurnService:
             if written is not None and not violations:
                 reply = written
             else:
-                fallback = last or (Decision(Action.INFO, (), None, "", {}, context), {})
+                nothing = Action.ASK_IDENTITY if conv.phase == Phase.IDENTIFICATION else Action.INFO
+                fallback = last or (Decision(nothing, (), None, "", {}, context), {})
                 try:
                     reply = template_reply(*fallback)
                     bad = check_reply(reply, facts, fallback[0].action)
@@ -502,7 +525,8 @@ class TurnService:
                     reply = SAFE_REPLY
                 violations += bad
         rows = self._usage(sink, trace_id, conv, now, "negotiator", spec, prompt_id)
-        handoff = any(d.action in (Action.HANDOFF, Action.COUNTEROFFER) for d, _ in decisions)
+        rows += self._usage(interp_sink, trace_id, conv, now, "interpreter", reader, self._ids()[0])
+        handoff = any(d.action == Action.HANDOFF for d, _ in decisions)
         return await self._finish(
             store, conv, trace_id, started, reply, violations, rows,
             _summary(last[0]) if last else CONVERSE, handoff=handoff,

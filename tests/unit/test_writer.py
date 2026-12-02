@@ -240,3 +240,12 @@ def test_template_offers_a_short_total_as_the_down_payment():
     assert text.startswith(
         "Por R$ 500,00 no total não consigo fechar, mas dá para usar esse valor como entrada"
     )
+
+
+def test_template_does_not_claim_an_entrada_below_the_minimum():
+    facts = {
+        "option:inst:0:6": "entrada de R$ 109,57 + 6x de R$ 164,34",
+        "debtor_down_payment": "R$ 50,00",
+    }
+    text = template_reply(_decision(Action.PRESENT_OPTIONS, facts), {})
+    assert text.startswith("Com entrada de R$ 50,00 não consigo fechar, mas você pode parcelar")

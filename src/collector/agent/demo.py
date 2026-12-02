@@ -110,6 +110,12 @@ def _signals(text: str, phase: str | None = None) -> dict[str, Any]:
 def _tool_call(signals: dict[str, Any], phase: str) -> tuple[str, dict[str, Any]]:
     """The negotiator's tool for what the keyword reader understood."""
     intent = signals["intent"]
+    if intent == "provide_identity":
+        identity = {
+            "data_nascimento": signals.get("birth_date"),
+            "cpf_inicio": signals.get("cpf_prefix"),
+        }
+        return "confirmar_identidade", {k: v for k, v in identity.items() if v is not None}
     plan = {
         "entrada": signals.get("down_payment"),
         "valor_mensal": signals.get("monthly_amount"),

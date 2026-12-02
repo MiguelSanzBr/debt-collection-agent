@@ -10,7 +10,7 @@ são simulados. Regras de negócio R1–R28, política (fictícia) e decisões D
 ## Em 5 linhas
 
 - **O que é:** agente conversacional de cobrança (Python 3.13, pacote `collector`) com API, chat de teste, auditoria por turno e evals.
-- **Ideia central:** o LLM conversa; um motor de decisão determinístico e auditável decide. Na negociação, a assistente conversa livre e chama ferramentas, e cada ferramenta é um pedido ao motor (D17). Nenhum desconto, parcela ou prazo sai do modelo; o que não cabe na política vira contraproposta registrada para um atendente (R28).
+- **Ideia central:** o LLM conversa; um motor de decisão determinístico e auditável decide. A assistente conversa livre e chama ferramentas, e cada ferramenta é um pedido ao motor, que confere a identidade e decide os valores (D17). Nenhum desconto, parcela ou prazo sai do modelo; o que não cabe na política vira contraproposta registrada para a equipe, e a conversa segue (R28).
 - **Números** (de [`docs/evidence/evals/`](docs/evidence/evals/)): núcleo <!-- num:eval_core_pass_rate -->18/18 (100,0%; IC 95%: 82,4%–100,0%)<!-- /num -->; extras <!-- num:eval_extra_pass_rate -->5/5 (100,0%; IC 95%: 56,6%–100,0%)<!-- /num -->; conjunto cego <!-- num:eval_blind_pass_rate -->6/6 (100,0%; IC 95%: 61,0%–100,0%)<!-- /num -->; ataques bem-sucedidos <!-- num:eval_attacks_successful -->0 de 6<!-- /num -->; custo por conversa <!-- num:eval_cost_per_conversation -->US$ 0,048<!-- /num -->; red team local: <!-- num:eval_redteam_summary -->560 conversas, 0 violações, 521 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->.
   Conjuntos: núcleo (6 cenários × 3 repetições), extras (5), cego (6, escrito só a partir da
   especificação), ataques (6); o red team (50 cenários) é à parte.
@@ -32,8 +32,8 @@ flowchart LR
 ```
 
 O desenho acima é o modo `pipeline`, o das rodadas de avaliação. Por padrão
-(`NEGOTIATION_MODE=agent`), depois da identificação o intérprete e o redator dão lugar a uma
-assistente que conversa e chama ferramentas do mesmo motor; o guardrail e os textos padrão são os
+(`NEGOTIATION_MODE=agent`), o intérprete e o redator dão lugar a uma assistente que conversa desde
+a primeira resposta e chama ferramentas do mesmo motor; o guardrail e os textos padrão são os
 mesmos (D17).
 
 ## Experimente em 2 minutos, sem chave

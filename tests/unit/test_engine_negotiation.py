@@ -751,11 +751,8 @@ def test_r28_counteroffer_that_fits_is_offered_now():
 def test_r28_counteroffer_outside_the_policy_is_saved_for_a_person(fields, saved):
     for state in (NEG, AWAIT):
         d = run(Intent.COUNTEROFFER, state, reason="paga 700 à vista hoje", **fields)
-        assert (d.action, d.rule_ids, d.trigger) == (
-            Action.COUNTEROFFER,
-            ("R28",),
-            Trigger.HUMAN_REQUESTED,
-        )
+        # saved for the team; the conversation stays open with the assistant
+        assert (d.action, d.rule_ids, d.trigger) == (Action.COUNTEROFFER, ("R28",), None)
         assert saved.items() <= d.facts.items()
         assert d.facts["counteroffer"] == "paga 700 à vista hoje"
         assert not d.options and d.proposal_option is None  # nothing priced from the debtor
@@ -770,7 +767,7 @@ def test_r28_a_total_below_the_price_is_first_offered_as_the_down_payment():
     # the debtor insists on R$ 500 in total after seeing that: saved for a person
     state = replace(NEG, presented_options=d.options)
     d = run(Intent.COUNTEROFFER, state, counteroffer_total=Decimal("500"), reason="só 500")
-    assert (d.action, d.trigger) == (Action.COUNTEROFFER, Trigger.HUMAN_REQUESTED)
+    assert (d.action, d.trigger) == (Action.COUNTEROFFER, None)
     assert d.facts["counteroffer_total"] == "R$ 500,00"
 
 
@@ -788,3 +785,13 @@ def test_r28_a_monthly_amount_below_the_minimum_first_gets_the_closest_plan():
     d = run(Intent.COUNTEROFFER, state, monthly_amount=Decimal("10"), reason="só 10 por mês")
     assert d.action == Action.COUNTEROFFER
     assert d.facts["counteroffer_monthly_amount"] == "R$ 10,00"
+
+
+def test_r28_a_total_with_monthly_terms_is_the_down_payment():
+    # "posso pagar 500 e parcelar o resto em parcela de 50": 500 is the entrada, not the price
+    d = run(
+        Intent.COUNTEROFFER, counteroffer_total=Decimal("500"), monthly_amount=Decimal("50"),
+        reason="500 e parcelas de 50",
+    )  # fmt: skip
+    assert d.action == Action.PRESENT_OPTIONS
+    assert d.options and all(o.down_payment == Money.of("500") for o in d.options)

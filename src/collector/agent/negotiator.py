@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic_ai import Agent, RunContext, capture_run_messages
+from pydantic_ai import Agent, ModelRetry, RunContext, capture_run_messages
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.models import Model
 from pydantic_ai.usage import UsageLimits
@@ -51,6 +51,21 @@ def build_agent(model: Model | str, instructions: str, settings: Any) -> Agent[D
     )  # fmt: skip
 
     @agent.tool
+    async def confirmar_identidade(
+        ctx: RunContext[Deps], data_nascimento: str | None = None, cpf_inicio: str | None = None
+    ) -> dict[str, Any]:
+        """A pessoa informou dados de identidade (mesmo parciais, em qualquer formato). Passe
+        como ela escreveu; o sistema confere e diz o que falta."""
+        return await _call(
+            ctx, Intent.PROVIDE_IDENTITY, birth_date=data_nascimento, cpf_prefix=cpf_inicio
+        )
+
+    @agent.tool
+    async def nao_sou_o_titular(ctx: RunContext[Deps]) -> dict[str, Any]:
+        """Quem responde não é a pessoa procurada (parente, número errado)."""
+        return await _call(ctx, Intent.THIRD_PARTY)
+
+    @agent.tool
     async def ver_opcoes(
         ctx: RunContext[Deps],
         forma: Literal["a_vista", "parcelado"] | None = None,
@@ -88,6 +103,11 @@ def build_agent(model: Model | str, instructions: str, settings: Any) -> Agent[D
         """A pessoa propõe condições próprias (um total, uma parcela, um prazo). Se couberem na
         política, devolve as condições; senão, registra a proposta para a equipe responder.
         `resumo`: a proposta em uma frase, nas palavras da pessoa."""
+        if (entrada, valor_mensal, parcelas, valor_total) == (None, None, None, None):
+            raise ModelRetry(  # the engine needs the numbers to check the proposal
+                "Passe os números da proposta, como a pessoa disse: entrada, valor_mensal, "
+                "parcelas ou valor_total."
+            )
         return await _call(
             ctx, Intent.COUNTEROFFER, reason=resumo, down_payment=entrada,
             monthly_amount=valor_mensal, installments=parcelas, counteroffer_total=valor_total,

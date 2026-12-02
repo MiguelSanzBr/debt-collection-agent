@@ -44,7 +44,7 @@ from collector.domain.signals import Intent, Signals
 #                   IDENTITY_LOCKED lock_hours
 #   COUNTEROFFER    counteroffer (the debtor's terms in words), counteroffer_down_payment,
 #                   counteroffer_monthly_amount, counteroffer_installments, counteroffer_total
-#                   (each when said); goes to a person (R28)
+#                   (each when said); saved for the team, the conversation goes on (R28)
 #   CLOSE_THIRD_PARTY, OPT_OUT, HANDOFF: no facts
 # Decision.present is True only for PRESENT_OFFER, PRESENT_OPTIONS and FLOOR_REACHED: only then
 # the caller stores `options` as the presented options.
@@ -689,6 +689,14 @@ def _info(state: EngineState, signals: Signals) -> Decision:
 
 def _counteroffer(state: EngineState, signals: Signals, policy: Policy, expired: bool) -> Decision:
     # R28: terms that fit the policy are offered at once; the rest is saved for a person
+    if (
+        signals.counteroffer_total is not None
+        and signals.down_payment is None
+        and (signals.monthly_amount is not None or signals.installments is not None)
+    ):  # "pago 500 e o resto em parcelas de 50": the 500 is the entrada, not the price
+        signals = signals.model_copy(
+            update={"down_payment": signals.counteroffer_total, "counteroffer_total": None}
+        )
     terms = (signals.down_payment, signals.monthly_amount, signals.installments)
     total = signals.counteroffer_total
     if total is None and terms != (None, None, None):
@@ -732,10 +740,9 @@ def _counteroffer(state: EngineState, signals: Signals, policy: Policy, expired:
     return _decision(
         Action.COUNTEROFFER,
         "R28",
-        "proposta do devedor fora da política; registra para o retorno de um atendente",
+        "proposta do devedor fora da política; registra para a equipe e segue a conversa",
         state,
         signals,
-        trigger=Trigger.HUMAN_REQUESTED,
         facts=facts,
     )
 

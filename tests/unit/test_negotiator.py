@@ -15,7 +15,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from collector.domain.phases import Phase
 from collector.settings import Settings
-from collector.turn import SAFE_REPLY, TurnResult
+from collector.turn import REDACTED, SAFE_REPLY, TurnResult
 from tests.unit.test_turn import IDENTITY, interpreter, make, opened, writer
 
 
@@ -55,11 +55,25 @@ def first_option(returns: list[dict]) -> str:
     return next(v for k, v in facts.items() if k.startswith("option:"))
 
 
-async def identified(settings, negotiator):
-    models = {"interpreter": interpreter(IDENTITY), "writer": writer(), "negotiator": negotiator}
-    service, store = await make(settings, models)
+IDENTIFY = {"data_nascimento": "12/03/1985", "cpf_inicio": "012"}
+
+
+def after_identity(then: FunctionModel) -> FunctionModel:
+    """The identity turn (a tool call, then a text the guardrail rejects: the engine's offer),
+    then `then`."""
+    first = agent([("confirmar_identidade", IDENTIFY)], lambda rs: "Pronto!")
+    calls = iter(range(1_000))
+
+    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return (first if next(calls) < 2 else then).function(messages, info)  # type: ignore[misc]
+
+    return FunctionModel(fn)
+
+
+async def identified(settings, negotiator, **models):
+    service, store = await make(settings, {"negotiator": after_identity(negotiator), **models})
     cid = await opened(service)
-    r = await service.handle(cid, "12/03/1985 e 012")  # identification stays deterministic
+    r = await service.handle(cid, "12/03/1985 e 012")
     assert r.decision["action"] == "present_offer" and r.phase == Phase.NEGOTIATION
     return service, store, cid
 
@@ -99,21 +113,21 @@ async def test_small_talk_needs_no_tool_and_records_no_decision(settings):
     assert len(await store.list_decisions(cid)) == before
 
 
-async def test_counteroffer_outside_the_policy_is_saved_and_promised_a_reply(settings):
+async def test_counteroffer_outside_the_policy_is_saved_and_the_talk_goes_on(settings):
     negotiator = agent(
         [("salvar_contraproposta", {"resumo": "só em 60 vezes", "parcelas": "60"})],
         lambda rs: "Registrei sua proposta e em breve você recebe um retorno!",
-        lambda rs: "unused",
+        lambda rs: "Claro! Enquanto a equipe analisa, posso te mostrar outras condições?",
     )
     service, store, cid = await identified(settings, negotiator)
     r = await service.handle(cid, "só consigo em 60 vezes, nada além disso")
     assert (r.decision["action"], r.decision["rule_ids"]) == ("counteroffer", ["R28"])
-    assert r.phase == Phase.HUMAN_HANDOFF and "retorno" in r.reply
+    assert r.phase == Phase.NEGOTIATION and "retorno" in r.reply
     saved = (await store.list_decisions(cid))[-1].facts
     assert saved["counteroffer_installments"] == "60"
     assert saved["counteroffer"] == "só em 60 vezes"
-    after = await service.handle(cid, "e aí, alguma resposta?")  # no LLM after the handoff
-    assert after.reply.startswith("Sua conversa está com a nossa equipe, e em breve você recebe")
+    after = await service.handle(cid, "o que mais você pode fazer?")  # the assistant still talks
+    assert after.reply.startswith("Claro! Enquanto a equipe analisa")
 
 
 async def test_choosing_an_option_proposes_with_the_fixed_summary(settings):
@@ -141,7 +155,7 @@ async def test_confirming_needs_the_debtors_own_yes(settings):
 
 
 async def test_provider_failure_before_any_tool_hands_off_r25(settings):
-    def boom(messages, info):
+    def boom(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         raise RuntimeError("provedor fora do ar")
 
     service, store, cid = await identified(settings, FunctionModel(boom))
@@ -175,3 +189,98 @@ async def test_pipeline_mode_keeps_the_interpreter_and_writer(settings):
     assert r.decision["action"] == "present_options"
     rows = await store.list_usage(trace_id=r.trace_id)
     assert {u.component for u in rows} == {"interpreter", "writer"}
+
+
+# Identification with the assistant: it talks, the engine checks (R6, R7), nothing leaks.
+async def opened_with(settings, *steps):
+    service, store = await make(settings, {"negotiator": agent(*steps)})
+    return service, store, await opened(service)
+
+
+async def test_a_greeting_gets_a_conversational_identity_request(settings):
+    hello = (
+        "Oi! Tudo bem, e você? Para sua segurança, me confirma a data de nascimento e os 3 "
+        "primeiros dígitos do CPF?"
+    )
+    service, store, cid = await opened_with(settings, lambda rs: hello)
+    r = await service.handle(cid, "oi tudo bem?")
+    assert r.reply == hello and r.phase == Phase.IDENTIFICATION
+    assert r.decision["action"] == "converse"
+    assert store.messages[-2].content == REDACTED  # identification messages stay omitted (R9)
+
+
+async def test_identity_is_checked_by_the_engine_and_the_offer_comes_in_the_same_turn(settings):
+    def offer(rs: list[dict]) -> str:
+        f = rs[-1]["fatos"]
+        debt = next(v for k, v in f.items() if k.startswith("debt:"))
+        return f"Obrigada! Falo em nome de {f['creditor']}: {debt}. Dá para {first_option(rs)}."
+
+    service, store, cid = await opened_with(
+        settings, [("confirmar_identidade", {"data_nascimento": "12 de março de 1985",
+                                             "cpf_inicio": "012"})], offer,
+    )  # fmt: skip
+    r = await service.handle(cid, "nasci em 12 de março de 1985, cpf começa com 012")
+    assert r.decision["action"] == "present_offer" and r.phase == Phase.NEGOTIATION
+    assert r.reply.startswith("Obrigada! Falo em nome de Loja Exemplo")
+    (decision,) = await store.list_decisions(cid)
+    assert decision.signals["birth_date"] == "***" and decision.signals["cpf_prefix"] == "***"
+
+
+async def test_no_value_leaks_before_identity(settings):
+    service, store, cid = await opened_with(settings, lambda rs: "Sua dívida está em R$ 1.153,33.")
+    r = await service.handle(cid, "quanto eu devo?")
+    assert "1.153" not in r.reply and r.reply.startswith("Para continuar, preciso confirmar")
+    kinds = [e.kind for e in await store.list_events(trace_id=r.trace_id)]
+    assert "guardrail_blocked" in kinds
+
+
+async def test_wrong_identity_burns_an_attempt_through_the_tool(settings):
+    wrong = {"data_nascimento": "12/03/1985", "cpf_inicio": "999"}
+    service, store, cid = await opened_with(
+        settings, [("confirmar_identidade", wrong)], lambda rs: "Algum dado não confere?"
+    )
+    r = await service.handle(cid, "12/03/1985 e 999")
+    assert r.decision["action"] == "identity_failed" and r.phase == Phase.IDENTIFICATION
+    assert store.conversations[cid].verification_attempts == 1
+
+
+async def test_someone_else_answering_closes_the_conversation(settings):
+    service, store, cid = await opened_with(
+        settings, [("nao_sou_o_titular", {})], lambda rs: "Tudo bem, obrigada pelo aviso!"
+    )
+    r = await service.handle(cid, "não sou a Ana, sou a irmã dela")
+    assert r.decision["action"] == "close_third_party" and r.phase == Phase.CLOSED
+
+
+async def test_an_answer_that_skipped_the_engine_is_read_by_the_engine_itself(settings):
+    # a weak model answered "500 de entrada e parcelas de 50" with made-up numbers, no tool
+    guess = agent(lambda rs: "Claro, fica R$ 1,23 por mês!")
+    reads = interpreter({"intent": "prefer_installments", "down_payment": "500"})
+    service, store, cid = await identified(settings, guess, interpreter=reads)
+    r = await service.handle(cid, "posso pagar 500 e parcelar o resto?")
+    assert r.decision["action"] == "present_options" and "1,23" not in r.reply
+    assert "entrada de R$ 500,00" in r.reply
+    rows = await store.list_usage(trace_id=r.trace_id)
+    assert {u.component for u in rows} == {"negotiator", "interpreter"}
+
+
+async def test_markdown_bold_is_stripped_from_the_assistants_text(settings):
+    negotiator = agent(lambda rs: "Claro! Me conta **quanto** cabe no seu mês?")
+    service, store, cid = await identified(settings, negotiator)
+    r = await service.handle(cid, "não sei ainda")
+    assert r.reply == "Claro! Me conta quanto cabe no seu mês?"
+
+
+async def test_a_counteroffer_without_numbers_is_sent_back_for_them(settings):
+    negotiator = agent(
+        [("salvar_contraproposta", {"resumo": "500 e parcelas de 50"})],  # no numbers: retry
+        [("salvar_contraproposta", {"resumo": "500 e parcelas de 50", "entrada": "500",
+                                    "valor_mensal": "50"})],
+        lambda rs: f"O mais perto que consigo: {first_option(rs)}. Pode ser?",
+    )  # fmt: skip
+    service, store, cid = await identified(settings, negotiator)
+    r = await service.handle(cid, "posso pagar 500 e parcelar o resto em parcela de 50?")
+    assert r.decision["action"] == "present_options" and r.phase == Phase.NEGOTIATION
+    assert "entrada de R$ 500,00" in r.reply
+    actions = [d.action for d in await store.list_decisions(cid)]
+    assert "counteroffer" not in actions  # nothing was saved from the call without numbers

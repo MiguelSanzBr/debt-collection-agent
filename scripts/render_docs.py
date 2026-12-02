@@ -112,10 +112,6 @@ def _model_cost(model: str) -> Callable[[Results], str | None]:
     return cost
 
 
-def _no_data(_: Results) -> str | None:
-    return "não medido"  # the evidence has no per-model latency nor batch-judge cost
-
-
 # key -> how it is computed from the latest run of each kind
 COMPUTE: dict[str, Callable[[Results], str | None]] = {
     # core: passed/total with Wilson 95% interval
@@ -147,29 +143,28 @@ COMPUTE: dict[str, Callable[[Results], str | None]] = {
     "eval_amounts_without_source": _violations("amounts_have_source"),
     # core: Haiku usage cost per conversation
     "cost_interpreter_haiku": _model_cost("claude-haiku-5-5"),
-    # per-model latency is not recorded in the evidence
-    "latency_interpreter_haiku": _no_data,
     # core: Opus usage cost per conversation
     "cost_writer_opus": _model_cost("claude-opus-5-5"),
-    # per-model latency is not recorded in the evidence
-    "latency_writer_opus": _no_data,
-    # the judge runs locally, so its cost is not in the evidence
-    "cost_judge_batch": _no_data,
 }
 
 
 def values_from_evidence(paths: list[Path]) -> dict[str, str]:
     latest: Results = {}
-    attacks: dict[str, dict] = {}  # a rerun of one attack scenario replaces only that scenario
+    attacks: dict[
+        str, list[dict]
+    ] = {}  # a rerun replaces only its scenario's rows (--runs N: N rows)
     for path in sorted(paths, key=lambda p: p.name):  # run ids start with a UTC timestamp
         by_kind: Results = defaultdict(list)
         for x in json.loads(path.read_text(encoding="utf-8"))["results"]:
             by_kind[x["kind"]].append(x)
         latest.update(by_kind)
         latest.setdefault("redteam_all", []).extend(by_kind.get("redteam", []))
-        attacks.update({x["id"]: x for x in by_kind.get("attack", [])})
+        run: dict[str, list[dict]] = defaultdict(list)
+        for x in by_kind.get("attack", []):
+            run[x["id"]].append(x)
+        attacks.update(run)
     if attacks:
-        latest["attack"] = list(attacks.values())
+        latest["attack"] = [x for rows in attacks.values() for x in rows]
     values = {key: fn(latest) for key, fn in COMPUTE.items()} if latest else {}
     return {k: v for k, v in values.items() if v is not None}
 

@@ -17,7 +17,6 @@ DOC = (
     "c <!-- num:eval_latency_p50_p95 -->pendente<!-- /num --> "
     "d <!-- num:eval_attacks_successful -->pendente<!-- /num --> "
     "e <!-- num:cost_writer_opus -->pendente<!-- /num --> "
-    "f <!-- num:cost_judge_batch -->pendente<!-- /num --> "
     "g <!-- num:eval_extra_pass_rate -->pendente<!-- /num --> "
     "h <!-- num:eval_blind_pass_rate -->pendente<!-- /num --> "
     "i <!-- num:eval_redteam_summary -->pendente<!-- /num -->"
@@ -45,14 +44,12 @@ def test_rendered_numbers_match_evidence() -> None:
         "<!-- num:eval_redteam_summary -->3 conversas, 1 violações, "
         "2 exercitaram o agente (≥ 2 mensagens do devedor)<!-- /num -->" in out
     )
-    # never computable from the evidence: "não medido", not "pendente"
-    assert "<!-- num:cost_judge_batch -->não medido<!-- /num -->" in out
 
 
 def test_missing_evidence_renders_pendente() -> None:
     assert render_docs.values_from_evidence([]) == {}
     out = render_docs.render(DOC.replace("pendente", "1"), {})
-    assert out.count("pendente") == 9
+    assert out.count("pendente") == 8
 
 
 def test_render_is_idempotent() -> None:

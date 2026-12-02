@@ -193,3 +193,30 @@ def test_every_command_silences_the_pydantic_ai_banner(monkeypatch: pytest.Monke
     monkeypatch.delenv("PYDANTIC_AI_NO_BANNER")
     assert runner.invoke(cli.app, ["costs"]).exit_code == 0
     assert os.environ["PYDANTIC_AI_NO_BANNER"] == "1"
+
+
+def test_a_scenario_that_raises_does_not_abort_the_eval(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from evals.run import _blank
+    from evals.scenario import load_scenarios
+
+    three = load_scenarios("core")[:3]
+    monkeypatch.setattr(cli, "load_scenarios", lambda kind=None: three)
+
+    async def fake(s, **kw):  # type: ignore[no-untyped-def]
+        if s.id == three[0].id:
+            raise RuntimeError("banco caiu")
+        return {**_blank(s), "passed": True, "specs": {"writer": "w"}}
+
+    saved: list[dict] = []
+    monkeypatch.setattr(cli, "run_scenario", fake)
+    monkeypatch.setattr(
+        cli, "write_report", lambda results, run_id, meta: saved.extend(results) or tmp_path
+    )
+    result = runner.invoke(cli.app, ["eval", "--kind", "core"])
+    assert result.exit_code == 0, result.output
+    assert "2/3 cenários aprovados" in result.output
+    bad = next(r for r in saved if r["id"] == three[0].id)
+    assert bad["passed"] is False and bad["error"] == "RuntimeError: banco caiu"
+    assert bad["failure_stages"] == ["flow"] and bad["run"] == 0

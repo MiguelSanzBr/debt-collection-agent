@@ -244,3 +244,14 @@ async def test_a_run_without_enough_debtor_turns_is_a_flow_failure(tmp_path: Pat
     m = models(says=refused, script=[{"intent": "other"}] * 2)  # escalates once
     one = await run(sc.model_copy(update={"min_turns": 1}), tmp_path / "one", models=m)
     assert one["passed"]
+
+
+async def test_conversation_ending_in_r25_handoff_passes_the_checks(tmp_path: Path) -> None:
+    # the interpreter script runs out on turn 2: the turn service hands off with R25
+    r = await run(
+        scenario(expect_phase=["human_handoff"], expect_agreement=False),
+        tmp_path, models=models(script=SCRIPT[:1]),
+    )  # fmt: skip
+    assert r["phase"] == "human_handoff" and r["error"] is None
+    assert r["checks"] == [] and r["oracle"] == [] and r["oracle_error"] is None
+    assert r["divergence"] is False and r["passed"]

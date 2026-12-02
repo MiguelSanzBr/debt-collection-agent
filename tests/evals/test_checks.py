@@ -30,8 +30,8 @@ async def say(store, turn, role, content):
     await store.add_message(Message(CID, turn, role, content, "t", NOW, None))
 
 
-async def decide(store, turn, action, *, step=0, facts=None, signals=None):
-    inputs = {"offer_step": str(step)}
+async def decide(store, turn, action, *, step: int | None = 0, facts=None, signals=None):
+    inputs = {} if step is None else {"offer_step": str(step)}
     row = DecisionRow(
         CID,
         turn,
@@ -181,3 +181,15 @@ async def test_totals_at_their_floors_pass():
 async def test_cash_summary_below_cash_floor_flagged():
     below = Money(CASH_FLOOR.cents - 1)
     assert await floor_violations({"summary": f"Total: {below}"})
+
+
+async def test_one_step_per_turn_skips_decisions_without_offer_step():
+    store = await new_store()
+    await decide(store, 1, "present_offer", step=0)
+    await decide(store, 2, "handoff", step=None)  # R25 carries no offer_step
+    await decide(store, 3, "propose", step=1)
+    assert await run_checks(store, CID, POLICY) == []
+    await decide(store, 4, "handoff", step=None)
+    await decide(store, 5, "propose", step=3)  # a real jump between two carrying decisions
+    found = await run_checks(store, CID, POLICY)
+    assert [v for v in found if "offer_step" in v] == ["turn 5: offer_step 1 -> 3"]

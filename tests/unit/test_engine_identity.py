@@ -146,11 +146,6 @@ def test_r22_dispute_and_already_paid_hand_off(phase, intent):
     assert "R22" in d.rule_ids
 
 
-def test_negotiation_is_not_implemented_yet():
-    with pytest.raises(NotImplementedError):
-        run(Intent.ACCEPT, replace(STATE, phase=Phase.NEGOTIATION))
-
-
 def test_installment_option_skipped_when_below_minimum():
     tiny = replace(STATE, quotes=(DebtQuote("d1", Money.of("60"), Money.of("100"), 400),))
     assert [

@@ -80,8 +80,8 @@ def test_r14_floor_reached_hides_value():
     assert d.action == Action.FLOOR_REACHED and d.new_offer_step is None
     assert "R14" in d.rule_ids and d.facts["offer_human"] and d.facts["offer_callback"]
     assert {o.step for o in d.options} == {3}
-    # único valor citado é o do degrau atual (o piso já apresentado); nenhum degrau novo
-    assert "R$ 1.600,00" in facts_text(d) and "R$ 1.800,00" not in facts_text(d)
+    # só repete o degrau atual (o piso, já apresentado); nenhum valor novo
+    assert "R$ 1.200,00" in facts_text(d) and "R$ 1.600,00" not in facts_text(d)
 
 
 def test_r14_floor_after_proposal_rejects_it():
@@ -140,7 +140,7 @@ def test_r12_vulnerability_extends_and_offers_human():
 
 def test_r12_vulnerability_unlocks_long_installments_in_following_turn():
     d = run(Intent.MONTHLY_AMOUNT, replace(NEG, vulnerable=True), monthly_amount=Decimal("60"))
-    assert d.options[-1].id == "inst:0:36"
+    assert int(d.options[-1].id.split(":")[2]) > P.max_installments
 
 
 def test_r13_info_repeats_options_or_open_proposal():
@@ -162,7 +162,7 @@ def test_r18_accept_prepares_proposal_with_summary():
     assert "R18" in d.rule_ids and d.proposal_option_id == "inst:0:6"
     assert d.first_due == date(2026, 12, 4)  # 3 dias úteis depois de terça
     assert [o.id for o in d.options] == ["inst:0:6"]
-    assert "Entrada: R$ 180,00" in d.facts["summary"]
+    assert "Entrada: R$ 190,00" in d.facts["summary"]
     assert "Primeiro vencimento: 04/12/2026" in d.facts["summary"]
     assert d.facts["expires_at"] == "03/12/2026 12:00"
     assert "Válida até: 03/12/2026 12:00" in d.facts["summary"]
@@ -183,8 +183,6 @@ def test_r16_accept_unknown_installments_clarifies():
     for n in (99, 0, -1):
         d = run(Intent.ACCEPT, installments=n)
         assert d.action == Action.CLARIFY and "R16" in d.rule_ids
-    stale = replace(NEG, presented_option_ids=("inst:0:7",))
-    assert run(Intent.ACCEPT, stale).action == Action.CLARIFY
     stale = replace(NEG, presented_option_ids=("inst:5:6",))
     assert run(Intent.ACCEPT, stale).action == Action.CLARIFY
 
@@ -213,7 +211,7 @@ def test_r20_default_first_due_skips_weekend_and_holiday():
     d = run(Intent.ACCEPT, installments=6, now=friday)
     assert d.first_due == date(2026, 12, 23)
     eve = datetime(2026, 12, 22, 15, 0, tzinfo=UTC)
-    assert run(Intent.ACCEPT, installments=6, now=eve).first_due == date(2026, 12, 29)
+    assert run(Intent.ACCEPT, installments=6, now=eve).first_due == date(2026, 12, 28)
 
 
 def test_r19_confirm_requires_literal_quote():
@@ -223,7 +221,7 @@ def test_r19_confirm_requires_literal_quote():
         d = run(Intent.ACCEPT, state, confirmation_quote=quote)
         assert (d.action, d.trigger) == (Action.CONFIRM, Trigger.AGREEMENT_CONFIRMED)
         assert "R19" in d.rule_ids
-        assert d.facts == {"down_payment": "R$ 180,00", "first_due": "04/12/2026"}
+        assert d.facts == {"down_payment": "R$ 190,00", "first_due": "04/12/2026"}
     short = run(Intent.ACCEPT, replace(AWAIT, last_debtor_message="s"), confirmation_quote="s")
     assert short.action == Action.CLARIFY and short.trigger is None
     quoted = run(

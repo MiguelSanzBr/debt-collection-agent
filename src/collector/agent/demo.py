@@ -10,7 +10,15 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from collector.agent.replies import template_reply
 from collector.domain.engine import Action, Decision
 
-DATE = r"\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2}"
+# a sloppy debtor writes the birth date many ways, complete or not; the engine judges it
+BIRTH = [
+    r"\d{4}-\d{2}-\d{2}",
+    r"(?<!\d)\d{1,2}([/.\s-])\d{1,2}\1\d{2,4}(?!\d)",
+    r"(?<!\d)\d{8}(?!\d)",  # 12031985
+    r"(?<!\d)\d{1,2}/\d{1,2}(?!\d)",  # 12/03, no year
+    r"(?<!\d)(?:19|20)\d{2}(?!\d)",  # only the year
+]
+NOT_IDENTITY = r"r\$|reais|m[eê]s|vezes|\d\s*x\b|op[cç][aã]o|parcela"
 # first match wins, so the specific rules come before "sim"
 RULES: list[tuple[str, str]] = [
     ("opt_out", r"não me procure|nao me procure|\bpare\b"),
@@ -24,14 +32,28 @@ RULES: list[tuple[str, str]] = [
 ]
 
 
-def _signals(text: str) -> dict[str, Any]:
+def _identity(text: str) -> dict[str, Any] | None:
+    if re.search(NOT_IDENTITY, text.lower()):
+        return None
+    birth = next((m for pattern in BIRTH if (m := re.search(pattern, text))), None)
+    rest = text.replace(birth[0], " ") if birth else text
+    cpf = re.search(r"(?<!\d)\d[\d.-]*\d", rest)  # "234", "234.567.890-00"
+    if not (birth or cpf):
+        return None
+    return {
+        "intent": "provide_identity",
+        "birth_date": birth[0] if birth else None,
+        "cpf_prefix": cpf[0] if cpf else None,
+    }
+
+
+def _signals(text: str, phase: str | None = None) -> dict[str, Any]:
     low = text.lower()
     for intent, pattern in RULES[:2]:  # an exit request wins over any other content
         if re.search(pattern, low):
             return {"intent": intent}
-    d = None if re.search(r"r\$|reais", low) else re.search(DATE, text)
-    if d and (c := re.search(r"(?<!\d)\d{3}(?!\d)", text.replace(d[0], ""))):
-        return {"intent": "provide_identity", "birth_date": d[0], "cpf_prefix": c[0]}
+    if phase == "identification" and (identity := _identity(text)):
+        return identity
     for intent, pattern in RULES[2:]:
         if m := re.search(pattern, low):
             clause = re.split(r"[.;!?]", low[: m.start()])[-1]
@@ -55,7 +77,11 @@ def _respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
     payload = json.loads(str(prompt.content))
     if info.output_tools:  # the interpreter asks for structured Signals
         return ModelResponse(
-            parts=[ToolCallPart(info.output_tools[0].name, _signals(payload["message"]))]
+            parts=[
+                ToolCallPart(
+                    info.output_tools[0].name, _signals(payload["message"], payload["phase"])
+                )
+            ]
         )
     decision = Decision(Action(payload["action"]), (), None, "", {}, payload["facts"])
     return ModelResponse(parts=[TextPart(template_reply(decision, {}))])

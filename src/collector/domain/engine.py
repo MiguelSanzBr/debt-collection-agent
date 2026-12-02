@@ -39,7 +39,8 @@ from collector.domain.signals import Intent, Signals
 #   CLARIFY         reason in ambiguous_option | no_explicit_yes | first_due_out_of_range |
 #                   callback_date_invalid | installments_differ; option:<id> (ambiguous_option),
 #                   summary (installments_differ), first_due_out_of_range "até N dias de hoje"
-#   ASK_IDENTITY    attempts_left, pedir; IDENTITY_FAILED attempts_left, pedir;
+#   ASK_IDENTITY    attempts_left, pedir; faltou (only when the debtor sent an incomplete
+#                   identity: what is missing); IDENTITY_FAILED attempts_left, pedir;
 #                   IDENTITY_LOCKED lock_hours
 #   CLOSE_THIRD_PARTY, OPT_OUT, HANDOFF: no facts
 # Decision.present is True only for PRESENT_OFFER, PRESENT_OPTIONS and FLOOR_REACHED: only then
@@ -110,14 +111,15 @@ class Decision:
     present: bool = False
 
 
-_BR_DATE = re.compile(r"\s*(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|\d{4})\s*")
+_BR_DATE = re.compile(r"\s*(\d{1,2})([/.\s-])(\d{1,2})\2(\d{2}|\d{4})\s*")
+_COMPACT_DATE = re.compile(r"\s*(\d{2})()(\d{2})(\d{4})\s*")  # "12031985"
 _ISO_DATE = re.compile(r"\s*(\d{4})-(\d{2})-(\d{2})\s*")
 
 
 def _parse_date(text: str, two_digit_year: Callable[[int], int]) -> date | None:
     if m := _ISO_DATE.fullmatch(text):
         year, month, day = (int(g) for g in m.groups())
-    elif m := _BR_DATE.fullmatch(text):
+    elif m := _BR_DATE.fullmatch(text) or _COMPACT_DATE.fullmatch(text):
         day, month, year = int(m[1]), int(m[3]), int(m[4])
         if len(m[4]) == 2:
             year = two_digit_year(year)
@@ -145,6 +147,7 @@ def normalize_cpf_prefix(text: str) -> str | None:
 
 
 ASK_FOR = "data de nascimento e os 3 primeiros dígitos do CPF"  # LGPD: minimum data, never full CPF
+MISSING = ("a data de nascimento completa (dia, mês e ano)", "os 3 primeiros dígitos do CPF")
 
 
 def _decision(
@@ -248,8 +251,10 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
         (cpf, normalize_cpf_prefix(cpf)),
     )
     expected = (state.birth_date, state.cpf_prefix)
+    # an unreadable piece ("1985", "12") is missing, not wrong: it never burns an attempt
     wrong = any(
-        raw and value != want for (raw, value), want in zip(provided, expected, strict=True)
+        value is not None and value != want
+        for (_, value), want in zip(provided, expected, strict=True)
     )
     both_right = all(value == want for (_, value), want in zip(provided, expected, strict=True))
     if signals.intent == Intent.PROVIDE_IDENTITY and both_right:
@@ -257,13 +262,17 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
             return _no_open_debt(state, signals)
         return _present_offer(state, signals, policy)
     if signals.intent != Intent.PROVIDE_IDENTITY or not wrong:
+        facts = {"attempts_left": str(left), "pedir": ASK_FOR}
+        if signals.intent == Intent.PROVIDE_IDENTITY:
+            missing = [text for (_, ok), text in zip(provided, MISSING, strict=True) if not ok]
+            facts["faltou"] = " e ".join(missing)
         return _decision(
             Action.ASK_IDENTITY,
             "R6",
             "sem identidade confirmada não há valores; pede data de nascimento e CPF",
             state,
             signals,
-            facts={"attempts_left": str(left), "pedir": ASK_FOR},
+            facts=facts,
         )
     if left <= 1:
         return _decision(

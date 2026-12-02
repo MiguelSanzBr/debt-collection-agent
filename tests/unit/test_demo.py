@@ -123,3 +123,36 @@ async def test_demo_monthly_amount_drives_the_options(settings):
     assert isinstance(result, TurnResult)
     assert result.decision["action"] == "present_options"
     assert "R11" not in result.decision["rule_ids"]
+
+
+@pytest.mark.parametrize(
+    ("text", "birth", "cpf"),
+    [
+        ("1913 e 143", "1913", "143"),
+        ("nasci em 1978 e meu digitos são 234", "1978", "234"),
+        ("25/7/78 cpf 234", "25/7/78", "234"),
+        ("234 25-07-1978", "25-07-1978", "234"),
+        ("meu cpf é 234.567.890-00 nasci 25 07 1978", "25 07 1978", "234.567.890-00"),
+        ("25071978 234", "25071978", "234"),
+        ("1978-07-25 e 234", "1978-07-25", "234"),
+        ("so lembro 234", None, "234"),
+        ("nasci em 25/07", "25/07", None),
+    ],
+)
+def test_demo_reads_sloppy_identity(text, birth, cpf):
+    signals = _signals(text, "identification")
+    assert signals == {"intent": "provide_identity", "birth_date": birth, "cpf_prefix": cpf}
+
+
+@pytest.mark.parametrize("text", ["Consigo pagar 200 por mês", "pagar em 6x", "opção 2"])
+def test_demo_amounts_are_not_identity_even_in_identification(text):
+    assert _signals(text, "identification")["intent"] != "provide_identity"
+
+
+async def test_demo_sloppy_identity_says_what_is_missing(settings):
+    service, _ = await make(settings, MODELS)
+    cid = await opened(service)
+    result = await service.handle(cid, "1985 e 012")
+    assert isinstance(result, TurnResult)
+    assert result.decision["action"] == "ask_identity"
+    assert "data de nascimento completa" in result.reply and "DD/MM/AAAA" in result.reply

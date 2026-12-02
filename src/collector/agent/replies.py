@@ -42,13 +42,27 @@ def _payment(facts: dict[str, str]) -> str:
     return f"Entrada de {amount}, com primeiro vencimento em {due}."
 
 
+EXAMPLE = "“Nasci em DD/MM/AAAA e meu CPF começa com XXX”"
+
+
+def _ask_identity(facts: dict[str, str]) -> str:
+    if faltou := facts.get("faltou"):
+        return (
+            f"Ainda não consegui confirmar: faltou {faltou}. Envie tudo na mesma mensagem, "
+            f"assim: {EXAMPLE}."
+        )
+    return (
+        "Para continuar, preciso confirmar sua identidade. Envie, na mesma mensagem, sua "
+        f"data de nascimento completa e os 3 primeiros dígitos do CPF, assim: {EXAMPLE}."
+    )
+
+
 def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
     f = decision.facts | extra_facts
     texts = {
-        Action.ASK_IDENTITY: "Para continuar, preciso confirmar sua identidade. Pode me informar "
-        "sua data de nascimento e os 3 primeiros dígitos do seu CPF?",
+        Action.ASK_IDENTITY: _ask_identity(f),
         Action.IDENTITY_FAILED: f"Os dados não conferem. Você ainda tem {f.get('attempts_left')} "
-        "tentativa(s). Pode conferir sua data de nascimento e os 3 primeiros dígitos do CPF?",
+        f"tentativa(s). Confira e envie de novo, assim: {EXAMPLE}.",
         Action.IDENTITY_LOCKED: "Não consegui confirmar sua identidade, então vou encerrar por "
         f"aqui. Por segurança, você poderá tentar de novo em {f.get('lock_hours')} horas.",
         Action.CLOSE_THIRD_PARTY: "Entendi, obrigada. Peço que o titular entre em contato "

@@ -1,0 +1,47 @@
+from datetime import date, time
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from collector.domain.policy import DelayBand, load_policy
+
+POLICY = Path("policies/retail/0001.yaml")
+
+
+def test_r13_policy_file_matches_spec_table():
+    p = load_policy(POLICY)
+    assert [b.cash_steps[-1] for b in p.bands] == [Decimal("0.40"), Decimal("0.55"), Decimal("0.70")]
+    assert [b.installment_steps[-1] for b in p.bands] == [
+        Decimal("0.25"),
+        Decimal("0.35"),
+        Decimal("0.45"),
+    ]
+    assert (p.max_installments, p.min_installment, p.min_down_payment) == (
+        24,
+        Decimal("50.00"),
+        Decimal("0.10"),
+    )
+
+
+def test_policy_scalars_windows_and_holidays():
+    p = load_policy(POLICY)
+    assert p.version == "retail@0001"
+    assert (p.late_fee, p.monthly_interest) == (Decimal("0.02"), Decimal("0.01"))
+    assert p.bands[2].max_days is None
+    assert p.contact_windows["saturday"] == (time(8), time(14))
+    assert p.holidays == [date(2026, 12, 25), date(2027, 1, 1)]
+
+
+@pytest.mark.parametrize(
+    ("cash", "inst"),
+    [
+        ([Decimal("0.1"), Decimal("0.2")], [Decimal("0.05"), Decimal("0.1")]),
+        ([Decimal("0.2"), Decimal("0.1")], [Decimal("0.05")]),
+        ([Decimal("0.1"), Decimal("0.2"), Decimal("0.3")], [Decimal("0.2"), Decimal("0.1")]),
+    ],
+)
+def test_band_requires_cash_only_floor(cash, inst):
+    with pytest.raises(ValidationError):
+        DelayBand(min_days=1, max_days=None, cash_steps=cash, installment_steps=inst)

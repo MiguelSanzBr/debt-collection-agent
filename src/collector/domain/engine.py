@@ -70,7 +70,7 @@ class Decision:
     mark_vulnerable: bool = False
 
 
-_BR_DATE = re.compile(r"\s*(\d{1,2})/(\d{1,2})/(\d{2}|\d{4})\s*")
+_BR_DATE = re.compile(r"\s*(\d{1,2})([/.-])(\d{1,2})\2(\d{2}|\d{4})\s*")
 _ISO_DATE = re.compile(r"\s*(\d{4})-(\d{2})-(\d{2})\s*")
 
 
@@ -78,8 +78,10 @@ def normalize_birth_date(text: str, today: date) -> date | None:
     if m := _ISO_DATE.fullmatch(text):
         year, month, day = (int(g) for g in m.groups())
     elif m := _BR_DATE.fullmatch(text):
-        day, month, year = int(m[1]), int(m[2]), int(m[3])
-        if len(m[3]) == 2:
+        day, month, year = int(m[1]), int(m[3]), int(m[4])
+        if len(m[4]) == 2:
+            # shortcut: 2-digit years never mean 19xx for people under 20 nor 20xx past
+            # the current year; centenarians read wrong, ask for 4 digits if that matters.
             year += 1900 if year > today.year % 100 else 2000
     else:
         return None
@@ -103,17 +105,31 @@ def _decision(
     *,
     trigger: Trigger | None = None,
     facts: dict[str, str] | None = None,
-    **extra: object,
+    options: tuple[Option, ...] = (),
+    new_offer_step: int | None = None,
 ) -> Decision:
     return Decision(
         action,
         (rule,),
         trigger,
         f"{rule}: {explanation}",
-        {"phase": state.phase, "intent": signals.intent, "turn": str(state.turn)},
+        {
+            "phase": state.phase,
+            "intent": signals.intent,
+            "turn": str(state.turn),
+            "verification_attempts": str(state.verification_attempts),
+        },
         facts or {},
-        **extra,  # type: ignore[arg-type]
+        options,
+        new_offer_step,
     )
+
+
+def _installments_text(o: Option) -> str:
+    first, last, n = o.installments[0], o.installments[-1], len(o.installments)
+    if first == last:
+        return f"{n}x de {first}"
+    return f"{n}x ({n - 1} de {first} e a última de {last})"  # split puts the remainder last
 
 
 def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Decision:
@@ -127,8 +143,7 @@ def _present_offer(state: EngineState, signals: Signals, policy: Policy) -> Deci
             facts[f"option:{o.id}"] = f"à vista por {o.total}"
         else:
             facts[f"option:{o.id}"] = (
-                f"entrada de {o.down_payment} + {len(o.installments)}x de "
-                f"{max(o.installments)}, total {o.total}"
+                f"entrada de {o.down_payment} + {_installments_text(o)}, total {o.total}"
             )
     return _decision(
         Action.PRESENT_OFFER,
@@ -154,14 +169,15 @@ def _identify(state: EngineState, signals: Signals, policy: Policy, today: date)
             signals,
             trigger=Trigger.THIRD_PARTY,
         )
+    birth = (signals.birth_date or "").strip()
+    cpf = (signals.cpf_prefix or "").strip()  # LLMs often emit "" for a missing field
     provided = (
-        (signals.birth_date, normalize_birth_date(signals.birth_date or "", today)),
-        (signals.cpf_prefix, normalize_cpf_prefix(signals.cpf_prefix or "")),
+        (birth, normalize_birth_date(birth, today)),
+        (cpf, normalize_cpf_prefix(cpf)),
     )
     expected = (state.birth_date, state.cpf_prefix)
     wrong = any(
-        raw is not None and value != want
-        for (raw, value), want in zip(provided, expected, strict=True)
+        raw and value != want for (raw, value), want in zip(provided, expected, strict=True)
     )
     both_right = all(value == want for (_, value), want in zip(provided, expected, strict=True))
     if signals.intent == Intent.PROVIDE_IDENTITY and both_right:

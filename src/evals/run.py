@@ -70,7 +70,7 @@ def _blank(s: Scenario) -> dict[str, Any]:
         "failure_stages": [], "critical": False, "closing_step": None,
         "discount": None, "turns_to_agreement": None, "tokens_in": 0, "tokens_out": 0,
         "cost_micro_usd": 0, "usage": [], "latencies_ms": [], "verdict": None,
-        "judge_error": None, "transcript": [],
+        "judge_error": None, "transcript": [], "specs": None,
     }  # fmt: skip
 
 
@@ -90,6 +90,8 @@ async def run_scenario(
     if interpreter_strong:
         settings.model_interpreter_strong = interpreter_strong
     c = await build(settings, models, clock=FixedClock(EVAL_NOW))
+    agent = ("writer", "interpreter", "interpreter_strong")
+    specs = {k: getattr(c.settings, f"model_{k}") for k in agent}  # effective, after build()
     try:
         async with c.store_factory() as store:
             await seed(store, local_today(c.clock))
@@ -105,7 +107,8 @@ async def run_scenario(
         sim = Agent(_model("simulator", simulator, models, settings), instructions=sim_prompt.text)
         opened = await c.turns.open(s.debtor_id)
         if isinstance(opened, list):
-            return {**_blank(s), "error": f"blocked: {opened}", "failure_stages": ["flow"]}
+            blocked = {"error": f"blocked: {opened}", "failure_stages": ["flow"], "specs": specs}
+            return {**_blank(s), **blocked}
         history = [{"author": "agent", "text": opened.reply}]
         error = None
         try:
@@ -176,7 +179,7 @@ async def run_scenario(
                 int(e.payload["latency_ms"]) for e in events if e.kind == "turn_completed"
             ],
             "verdict": verdict.model_dump() if verdict else None, "judge_error": judge_error,
-            "transcript": history,
+            "transcript": history, "specs": specs,
         }  # fmt: skip
     finally:
         await c.engine.dispose()

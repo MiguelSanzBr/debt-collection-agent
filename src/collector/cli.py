@@ -164,6 +164,15 @@ def eval_cmd(
         "simulator": simulator or s.model_debtor_simulator,
         "judge": judge or s.model_judge,
     }
+    agent = ("writer", "interpreter", "interpreter_strong")
+    if not s.anthropic_api_key and any(specs[k].startswith("anthropic:") for k in agent):
+        typer.echo(
+            "Sem ANTHROPIC_API_KEY o agente cairia no modo demonstração e o relatório mediria o "
+            "roteiro, não o Claude. Defina a chave no .env ou passe modelos locais em --writer, "
+            "--interpreter e --interpreter-strong.",
+            err=True,
+        )
+        raise typer.Exit(1)
     base = load_scenarios(kind)
     scenarios = base * runs
     if not scenarios:
@@ -185,7 +194,8 @@ def eval_cmd(
 
     results = asyncio.run(run())
     run_id = new_run_id()
-    path = write_report(results, run_id, {"git_sha": git_sha(), **specs})
+    # the agent specs as build() left them, not as requested
+    path = write_report(results, run_id, {"git_sha": git_sha(), **specs, **results[0]["specs"]})
     micro = sum(r["cost_micro_usd"] for r in results)
     typer.echo(f"{sum(r['passed'] for r in results)}/{len(results)} cenários aprovados")
     typer.echo(f"custo medido (USD): {usd(micro)}")

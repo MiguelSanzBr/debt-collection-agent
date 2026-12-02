@@ -1,12 +1,13 @@
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from pydantic_ai.models import Model
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from collector.domain.clock import Clock, SystemClock
+from collector.domain.clock import Clock, ShiftedClock, SystemClock
 from collector.domain.policy import Policy, load_policy
 from collector.infra.payment import MockPayment
 from collector.infra.sql_store import SqlStore, init_db, make_engine, metadata, store_factory
@@ -33,7 +34,9 @@ async def build(settings: Settings, models: dict[str, Model] | None = None) -> C
     engine = make_engine(settings.database_url)
     await init_db(engine)
     factory = store_factory(engine)
-    clock = SystemClock()
+    clock: Clock = SystemClock()
+    if settings.clock_offset_hours:
+        clock = ShiftedClock(clock, timedelta(hours=settings.clock_offset_hours))
     policy = load_policy(resolve(ROOT / "policies" / "retail", settings.policy_version))
     turns = TurnService(
         factory, clock, MockPayment(), policy, settings, load_targets(ROOT / "targets.yaml"),

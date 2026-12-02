@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     prompt_interpreter_version: str | None = None
     prompt_writer_version: str | None = None
     policy_version: str | None = None
+    clock_offset_hours: float = 0
     sandbox_ui_enabled: bool = False
     anthropic_api_key: SecretStr | None = None
     # shortcut: chave de desenvolvimento, definir HMAC_KEY no .env fora do dev

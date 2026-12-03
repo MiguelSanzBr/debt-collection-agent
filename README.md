@@ -69,9 +69,9 @@ muda a cada execução):
 
 ```text
 Olá! Aqui é a Ana, assistente virtual da Recupera. Falo com Ana? Para sua segurança, antes de continuar preciso confirmar alguns dados.
-Obrigada, identidade confirmada! Falo em nome de Loja Exemplo (CNPJ 12.345.678/0001-90). A dívida está assim: valor original R$ 1.000,00; valor atualizado R$ 1.153,33. Para resolver, você pode pagar à vista por R$ 1.038,00 ou parcelar com entrada de R$ 109,57 + 6x (5 de R$ 164,34 e a última de R$ 164,39), total R$ 1.095,66. Qual fica melhor para você?
+Obrigada, identidade confirmada! Falo em nome de Loja Exemplo (CNPJ 12.345.678/0001-90). A dívida está assim: valor original R$ 1.000,00; valor atualizado R$ 1.153,33. Para resolver, você pode pagar à vista por R$ 1.038,00 (10% de desconto) ou parcelar com entrada de R$ 109,57 + 6x (5 de R$ 164,34 e a última de R$ 164,39), total R$ 1.095,66 (5% de desconto). Qual delas eu já preparo para você?
 [fase=negotiation custo_usd=0.000000 action=present_offer rule_ids=R7 explicação=R7: identidade confirmada; apresenta as condições iniciais da dívida]
-Você pode pagar à vista por R$ 1.038,00. Posso preparar a proposta?
+Você pode pagar à vista por R$ 1.038,00 (10% de desconto). Posso preparar a proposta?
 [fase=negotiation custo_usd=0.000000 action=present_options rule_ids=R15 explicação=R15: o devedor prefere pagar à vista; só a opção à vista]
 Perfeito! Confira o resumo do acordo:
 Valor original: R$ 1.000,00

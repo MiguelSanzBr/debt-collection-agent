@@ -20,21 +20,23 @@ são simulados. Regras de negócio R1–R29, política (fictícia) e decisões D
 
 ```mermaid
 flowchart LR
-    msg[Mensagem do devedor] --> int[Intérprete<br/>LLM barato, saída estruturada]
-    int -->|sinais| eng[Motor de decisão<br/>puro, determinístico]
+    msg[Mensagem do devedor] --> neg[Negociadora<br/>LLM que conversa e chama ferramentas]
+    neg -->|ferramenta = sinais| eng[Motor de decisão<br/>puro, determinístico]
     pol[(Política YAML<br/>versionada)] --> eng
     eng -->|decisão + fatos| app[Aplicação<br/>proposta, acordo, Pix]
     app --> aud[(Auditoria<br/>decisions)]
-    app -->|só os fatos liberados| wri[Redator<br/>LLM principal]
-    wri --> gr[Guardrail<br/>valores, canais, datas, acordo e léxico de R10]
+    app -->|só os fatos liberados| neg
+    neg -->|texto| gr[Guardrail<br/>valores, canais, datas, acordo,<br/>ação dita e léxico de R10]
     gr -->|ok| out[Resposta]
     gr -->|violação| fb[Texto padrão da ação]
 ```
 
-O desenho acima é o modo `pipeline`. Por padrão
-(`NEGOTIATION_MODE=agent`), o intérprete e o redator dão lugar a uma assistente que conversa desde
-a primeira resposta e chama ferramentas do mesmo motor; o guardrail e os textos padrão são os
-mesmos (D17). As rodadas de avaliação de destaque são desse modo conversado.
+O desenho acima é o modo padrão (`NEGOTIATION_MODE=agent`, D17), o das rodadas de avaliação de
+destaque: a assistente conversa desde a primeira resposta e, para tudo que vale dinheiro ou
+identidade, chama uma ferramenta que passa pelo motor; ferramentas da mesma resposta são decididas
+uma por vez. No modo `pipeline`, cada mensagem passa por intérprete (LLM barato) → motor → aplicação
+→ redator (LLM principal) → guardrail, uma ação por turno; o motor, a política, o guardrail e os
+textos padrão são os mesmos.
 
 ## Experimente em 2 minutos, sem chave
 
@@ -171,7 +173,7 @@ As citações legais (CC, CDC, Súmula 548/STJ) são referências reais, não re
 
 ## Conversas de ponta a ponta com Claude (devedor sintético, roteiro)
 
-Três conversas (intérprete `claude-haiku-5-5`, redator `claude-opus-5-5`, devedores sintéticos) com
+Três conversas do modo `pipeline` (intérprete `claude-haiku-5-5`, redator `claude-opus-5-5`, devedores sintéticos) com
 fase, ação, regras, custo e latência por turno em [`docs/transcripts/`](docs/transcripts/), geradas
 antes de correções posteriores (nota no topo de cada arquivo). Trecho de **d3: Carla negocia duro**
 (8 turnos, US$ 0,084): cada objeção sobe um degrau; ao dizer "consigo pagar uns 150 por mês", o
@@ -193,7 +195,12 @@ Agente:  entrada de R$ 390,50 + 24x (23 de R$ 146,43 e a última de R$ 146,61),
 make check     # ruff, mypy --strict, pytest sem rede, testes do frontend e números do README
 make cov       # cobertura de linhas e ramos
 uv run collector eval --kind core --runs 1 --simulator anthropic:claude-haiku-5-5   # exige chave
+uv run python scripts/e2e_conversations.py http://127.0.0.1:8000 relatorio.md        # com o servidor no ar
 ```
+
+`scripts/e2e_conversations.py` roda 20 conversas inteiras contra o servidor local (do jeito de quem
+testa e do jeito de quem escreve "qro pagar avista"), recriando os dados a cada uma, e grava um
+relatório com fase, ação, latência e sinais de cada turno (lista, cumprimento repetido, guardrail).
 
 Os testes não fazem chamadas de rede; o LLM é substituído por modelos de teste. O motor tem testes
 de propriedade (entrada + parcelas sempre soma o total) e `tests/test_docs.py` falha se uma regra
@@ -215,4 +222,9 @@ antes da correção:
 - resumo errado com parcelas desiguais ("24x de R$ 146,61" quando eram 23 de R$ 146,43 e uma de R$ 146,61);
 - dois acordos criados por duas abas para o mesmo devedor;
 - dados pessoais aparecendo em logs;
-- a confirmação repetindo a validade da proposta antes da data do Pix (juiz em lote).
+- a confirmação repetindo a validade da proposta antes da data do Pix (juiz em lote);
+- "já paguei" respondido com "vou encaminhar para a equipe" sem encaminhar nada (bateria de conversas
+  completas, modelo local);
+- "me chama dia 10/12" e "dia 30" recusados por não terem ano ou mês (bateria e eval com Claude);
+- duas ferramentas na mesma resposta rodando em paralelo, e um "não me procure" virando
+  encaminhamento a humano (eval com Claude).

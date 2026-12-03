@@ -23,6 +23,9 @@ Tudo aqui é opcional para rodar o agente; o padrão é SQLite local, sem contê
   `local:`). Para o devedor simulado e o juiz locais, veja [`local-llm.md`](local-llm.md).
 - **CI.** `.github/workflows/ci.yml` roda `make check` e a conferência dos prompts em push na main e
   em PR.
-- **Não executado.** Os contêineres do Prometheus/Grafana e do Phoenix, o pipeline de voz com STT e
-  TTS reais e o CI no GitHub estão escritos, mas não foram rodados.
+- **Não executado.** Os contêineres do Prometheus/Grafana e do Phoenix e o pipeline de voz com STT
+  e TTS reais estão escritos, mas não foram rodados. O CI roda no GitHub a cada push na main.
+- **Conversas completas.** Com o servidor no ar, `uv run python scripts/e2e_conversations.py
+  http://127.0.0.1:8000 relatorio.md [trecho-do-nome-do-cenário]` roda as 20 conversas e grava o
+  relatório (e um `.json` ao lado).
 - **Estrutura de pastas.** Veja `AGENTS.md`.

@@ -274,11 +274,11 @@ chamada pede a reserva do servidor: se o modelo pedido falhar, a API responde co
 | Componente / modelo | Custo por conversa (evals core, modo conversado) |
 |---|---|
 | Haiku (`claude-haiku-5-5`, intérprete, só quando o motor lê a mensagem sozinho) | <!-- num:cost_interpreter_haiku -->US$ 0,000<!-- /num --> |
-| Opus (`claude-opus-5-5`, a negociadora) | <!-- num:cost_writer_opus -->US$ 0,075<!-- /num --> |
-| Total por conversa | <!-- num:eval_cost_per_conversation -->US$ 0,075<!-- /num --> |
+| Opus (`claude-opus-5-5`, a negociadora) | <!-- num:cost_writer_opus -->US$ 0,070<!-- /num --> |
+| Total por conversa | <!-- num:eval_cost_per_conversation -->US$ 0,070<!-- /num --> |
 
 No modo `pipeline` (rodada `6560b4b`) eram US$ 0,001 do Haiku e 0,047 do Opus (redator e
-escalonamento), total 0,048. Latência por turno nos evals core: <!-- num:eval_latency_p50_p95 -->p50 4,5 s · p95 7,0 s<!-- /num -->
+escalonamento), total 0,048. Latência por turno nos evals core: <!-- num:eval_latency_p50_p95 -->p50 4,2 s · p95 7,0 s<!-- /num -->
 (texto completo, sem streaming). Nas três conversas de ponta a ponta
 ([`docs/transcripts/`](transcripts/)): US$ 0,058 (d1, 6 turnos), US$ 0,052 (d2) e US$ 0,084 (d3, 8
 turnos), de 3,2 a 10,8 s por turno. Os turnos de abertura e de conversa encerrada não chamam o LLM. O
@@ -409,8 +409,8 @@ prompt (rejeitada por D1); encerrar a conversa ao registrar a contraproposta (a 
 resposta até a equipe agir); resposta fixa depois do acordo (a mesma frase para qualquer dúvida).
 
 **Trade-off.** Mais chamadas de modelo por turno e um comportamento menos previsível que o
-pipeline: no eval com Claude, o custo por conversa do núcleo subiu de US$ 0,048 para 0,075, e a
-latência mediana por turno caiu de 7,1 s para 4,5 s (uma chamada de modelo em vez de duas). As
+pipeline: no eval com Claude, o custo por conversa do núcleo subiu de US$ 0,048 para 0,070, e a
+latência mediana por turno caiu de 7,1 s para 4,2 s (uma chamada de modelo em vez de duas). As
 rodadas de destaque são deste modo; as do `pipeline` (`NEGOTIATION_MODE=pipeline` as reproduz)
 ficam no índice de rodadas. A primeira rodada achou dois defeitos: duas ferramentas chamadas na
 mesma resposta rodavam em paralelo e um "não me procure" virava encaminhamento (agora são decididas

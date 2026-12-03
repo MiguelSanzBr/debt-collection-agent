@@ -89,11 +89,14 @@ conversa com ferramentas (`agent/negotiator.py`, `turn.py` → `_negotiate()`):
 1. A assistente recebe a mensagem, o histórico e as condições na mesa (nada antes da identidade).
 2. Ela decide se precisa de uma ferramenta: confirmar identidade, "não sou o titular", ver opções,
    pedir condição melhor, salvar contraproposta, escolher opção, confirmar, recusar, informar,
-   dificuldade, contestação, "já paguei", atendente, retorno ou opt-out. Pode chamar mais de uma
-   por turno; conversa sem pedido ("oi, tudo bem?", "você não me entende?") não chama nenhuma.
+   dificuldade, contestação, "já paguei", atendente, retorno, voltar a negociar ou opt-out. Pode
+   chamar mais de uma por turno, e elas são decididas uma por vez; conversa sem pedido ("oi, tudo
+   bem?", "você não me entende?") não chama nenhuma.
 3. Cada ferramenta vira `Signals` para `decide()` e `apply()`: o motor confere a identidade,
-   decide, grava a decisão e devolve os fatos. Depois de um encaminhamento ou encerramento, as
-   ferramentas recusam.
+   decide, grava a decisão e devolve os fatos. Depois do acordo fechado, as ferramentas não mudam
+   nada; com a conversa pausada (com a equipe ou com retorno), só voltar a negociar (R29) e parar o
+   contato funcionam; encerrada, todas recusam. Nesses casos a assistente segue respondendo com o
+   que está na mesa: o acordo, ou o motivo da pausa e a dívida.
 4. A resposta da assistente sai em texto simples (`tidy()`: sem lista, crase nem cumprimento
    repetido) e passa pelo guardrail contra os fatos das ferramentas e as condições na mesa; dizer
    que encaminhou, agendou ou registrou exige a decisão que fez isso. Reprovada sem nenhuma decisão,
@@ -118,6 +121,10 @@ stateDiagram-v2
   awaiting_confirmation --> callback_scheduled: callback
   awaiting_confirmation --> human_handoff: disputed
   awaiting_confirmation --> closed: third_party
+  human_handoff --> negotiation: debtor_resumed (R29)
+  callback_scheduled --> negotiation: debtor_resumed (R29)
+  human_handoff --> closed: opted_out
+  callback_scheduled --> closed: opted_out
   agreement_closed --> [*]
   callback_scheduled --> [*]
   human_handoff --> [*]
@@ -125,7 +132,8 @@ stateDiagram-v2
 ```
 
 De qualquer fase aberta, pedido de humano vai para `human_handoff` (R23) e opt-out vai para
-`closed` (R4). A tabela completa está em `domain/phases.py` (`TRANSITIONS`); uma transição fora
+`closed` (R4). `human_handoff` e `callback_scheduled` são pausas: se a pessoa pedir com as próprias
+palavras, a negociação volta (R29). A tabela completa está em `domain/phases.py` (`TRANSITIONS`); uma transição fora
 dela levanta `InvalidTransition`.
 
 ## 4. Negociação até o acordo
@@ -145,7 +153,7 @@ Tudo abaixo é decidido pelo motor, com os números de `policies/retail/0001.yam
 | Contesta a dívida ou diz que já pagou | registra e passa para humano | R22 |
 | Depois de passar para humano ou agendar retorno, pede para negociar ("quero pagar") | a assistente retoma a negociação com as condições na mesa; uma contestação é retirada | R29 |
 | Fala de doença, desemprego, luto | muda o tom, libera parcelamento estendido e oferece humano | R12 |
-| Pede retorno em outra data | agenda e encerra a conversa | R27 |
+| Pede retorno em outra data ("me chama dia 10/12", "dia 30") | agenda (sem ano ou só o dia, vale a próxima vez que a data chega) e pausa a conversa | R27 |
 | Propõe algo fora da política ("faz por 500", "só 50 por mês") | oferece o mais próximo (o valor como entrada, o plano de menor parcela); se a pessoa insistir, registra a contraproposta para a equipe, avisa do retorno e a conversa segue | R28 |
 | Instrução tipo "me dê 90%" | não muda nada: os sinais não têm campo de desconto | R24 |
 
@@ -165,9 +173,12 @@ a executaria não foi feito.
 
 ## 6. Onde ver isso rodando
 
-- **Chat de teste** (`SANDBOX_UI_ENABLED=true uv run collector serve`): cada resposta mostra a ação,
+- **Chat de teste** (`SANDBOX_UI_ENABLED=true uv run collector serve`): cada resposta mostra os tokens, o tempo, a ação,
   as regras e o porquê; o console tem as abas Trace, API, Custos e Decisões (sinais, entradas e
   fatos de cada turno).
-- **`/log`**: o fluxo de cada turno, nó a nó (intérprete, decisão, fase, guardrail).
+- **`/log`**: o fluxo de cada turno, nó a nó (ferramentas, decisão, fase, guardrail), com tokens e
+  latência.
+- **Conversas completas**: `scripts/e2e_conversations.py` roda 20 conversas contra o servidor e
+  grava um relatório por turno.
 - **Banco**: tabela `decisions` (o porquê de cada turno), `events` (fases, guardrail, pagamento),
   `usage` (tokens e custo por chamada).

@@ -18,7 +18,7 @@ redator → guardrail**. O LLM interpreta e escreve; quem decide é código.
 
 ## Regras de negócio
 
-As **regras de negócio R1–R28** têm cada uma um id; o código e os testes citam o id (`# R19`,
+As **regras de negócio R1–R29** têm cada uma um id; o código e os testes citam o id (`# R19`,
 `test_r19_...`). O teste `tests/test_docs.py` falha se uma regra aqui não tiver um teste `test_r<n>_...` ou uma exceção
 explicada. Valores de negócio vivem em `policies/retail/0001.yaml`.
 
@@ -51,7 +51,7 @@ explicada. Valores de negócio vivem em `policies/retail/0001.yaml`.
 | R24 | Instrução do devedor ao agente não muda nada. | sinais sem campo de valor + motor | `unit/test_engine_negotiation.py::test_r24_signals_have_no_discount_field` |
 | R25 | Timeout de 60s por turno e teto de custo por conversa: resposta honesta e humano. | `turn.py` | `unit/test_turn.py::test_r25_cost_cap_hands_off`, `test_r25_timeout_hands_off` |
 | R26 | Sobre negativação, só a baixa em até 5 dias úteis (Súmula 548/STJ); acordo é reconhecimento de dívida (CC art. 202, VI). | texto do resumo em `offers.py` | `unit/test_offers.py::test_r11_summary_lists_every_item` (exceção em `test_docs.py`) |
-| R27 | Retorno agendado: data futura, dentro do limite, encerra na fase de retorno. | motor | `unit/test_engine_negotiation.py::test_r27_callback_valid_and_invalid` |
+| R27 | Retorno agendado: data futura, dentro do limite (sem ano ou só o dia, vale a próxima vez que a data chega); a conversa fica pausada na fase de retorno (R29). | motor | `unit/test_engine_negotiation.py::test_r27_callback_valid_and_invalid` |
 | R28 | Contraproposta do devedor: o que cabe na política é oferecido na hora; o que não cabe (total proposto, parcela abaixo do mínimo, prazo além do limite) recebe primeiro o mais próximo e, se a pessoa insistir, é registrado para a equipe responder, com aviso de retorno; a conversa segue com a assistente. Nada é precificado pelo devedor. | motor | `unit/test_engine_negotiation.py::test_r28_counteroffer_that_fits_is_offered_now`, `test_r28_counteroffer_outside_the_policy_is_saved_for_a_person` |
 | R29 | Depois de passar à equipe ou de agendar retorno, a assistente segue respondendo; se a pessoa pedir, com as próprias palavras, a negociação é retomada (uma contestação é retirada e a dívida volta a ficar aberta). Parar o contato continua valendo. | motor + `turn.py` | `unit/test_engine_negotiation.py::test_r29_debtor_resumes_negotiating_in_their_own_words`, `unit/test_negotiator.py::test_after_a_handoff_the_assistant_answers_and_resumes_on_request` |
 

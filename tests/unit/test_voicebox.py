@@ -23,7 +23,7 @@ async def test_transcribe_sends_portuguese_audio_to_whisper():
     request = seen[0]
     assert str(request.url) == "http://127.0.0.1:17493/v1/audio/transcriptions"
     body = request.content
-    assert b'name="model"\r\n\r\nturbo' in body
+    assert b'name="model"\r\n\r\nsmall' in body
     assert b'name="language"\r\n\r\npt' in body
     assert b'filename="voz.webm"' in body and b"RIFF-audio" in body
 
@@ -45,7 +45,7 @@ async def test_speak_returns_wav_in_the_configured_voice():
 
 async def test_voicebox_error_keeps_its_message():
     def handler(request: httpx2.Request) -> httpx2.Response:
-        error = {"message": "Whisper model 'turbo' is not downloaded yet.", "type": "x"}
+        error = {"message": "Whisper model 'small' is not downloaded yet.", "type": "x"}
         return httpx2.Response(400, json={"error": error})
 
     with pytest.raises(VoiceFailed, match="not downloaded yet"):

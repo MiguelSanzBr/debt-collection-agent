@@ -54,6 +54,13 @@ def test_pix_code_is_never_read_aloud():
     assert "Obrigada!" in out
 
 
+def test_cnpj_digits_are_not_read_aloud():
+    # Ditado por voz, o CNPJ vira 14 números seguidos; o nome do credor basta na fala.
+    text = "Falo em nome de Banco Exemplo (CNPJ 12.345.678/0001-90). Sua dívida"
+    assert to_speech(text) == "Falo em nome de Banco Exemplo. Sua dívida"
+    assert to_speech("CNPJ: 12.345.678/0001-90") == "CNPJ: 12.345.678/0001-90"
+
+
 @dataclass
 class FakeTurns:
     calls: list[tuple[str, str]]

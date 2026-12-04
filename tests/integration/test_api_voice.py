@@ -31,6 +31,7 @@ async def client(
     for name in Settings.model_fields:
         monkeypatch.delenv(name.upper(), raising=False)
     monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("SANDBOX_UI_ENABLED", "true")  # voz é do chat de teste
     heard.clear()
     TRANSCRIPT[0] = "quero pagar à vista"
     container = await build(Settings())

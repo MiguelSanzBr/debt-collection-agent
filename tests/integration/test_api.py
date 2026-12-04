@@ -220,6 +220,7 @@ async def test_sandbox_routes_hidden_by_default(client) -> None:
     for method, path in [
         ("GET", "/"), ("GET", "/log"), ("GET", "/debtors"), ("POST", "/debug/seed"),
         ("GET", "/debug/traces"), ("GET", "/debug/traces/x"), ("GET", "/app.mjs"),
+        ("POST", "/voice/transcribe"), ("POST", "/voice/speak"),
     ]:  # fmt: skip
         assert (await client.request(method, path)).status_code == 404, path
 

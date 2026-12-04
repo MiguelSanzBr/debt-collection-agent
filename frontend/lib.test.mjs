@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   OPENING_WHY, actionLabel, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
-  encodeWav, formatUsd, isDebtor, isSilent, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
+  encodeWav, formatUsd, isDebtor, isSilent, sentences, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
 } from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
@@ -284,4 +284,16 @@ test("encodeWav writes 16-bit mono PCM the Voicebox decoder reads (it cannot ope
   assert.equal(wav.getUint16(34, true), 16);
   assert.equal(wav.getUint32(40, true), 8);
   assert.deepEqual([44, 46, 48, 50].map((at) => wav.getInt16(at, true)), [0, 32767, -32768, 32767]);
+});
+
+test("sentences splits a reply so the first one is spoken while the rest is generated", () => {
+  const reply = "Obrigada, identidade confirmada! Falo em nome de Loja (CNPJ 12.345.678/0001-90). " +
+    "A dívida está assim: R$ 1.153,33.\nQual prefere?  ";
+  assert.deepEqual(sentences(reply), [
+    "Obrigada, identidade confirmada!", "Falo em nome de Loja (CNPJ 12.345.678/0001-90).",
+    "A dívida está assim: R$ 1.153,33.", "Qual prefere?",
+  ]);
+  assert.deepEqual(sentences("Pix copia e cola: 00020126580014br.gov.bcb.pix0136abc"),
+    ["Pix copia e cola: 00020126580014br.gov.bcb.pix0136abc"]);
+  assert.deepEqual(sentences("  "), []);
 });

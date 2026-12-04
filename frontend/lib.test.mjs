@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  OPENING_WHY, actionLabel, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
-  formatUsd, isDebtor, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals,
+  OPENING_WHY, actionLabel, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
+  formatUsd, isDebtor, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
 } from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
@@ -15,6 +15,20 @@ test("paths builds the contract routes", () => {
   assert.equal(p.trace("t/1"), "http://x/debug/traces/t%2F1");
   assert.equal(p.conversation("c1"), "http://x/conversations/c1");
   assert.equal(p.costs("model"), "http://x/observability/costs?group_by=model");
+  assert.equal(p.transcribe, "http://x/voice/transcribe");
+  assert.equal(p.speak, "http://x/voice/speak");
+});
+
+test("audioMime picks the first format the browser records, Opus first", () => {
+  assert.equal(audioMime(() => true), "audio/webm;codecs=opus");
+  assert.equal(audioMime((m) => m.startsWith("audio/ogg")), "audio/ogg;codecs=opus");
+  assert.equal(audioMime((m) => m === "audio/mp4"), "audio/mp4");
+  assert.equal(audioMime(() => false), "");
+});
+
+test("voiceMeta shows the stage latency", () => {
+  assert.equal(voiceMeta("STT", 1234), "voz · STT 1,2 s");
+  assert.equal(voiceMeta("TTS", 480), "voz · TTS 480 ms");
 });
 
 test("phaseLabel covers every contract phase", () => {

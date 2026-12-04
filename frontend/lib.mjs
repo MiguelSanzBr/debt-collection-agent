@@ -21,8 +21,15 @@ export function paths(base) {
     decisions: (id) => `${base}/conversations/${enc(id)}/decisions`,
     conversation: (id) => `${base}/conversations/${enc(id)}`,
     costs: (groupBy) => `${base}/observability/costs?group_by=${enc(groupBy)}`,
+    transcribe: `${base}/voice/transcribe`,
+    speak: `${base}/voice/speak`,
   };
 }
+
+// Opus first: smallest upload; Safari only records MP4.
+const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
+
+export const audioMime = (isSupported) => RECORDING_TYPES.find(isSupported) ?? "";
 
 const REASONS = {
   no_eligible_debt: "Sem dívida elegível",
@@ -52,6 +59,8 @@ export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;
 
 export const formatMs = (ms) =>
   ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+
+export const voiceMeta = (stage, ms) => `voz · ${stage} ${formatMs(ms)}`;
 
 const count = (n) => n.toLocaleString("pt-BR");
 

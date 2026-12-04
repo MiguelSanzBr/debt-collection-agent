@@ -672,6 +672,44 @@ body {
   transform: none;
 }
 
+.mic-button--recording,
+.mic-button--recording:hover {
+  background: var(--accent-rose);
+  box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.25);
+  animation: mic-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  50% { box-shadow: 0 0 0 8px rgba(244, 63, 94, 0.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mic-button--recording { animation: none; }
+}
+
+.voice-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 600 0.72rem var(--font-ui);
+  cursor: pointer;
+}
+
+.voice-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.voice-toggle[aria-pressed="true"] {
+  border-color: var(--accent-emerald);
+  color: var(--accent-emerald);
+}
+
 .send-icon {
   width: 18px;
   height: 18px;

@@ -1,6 +1,7 @@
 import {
-  OPENING_WHY, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, isDebtor,
+  OPENING_WHY, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, isDebtor,
   paths, phaseLabel, shortcutTexts, timeline, totalsText, turnMeta, usageTotals,
+  voiceMeta,
 } from "./lib.mjs";
 
 const api = paths(window.location.origin);
@@ -13,7 +14,10 @@ const LEVELS = {
   decision: "info", tool: "info", phase: "debug", turn: "info", guardrail: "warn", event: "debug",
 };
 
-const state = { debtors: [], conversations: [], current: null, events: [], filter: "all" };
+const state = {
+  debtors: [], conversations: [], current: null, events: [], filter: "all",
+  voice: false, recorder: null, playing: null,
+};
 
 const make = (tag, className, text = "") =>
   Object.assign(document.createElement(tag), { className, textContent: text });
@@ -87,6 +91,7 @@ function showTyping() {
 function setComposer(enabled) {
   $("message-input").disabled = !enabled;
   $("send-button").disabled = !enabled;
+  if (!state.recorder) $("mic-button").disabled = !enabled;
   if (enabled) $("message-input").focus();
 }
 
@@ -131,6 +136,7 @@ function select(conversation) {
   $("assistant-status").textContent = "Você escreve como o devedor; o agente responde à esquerda";
   $("error-banner").hidden = true;
   $("messages").replaceChildren();
+  stopPlayback();
   renderConversations();
 }
 
@@ -142,9 +148,10 @@ async function openNew() {
   const conversation = { id: data.conversation_id, name, phase: data.phase };
   state.conversations.unshift(conversation);
   select(conversation);
-  addBubble("agent", data.reply, "", OPENING_WHY);
+  const bubble = addBubble("agent", data.reply, "", OPENING_WHY);
   setPhase(data.phase);
   setComposer(true);
+  speak(data.reply, bubble);
   await showTrace(data.trace_id).catch(() => {});
 }
 
@@ -158,16 +165,18 @@ async function openExisting(conversation) {
   loadDecisions().catch(() => {});
 }
 
-async function sendMessage(text) {
-  addBubble("debtor", text);
+async function sendMessage(text, meta = "") {
+  addBubble("debtor", text, meta);
   setComposer(false);
   const typing = showTyping();
   try {
     const data = await request(api.messages(state.current.id), "POST", { text });
     typing.remove();
     const meta = turnMeta(data);
-    addBubble("agent", data.reply, meta, data.decision ? decisionText(data.decision) : "");
+    const bubble = addBubble("agent", data.reply, meta,
+      data.decision ? decisionText(data.decision) : "");
     setPhase(data.phase);
+    speak(data.reply, bubble);
     await showTrace(data.trace_id);
     loadDecisions().catch(() => {});
     if ($("tab-costs").classList.contains("dev-tab-content--active")) loadCosts().catch(() => {});
@@ -176,6 +185,103 @@ async function sendMessage(text) {
   } finally {
     setComposer(true);
   }
+}
+
+// ---------- Voz (Voicebox pela API: STT da fala, TTS da resposta) ----------
+async function voiceRequest(url, body, contentType, shown) {
+  let response;
+  try {
+    response = await fetch(url, { method: "POST", headers: { "Content-Type": contentType }, body });
+  } catch (error) {
+    setConnection(false);
+    showError(`Sem conexão com a API (${new URL(url).pathname}): ${error.message}`);
+    throw error;
+  }
+  setConnection(true);
+  const json = response.headers.get("content-type")?.includes("json");
+  const data = json ? await response.json().catch(() => null) : null;
+  const audio = { audio: response.headers.get("content-type") };
+  recordExchange("POST", url, shown, response.status, data ?? audio);
+  if (!response.ok) {
+    showError(data?.detail ?? `Erro ${response.status} em ${new URL(url).pathname}`);
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return data ?? response;
+}
+
+function stopPlayback() {
+  state.playing?.pause();
+  state.playing = null;
+}
+
+async function speak(text, bubble) {
+  if (!state.voice) return;
+  const id = state.current?.id;
+  const response = await voiceRequest(api.speak, JSON.stringify({ text }), "application/json",
+    { text }).catch(() => null);
+  // trocou de conversa ou o devedor já começou a falar: não toca
+  if (!response || state.current?.id !== id || state.recorder) return;
+  const ms = Number(response.headers.get("x-latency-ms"));
+  const meta = bubble.querySelector(".message__meta")
+    ?? bubble.appendChild(make("div", "message__meta"));
+  meta.textContent = [meta.textContent, voiceMeta("TTS", ms)].filter(Boolean).join(" · ");
+  stopPlayback();
+  const url = URL.createObjectURL(await response.blob());
+  state.playing = new Audio(url);
+  state.playing.addEventListener("ended", () => URL.revokeObjectURL(url));
+  await state.playing.play().catch((error) => showError(`Áudio não tocou: ${error.message}`));
+}
+
+function setVoice(on) {
+  state.voice = on;
+  $("voice-toggle").setAttribute("aria-pressed", String(on));
+  $("voice-toggle-text").textContent = on ? "Voz ligada" : "Voz desligada";
+  $("mic-button").hidden = !on;
+  if (!on) stopPlayback();
+}
+
+function setRecording(on) {
+  $("mic-button").classList.toggle("mic-button--recording", on);
+  $("mic-button").setAttribute("aria-pressed", String(on));
+  $("mic-button").setAttribute("aria-label", on ? "Parar e enviar" : "Falar");
+}
+
+async function startRecording() {
+  stopPlayback(); // o devedor falando interrompe a assistente
+  const mimeType = audioMime((m) => MediaRecorder.isTypeSupported(m));
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (error) {
+    showError(`Microfone indisponível: ${error.message}`);
+    return;
+  }
+  const id = state.current?.id;
+  const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+  const chunks = [];
+  recorder.addEventListener("dataavailable", (e) => chunks.push(e.data));
+  recorder.addEventListener("stop", () => {
+    stream.getTracks().forEach((t) => t.stop());
+    state.recorder = null;
+    setRecording(false);
+    // trocou de conversa no meio da fala: descarta em vez de mandar para a outra
+    if (state.current?.id === id) transcribeAndSend(new Blob(chunks, { type: recorder.mimeType }));
+  });
+  state.recorder = recorder;
+  recorder.start();
+  setRecording(true);
+  $("error-banner").hidden = true;
+}
+
+async function transcribeAndSend(audio) {
+  setComposer(false);
+  const bubble = addBubble("debtor", "Transcrevendo…");
+  bubble.classList.add("message--typing");
+  const data = await voiceRequest(api.transcribe, audio, audio.type || "audio/webm",
+    { audio: `${audio.type}, ${audio.size} bytes` }).catch(() => null);
+  bubble.remove();
+  if (data) await sendMessage(data.text, voiceMeta("STT", data.latency_ms));
+  else setComposer(true);
 }
 
 // ---------- Trace ----------
@@ -297,6 +403,9 @@ function showTab(name) {
 document.querySelectorAll(".dev-tab-btn").forEach((b) =>
   b.addEventListener("click", () => showTab(b.dataset.tab)));
 $("debtor-select").addEventListener("change", showDebtor);
+$("voice-toggle").addEventListener("click", () => setVoice(!state.voice));
+$("mic-button").addEventListener("click", () =>
+  state.recorder ? state.recorder.stop() : startRecording());
 $("new-chat-button").addEventListener("click", () => openNew());
 $("reseed-button").addEventListener("click", async () => {
   const seeded = await request(api.seed, "POST").then(() => true, () => false);

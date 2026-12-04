@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   OPENING_WHY, actionLabel, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
-  formatUsd, isDebtor, isSilent, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
+  encodeWav, formatUsd, isDebtor, isSilent, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
 } from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
@@ -270,4 +270,18 @@ test("isSilent drops a recording with no speech, Whisper would invent text for i
   const speech = new Float32Array(rate);
   speech.fill(0.2, 8000, 8800); // 50 ms de fala no meio de 1 s de silêncio
   assert.equal(isSilent(speech, rate), false);
+});
+
+test("encodeWav writes 16-bit mono PCM the Voicebox decoder reads (it cannot open WebM)", () => {
+  const wav = new DataView(encodeWav(new Float32Array([0, 1, -1, 2]), 16000));
+  const text = (at) => String.fromCharCode(...[0, 1, 2, 3].map((i) => wav.getUint8(at + i)));
+  assert.equal(text(0), "RIFF");
+  assert.equal(text(8), "WAVE");
+  assert.equal(text(36), "data");
+  assert.equal(wav.getUint32(4, true), 36 + 8);
+  assert.equal(wav.getUint16(22, true), 1); // mono
+  assert.equal(wav.getUint32(24, true), 16000);
+  assert.equal(wav.getUint16(34, true), 16);
+  assert.equal(wav.getUint32(40, true), 8);
+  assert.deepEqual([44, 46, 48, 50].map((at) => wav.getInt16(at, true)), [0, 32767, -32768, 32767]);
 });

@@ -39,6 +39,18 @@ def test_installments_and_percent_spoken():
     assert to_speech("Opção 1: à vista") == "Opção um: à vista"
 
 
+def test_counts_of_feminine_nouns_agree_in_every_word():
+    assert to_speech("em 201x") == "em duzentas e uma vezes"
+    assert to_speech("em 101x") == "em cento e uma vezes"
+    assert to_speech("2002x") == "duas mil e duas vezes"
+    assert to_speech("2000002x") == "dois milhões e duas vezes"  # milhão não flexiona
+    # número solto: o TTS lê o algarismo no masculino ("dois parcelas")
+    assert to_speech("em 2 parcelas de R$ 10,00") == "em duas parcelas de dez reais"
+    assert to_speech("Você ainda tem 1 tentativa.") == "Você ainda tem uma tentativa."
+    assert to_speech("em 22 prestações") == "em vinte e duas prestações"
+    assert to_speech("2 dias") == "2 dias"
+
+
 def test_dates_spoken():
     assert to_speech("vence em 04/12/2026") == (
         "vence em quatro de dezembro de dois mil e vinte e seis"

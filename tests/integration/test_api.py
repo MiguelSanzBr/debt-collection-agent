@@ -221,6 +221,7 @@ async def test_sandbox_routes_hidden_by_default(client) -> None:
         ("GET", "/"), ("GET", "/log"), ("GET", "/debtors"), ("POST", "/debug/seed"),
         ("GET", "/debug/traces"), ("GET", "/debug/traces/x"), ("GET", "/app.mjs"),
         ("POST", "/voice/transcribe"), ("POST", "/voice/speak"),
+        ("POST", "/debug/debtors/d1/close"),
     ]:  # fmt: skip
         assert (await client.request(method, path)).status_code == 404, path
 
@@ -239,6 +240,16 @@ async def test_sandbox_serves_frontend_when_enabled(sandbox) -> None:
     assert (await sandbox.post("/debug/seed")).status_code == 204
     assert (await sandbox.get(f"/conversations/{cid}")).status_code == 404
     assert len((await sandbox.get("/debtors")).json()) == 10
+
+
+async def test_sandbox_new_conversation_closes_the_open_one_first(sandbox) -> None:
+    # a conversa aberta pode ser de outra aba ou de antes do reload: o chat não a vê na lista
+    cid = (await open_d1(sandbox))["conversation_id"]
+    assert (await sandbox.post("/conversations", json={"debtor_id": "d1"})).status_code == 409
+    assert (await sandbox.post("/debug/debtors/d1/close")).status_code == 204
+    closed = (await sandbox.get(f"/conversations/{cid}")).json()
+    assert closed["phase"] == "CLOSED"
+    assert (await open_d1(sandbox))["conversation_id"] != cid
 
 
 async def test_one_active_conversation_and_one_agreement_per_debtor() -> None:

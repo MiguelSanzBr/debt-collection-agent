@@ -12,6 +12,7 @@ test("paths builds the contract routes", () => {
   assert.equal(p.conversations, "http://x/conversations");
   assert.equal(p.messages("c 1"), "http://x/conversations/c%201/messages");
   assert.equal(p.seed, "http://x/debug/seed");
+  assert.equal(p.closeOpen("d 1"), "http://x/debug/debtors/d%201/close");
   assert.equal(p.traces(20), "http://x/debug/traces?limit=20");
   assert.equal(p.trace("t/1"), "http://x/debug/traces/t%2F1");
   assert.equal(p.conversation("c1"), "http://x/conversations/c1");

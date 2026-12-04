@@ -302,9 +302,9 @@ test("sentences splits a reply so the first one is spoken while the rest is gene
 test("voiceStatus says what the voice module is doing, the debtor's own turn first", () => {
   assert.equal(voiceStatus({}), "Abra uma conversa para começar");
   const open = { open: true };
-  assert.equal(voiceStatus(open), "Toque no microfone para falar");
+  assert.equal(voiceStatus(open), "Segure o microfone para falar (ou toque para gravar)");
   assert.equal(voiceStatus({ ...open, recording: true, speaking: true }),
-    "Ouvindo… toque de novo para enviar");
+    "Ouvindo… solte ou toque de novo para enviar");
   assert.equal(voiceStatus({ ...open, transcribing: true }), "Transcrevendo…");
   assert.equal(voiceStatus({ ...open, waiting: true }), "Agente pensando…");
   assert.equal(voiceStatus({ ...open, speaking: true }), "Agente falando… toque para responder");

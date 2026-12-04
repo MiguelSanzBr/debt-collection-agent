@@ -672,6 +672,10 @@ body {
   transform: none;
 }
 
+.mic-button[hidden] {
+  display: none; /* .send-button define display e venceria o atributo hidden */
+}
+
 .mic-button--recording,
 .mic-button--recording:hover {
   background: var(--accent-rose);

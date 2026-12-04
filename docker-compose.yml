@@ -17,6 +17,7 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://collector:${POSTGRES_PASSWORD:-collector}@postgres:5432/collector
+      VOICEBOX_URL: http://voicebox:17493  # dentro do contêiner, 127.0.0.1 é a própria API
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -25,5 +26,20 @@ services:
     # esquema via migrações; sem `collector migrate` o Postgres começa vazio. Devedores de exemplo:
     # `docker compose exec api collector seed`; chat de teste: SANDBOX_UI_ENABLED=true no .env
     command: ["sh", "-c", "collector migrate && collector serve --host 0.0.0.0"]
+  # STT (Whisper) e TTS (Kokoro) locais para o chat por voz; sem imagem pronta, o build sai do
+  # código-fonte da versão fixada. Subir com `docker compose --profile voz up -d voicebox`.
+  # GPU AMD: ver docs/voz.md (overlay ROCm do próprio Voicebox).
+  voicebox:
+    profiles: [voz]
+    build: https://github.com/jamiepine/voicebox.git#v0.7.1
+    ports:
+      - "127.0.0.1:17493:17493"
+    environment:
+      VOICEBOX_ALLOWED_HOSTS: voicebox  # a API no compose chama http://voicebox:17493
+    volumes:
+      - voicebox-data:/app/data
+      - voicebox-models:/home/voicebox/.cache/huggingface
 volumes:
   pgdata:
+  voicebox-data:
+  voicebox-models:

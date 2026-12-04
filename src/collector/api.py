@@ -1,7 +1,7 @@
 import secrets
 import time
-from collections.abc import AsyncIterator, Iterable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
 from typing import Any, Literal
 
@@ -16,11 +16,15 @@ from collector.domain.agreements import on_down_payment
 from collector.domain.clock import local_today
 from collector.domain.engine import option_facts
 from collector.domain.models import AuditEvent
+from collector.domain.phases import TERMINAL, Phase
 from collector.infra.seed import SCENARIO_HINTS
 from collector.infra.seed import seed as seed_debtors
+from collector.observability.metrics import VOICE_LATENCY
 from collector.observability.usage import costs
 from collector.settings import Settings
 from collector.turn import TurnResult
+from collector.voice.speech import to_speech
+from collector.voice.voicebox import VoiceFailed, VoiceUnavailable
 
 FRONTEND = ROOT / "frontend"
 # shortcut: nenhuma rota tem autenticação; `collector serve` escuta em 127.0.0.1 por padrão.
@@ -97,6 +101,59 @@ async def send_message(conversation_id: str, body: MessageBody, request: Request
         "latency_ms": latency_ms,
         "decision": result.decision,
     }
+
+
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+# o Voicebox escolhe o decodificador pela extensão do arquivo
+AUDIO_FILES = {
+    "audio/webm": "voz.webm", "audio/ogg": "voz.ogg", "audio/mp4": "voz.m4a",
+    "audio/wav": "voz.wav", "audio/x-wav": "voz.wav", "audio/mpeg": "voz.mp3",
+}  # fmt: skip
+
+
+@contextmanager
+def _voice_errors() -> Iterator[None]:
+    try:
+        yield
+    except VoiceUnavailable as e:
+        raise HTTPException(503, str(e)) from e
+    except VoiceFailed as e:
+        raise HTTPException(502, f"Voicebox: {e}") from e
+
+
+@sandbox.post("/voice/transcribe")
+async def transcribe(request: Request) -> Any:
+    """Corpo cru `audio/*` (o que o navegador gravou) → texto da fala do devedor."""
+    mime = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if mime not in AUDIO_FILES:
+        raise HTTPException(415, "envie o áudio como audio/webm, ogg, mp4, wav ou mpeg")
+    audio = bytearray()
+    async for chunk in request.stream():
+        audio += chunk
+        if len(audio) > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "áudio acima de 10 MB")
+    if not audio:
+        raise HTTPException(400, "áudio vazio")
+    started = time.perf_counter()
+    with _voice_errors():
+        text = await _c(request).voice.transcribe(bytes(audio), AUDIO_FILES[mime])
+    seconds = time.perf_counter() - started
+    VOICE_LATENCY.labels("stt").observe(seconds)
+    if not text:
+        raise HTTPException(422, "Não entendi o áudio. Fale de novo.")
+    return {"text": text, "latency_ms": int(seconds * 1000)}
+
+
+@sandbox.post("/voice/speak")
+async def speak(body: MessageBody, request: Request) -> Response:
+    """Resposta do agente → WAV; valores, datas e parcelas por extenso, Pix nunca lido."""
+    started = time.perf_counter()
+    with _voice_errors():
+        audio = await _c(request).voice.speak(to_speech(body.text))
+    seconds = time.perf_counter() - started
+    VOICE_LATENCY.labels("tts").observe(seconds)
+    latency = {"X-Latency-Ms": str(int(seconds * 1000))}
+    return Response(audio, media_type="audio/wav", headers=latency)
 
 
 @router.get("/conversations/{conversation_id}/decisions")
@@ -206,6 +263,21 @@ async def debug_seed(request: Request) -> Response:
     await reset(c.settings)
     async with c.store_factory() as store:
         await seed_debtors(store, local_today(c.clock))
+    return Response(status_code=204)
+
+
+@sandbox.post("/debug/debtors/{debtor_id}/close", status_code=204)
+async def debug_close_open(debtor_id: str, request: Request) -> Response:
+    """The sandbox "Nova conversa" promises a clean slate; the one-open-conversation-per-debtor
+    rule still holds in POST /conversations."""
+    c = _c(request)
+    async with c.store_factory() as store:
+        for conv in await store.list_conversations():
+            if conv.debtor_id == debtor_id and conv.phase not in TERMINAL:
+                conv.phase, conv.outcome = Phase.CLOSED, "sandbox_reset"
+                conv.closed_at = c.clock.now()
+                await store.save_conversation(conv)
+        await store.commit()
     return Response(status_code=204)
 
 

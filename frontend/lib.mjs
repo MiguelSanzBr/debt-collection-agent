@@ -16,12 +16,57 @@ export function paths(base) {
     conversations: `${base}/conversations`,
     messages: (id) => `${base}/conversations/${enc(id)}/messages`,
     seed: `${base}/debug/seed`,
+    closeOpen: (debtorId) => `${base}/debug/debtors/${enc(debtorId)}/close`,
     traces: (limit) => `${base}/debug/traces?limit=${limit}`,
     trace: (id) => `${base}/debug/traces/${enc(id)}`,
     decisions: (id) => `${base}/conversations/${enc(id)}/decisions`,
     conversation: (id) => `${base}/conversations/${enc(id)}`,
     costs: (groupBy) => `${base}/observability/costs?group_by=${enc(groupBy)}`,
+    transcribe: `${base}/voice/transcribe`,
+    speak: `${base}/voice/speak`,
   };
+}
+
+// Opus first: smallest upload; Safari only records MP4.
+const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"];
+
+export const audioMime = (isSupported) => RECORDING_TYPES.find(isSupported) ?? "";
+
+// WAV PCM 16 bits mono: o Voicebox lê com libsndfile, que não abre o WebM do Chrome.
+export function encodeWav(samples, sampleRate) {
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true); // tamanho do bloco fmt
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // bytes por segundo
+  view.setUint16(32, 2, true); // bytes por amostra
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  samples.forEach((x, i) => {
+    const s = Math.max(-1, Math.min(1, x));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  });
+  return view.buffer;
+}
+
+// Nenhuma janela de 50 ms passa de RMS 0,02 (≈ -34 dBFS): ninguém falou.
+// shortcut: limiar fixo, não calibrado com microfone real; se cortar fala baixa, medir o RMS de
+// gravações reais (com o ganho automático do navegador) e ajustar.
+export function isSilent(samples, sampleRate, threshold = 0.02) {
+  const size = Math.max(1, Math.round(sampleRate / 20));
+  for (let start = 0; start < samples.length; start += size) {
+    const end = Math.min(start + size, samples.length);
+    let sum = 0;
+    for (let i = start; i < end; i += 1) sum += samples[i] ** 2;
+    if (Math.sqrt(sum / (end - start)) >= threshold) return false;
+  }
+  return true;
 }
 
 const REASONS = {
@@ -52,6 +97,23 @@ export const formatUsd = (value) => `US$ ${value.toFixed(4).replace(".", ",")}`;
 
 export const formatMs = (ms) =>
   ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
+
+export const voiceMeta = (stage, ms) => `voz · ${stage} ${formatMs(ms)}`;
+
+// O que o módulo de voz está fazendo; gravar vence falar porque o devedor interrompe a assistente.
+export function voiceStatus({ open, recording, transcribing, waiting, speaking }) {
+  if (!open) return "Abra uma conversa para começar";
+  if (recording) return "Ouvindo… solte ou toque de novo para enviar";
+  if (transcribing) return "Transcrevendo…";
+  if (waiting) return "Agente pensando…";
+  if (speaking) return "Agente falando… toque para responder";
+  return "Segure o microfone para falar (ou toque para gravar)";
+}
+
+// Ponto, exclamação ou interrogação seguidos de espaço, ou quebra de linha: "R$ 1.153,33" e
+// "12.345.678/0001-90" não quebram porque o ponto não vem antes de espaço.
+export const sentences = (text) => text.split(/(?<=[.!?…])\s+|\n+/).map((s) => s.trim())
+  .filter(Boolean);
 
 const count = (n) => n.toLocaleString("pt-BR");
 

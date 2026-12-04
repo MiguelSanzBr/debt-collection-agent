@@ -209,7 +209,8 @@ conferidas por um oráculo reimplementado à parte (`src/evals/oracle.py`, mesmo
 sozinho. Conjunto cego (`test`): escrito só a partir da especificação e pré-registrado (os campos técnicos
 `knows_identity` e `min_turns` entraram depois; persona e expectativas ficaram intactas, detalhes no
 [índice](docs/evals/README.md)). Como rodar os evals e o juiz em lote: no mesmo índice. Custo, latência e roteamento de modelos: [D9](docs/DECISOES.md#d9-custo-e-roteamento-de-modelos-inclui-o-antigo-d13).
-Voz: [`docs/voz.md`](docs/voz.md).
+Voz: o chat de teste fala e ouve pelo [Voicebox](https://voicebox.sh) local (Whisper e Kokoro, em
+Docker); como subir e latências medidas em [`docs/voz.md`](docs/voz.md).
 
 ## Como foi construído
 

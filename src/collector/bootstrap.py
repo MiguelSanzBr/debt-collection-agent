@@ -17,6 +17,7 @@ from collector.observability.tracing import setup_tracing
 from collector.settings import Settings, load_targets
 from collector.turn import TurnService
 from collector.versioning import resolve
+from collector.voice.voicebox import Voice, voicebox
 
 
 @dataclass
@@ -28,6 +29,7 @@ class Container:
     clock: Clock
     engine: AsyncEngine
     write_store_factory: Callable[[], AbstractAsyncContextManager[SqlStore]]
+    voice: Voice
 
 
 log = structlog.get_logger(__name__)
@@ -72,7 +74,9 @@ async def build(
         write_factory, clock, MockPayment(), policy, settings, load_targets(ROOT / "targets.yaml"),
         ROOT / "prompts", models=models,
     )  # fmt: skip
-    return Container(settings, turns, factory, policy, clock, engine, write_factory)
+    return Container(
+        settings, turns, factory, policy, clock, engine, write_factory, voicebox(settings)
+    )
 
 
 # shortcut: reset é só dev/SQLite; em Postgres não limpa alembic_version, usar down/up do compose

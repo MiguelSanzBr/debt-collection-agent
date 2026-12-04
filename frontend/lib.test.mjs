@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  OPENING_WHY, actionLabel, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
-  formatUsd, isDebtor, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals,
+  OPENING_WHY, actionLabel, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
+  encodeWav, formatUsd, isDebtor, isSilent, sentences, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
+  voiceStatus,
 } from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
@@ -11,10 +12,25 @@ test("paths builds the contract routes", () => {
   assert.equal(p.conversations, "http://x/conversations");
   assert.equal(p.messages("c 1"), "http://x/conversations/c%201/messages");
   assert.equal(p.seed, "http://x/debug/seed");
+  assert.equal(p.closeOpen("d 1"), "http://x/debug/debtors/d%201/close");
   assert.equal(p.traces(20), "http://x/debug/traces?limit=20");
   assert.equal(p.trace("t/1"), "http://x/debug/traces/t%2F1");
   assert.equal(p.conversation("c1"), "http://x/conversations/c1");
   assert.equal(p.costs("model"), "http://x/observability/costs?group_by=model");
+  assert.equal(p.transcribe, "http://x/voice/transcribe");
+  assert.equal(p.speak, "http://x/voice/speak");
+});
+
+test("audioMime picks the first format the browser records, Opus first", () => {
+  assert.equal(audioMime(() => true), "audio/webm;codecs=opus");
+  assert.equal(audioMime((m) => m.startsWith("audio/ogg")), "audio/ogg;codecs=opus");
+  assert.equal(audioMime((m) => m === "audio/mp4"), "audio/mp4");
+  assert.equal(audioMime(() => false), "");
+});
+
+test("voiceMeta shows the stage latency", () => {
+  assert.equal(voiceMeta("STT", 1234), "voz · STT 1,2 s");
+  assert.equal(voiceMeta("TTS", 480), "voz · TTS 480 ms");
 });
 
 test("phaseLabel covers every contract phase", () => {
@@ -247,4 +263,50 @@ test("panelWidth follows the pointer and keeps room for the chat", () => {
   assert.equal(panelWidth("dev", 1000, shell, 300), 600);
   assert.equal(panelWidth("sidebar", 50, shell, 380), 200); // minimum
   assert.equal(panelWidth("dev", 100, shell, 300), 980); // the chat keeps 320 px
+});
+
+test("isSilent drops a recording with no speech, Whisper would invent text for it", () => {
+  const rate = 16000;
+  assert.equal(isSilent(new Float32Array(rate).fill(0.003), rate), true);
+  assert.equal(isSilent(new Float32Array(0), rate), true);
+  const speech = new Float32Array(rate);
+  speech.fill(0.2, 8000, 8800); // 50 ms de fala no meio de 1 s de silêncio
+  assert.equal(isSilent(speech, rate), false);
+});
+
+test("encodeWav writes 16-bit mono PCM the Voicebox decoder reads (it cannot open WebM)", () => {
+  const wav = new DataView(encodeWav(new Float32Array([0, 1, -1, 2]), 16000));
+  const text = (at) => String.fromCharCode(...[0, 1, 2, 3].map((i) => wav.getUint8(at + i)));
+  assert.equal(text(0), "RIFF");
+  assert.equal(text(8), "WAVE");
+  assert.equal(text(36), "data");
+  assert.equal(wav.getUint32(4, true), 36 + 8);
+  assert.equal(wav.getUint16(22, true), 1); // mono
+  assert.equal(wav.getUint32(24, true), 16000);
+  assert.equal(wav.getUint16(34, true), 16);
+  assert.equal(wav.getUint32(40, true), 8);
+  assert.deepEqual([44, 46, 48, 50].map((at) => wav.getInt16(at, true)), [0, 32767, -32768, 32767]);
+});
+
+test("sentences splits a reply so the first one is spoken while the rest is generated", () => {
+  const reply = "Obrigada, identidade confirmada! Falo em nome de Loja (CNPJ 12.345.678/0001-90). " +
+    "A dívida está assim: R$ 1.153,33.\nQual prefere?  ";
+  assert.deepEqual(sentences(reply), [
+    "Obrigada, identidade confirmada!", "Falo em nome de Loja (CNPJ 12.345.678/0001-90).",
+    "A dívida está assim: R$ 1.153,33.", "Qual prefere?",
+  ]);
+  assert.deepEqual(sentences("Pix copia e cola: 00020126580014br.gov.bcb.pix0136abc"),
+    ["Pix copia e cola: 00020126580014br.gov.bcb.pix0136abc"]);
+  assert.deepEqual(sentences("  "), []);
+});
+
+test("voiceStatus says what the voice module is doing, the debtor's own turn first", () => {
+  assert.equal(voiceStatus({}), "Abra uma conversa para começar");
+  const open = { open: true };
+  assert.equal(voiceStatus(open), "Segure o microfone para falar (ou toque para gravar)");
+  assert.equal(voiceStatus({ ...open, recording: true, speaking: true }),
+    "Ouvindo… solte ou toque de novo para enviar");
+  assert.equal(voiceStatus({ ...open, transcribing: true }), "Transcrevendo…");
+  assert.equal(voiceStatus({ ...open, waiting: true }), "Agente pensando…");
+  assert.equal(voiceStatus({ ...open, speaking: true }), "Agente falando… toque para responder");
 });

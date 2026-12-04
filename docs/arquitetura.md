@@ -136,7 +136,7 @@ testado sem banco, sem rede e sem LLM, com cobertura de 100% (linhas e ramos).
 **`src/collector/observability/`**: `cost.py` (preço por modelo), `usage.py` (tokens por turno),
 `redaction.py` (máscaras), `logging.py`, `metrics.py` (Prometheus), `tracing.py` (OpenTelemetry).
 
-**`src/collector/voice/`**: adaptador de voz (números por extenso, sessão). Ver `docs/voz.md`.
+**`src/collector/voice/`**: adaptador de voz (números por extenso, sessão, STT e TTS pelo Voicebox). Ver `docs/voz.md`.
 
 **Fora de `src/`**
 - `policies/retail/0001.yaml`: todos os números de negócio. `targets.yaml`: limites e metas.

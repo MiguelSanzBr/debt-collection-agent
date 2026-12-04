@@ -1,6 +1,6 @@
 """STT and TTS through Voicebox (voicebox.sh), over its OpenAI-compatible routes.
 
-Any OpenAI-compatible server works: only `VOICEBOX_URL`, the voice and the models change.
+Another keyless, OpenAI-compatible audio server works by changing `VOICEBOX_URL` and the voice.
 """
 
 from collections.abc import Awaitable, Callable, Iterator

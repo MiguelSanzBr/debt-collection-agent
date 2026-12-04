@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   OPENING_WHY, actionLabel, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
   encodeWav, formatUsd, isDebtor, isSilent, sentences, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
+  voiceStatus,
 } from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
@@ -296,4 +297,15 @@ test("sentences splits a reply so the first one is spoken while the rest is gene
   assert.deepEqual(sentences("Pix copia e cola: 00020126580014br.gov.bcb.pix0136abc"),
     ["Pix copia e cola: 00020126580014br.gov.bcb.pix0136abc"]);
   assert.deepEqual(sentences("  "), []);
+});
+
+test("voiceStatus says what the voice module is doing, the debtor's own turn first", () => {
+  assert.equal(voiceStatus({}), "Abra uma conversa para começar");
+  const open = { open: true };
+  assert.equal(voiceStatus(open), "Toque no microfone para falar");
+  assert.equal(voiceStatus({ ...open, recording: true, speaking: true }),
+    "Ouvindo… toque de novo para enviar");
+  assert.equal(voiceStatus({ ...open, transcribing: true }), "Transcrevendo…");
+  assert.equal(voiceStatus({ ...open, waiting: true }), "Agente pensando…");
+  assert.equal(voiceStatus({ ...open, speaking: true }), "Agente falando… toque para responder");
 });

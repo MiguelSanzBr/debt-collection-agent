@@ -14,6 +14,10 @@ TOKENS = Counter("collector_llm_tokens_total", "Tokens de LLM", ["model", "direc
 COST = Counter("collector_llm_cost_usd_total", "Custo de LLM em US$", ["model"])
 OUTCOMES = Counter("collector_conversation_outcomes_total", "Conversas encerradas", ["outcome"])
 HANDOFFS = Counter("collector_handoffs_total", "Transferências para atendente")
+VOICE_LATENCY = Histogram(
+    "collector_voice_latency_seconds", "Latência do Voicebox por etapa", ["stage"],
+    buckets=(0.25, 0.5, 1, 2, 3, 5, 8, 12),
+)  # fmt: skip
 GUARDRAIL_BLOCKS = Counter("collector_guardrail_blocks_total", "Respostas barradas pelo guardrail")
 
 

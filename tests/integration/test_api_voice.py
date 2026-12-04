@@ -25,7 +25,9 @@ async def speak(text: str) -> bytes:
 
 
 @pytest.fixture
-async def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
+async def client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[httpx.AsyncClient]:
     for name in Settings.model_fields:
         monkeypatch.delenv(name.upper(), raising=False)
     monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
@@ -47,7 +49,8 @@ async def test_transcribe_returns_text_latency_and_metric(client) -> None:
     assert r.status_code == 200
     assert r.json()["text"] == "quero pagar à vista" and r.json()["latency_ms"] >= 0
     assert heard == [(b"audio", "voz.webm")]
-    assert 'collector_voice_latency_seconds_count{stage="stt"}' in (await client.get("/metrics")).text
+    metrics = (await client.get("/metrics")).text
+    assert 'collector_voice_latency_seconds_count{stage="stt"}' in metrics
 
 
 @pytest.mark.parametrize(

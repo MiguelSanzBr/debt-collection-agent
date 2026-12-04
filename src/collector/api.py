@@ -1,7 +1,7 @@
 import secrets
 import time
-from collections.abc import AsyncIterator, Iterable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
 from typing import Any, Literal
 
@@ -18,9 +18,12 @@ from collector.domain.engine import option_facts
 from collector.domain.models import AuditEvent
 from collector.infra.seed import SCENARIO_HINTS
 from collector.infra.seed import seed as seed_debtors
+from collector.observability.metrics import VOICE_LATENCY
 from collector.observability.usage import costs
 from collector.settings import Settings
 from collector.turn import TurnResult
+from collector.voice.speech import to_speech
+from collector.voice.voicebox import VoiceFailed, VoiceUnavailable
 
 FRONTEND = ROOT / "frontend"
 # shortcut: nenhuma rota tem autenticação; `collector serve` escuta em 127.0.0.1 por padrão.
@@ -97,6 +100,59 @@ async def send_message(conversation_id: str, body: MessageBody, request: Request
         "latency_ms": latency_ms,
         "decision": result.decision,
     }
+
+
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+# o Voicebox escolhe o decodificador pela extensão do arquivo
+AUDIO_FILES = {
+    "audio/webm": "voz.webm", "audio/ogg": "voz.ogg", "audio/mp4": "voz.m4a",
+    "audio/wav": "voz.wav", "audio/x-wav": "voz.wav", "audio/mpeg": "voz.mp3",
+}  # fmt: skip
+
+
+@contextmanager
+def _voice_errors() -> Iterator[None]:
+    try:
+        yield
+    except VoiceUnavailable as e:
+        raise HTTPException(503, str(e)) from e
+    except VoiceFailed as e:
+        raise HTTPException(502, f"Voicebox: {e}") from e
+
+
+@router.post("/voice/transcribe")
+async def transcribe(request: Request) -> Any:
+    """Corpo cru `audio/*` (o que o navegador gravou) → texto da fala do devedor."""
+    mime = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if mime not in AUDIO_FILES:
+        raise HTTPException(415, "envie o áudio como audio/webm, ogg, mp4, wav ou mpeg")
+    audio = bytearray()
+    async for chunk in request.stream():
+        audio += chunk
+        if len(audio) > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "áudio acima de 10 MB")
+    if not audio:
+        raise HTTPException(400, "áudio vazio")
+    started = time.perf_counter()
+    with _voice_errors():
+        text = await _c(request).voice.transcribe(bytes(audio), AUDIO_FILES[mime])
+    seconds = time.perf_counter() - started
+    VOICE_LATENCY.labels("stt").observe(seconds)
+    if not text:
+        raise HTTPException(422, "Não entendi o áudio. Fale de novo.")
+    return {"text": text, "latency_ms": int(seconds * 1000)}
+
+
+@router.post("/voice/speak")
+async def speak(body: MessageBody, request: Request) -> Response:
+    """Resposta do agente → WAV; valores, datas e parcelas por extenso, Pix nunca lido."""
+    started = time.perf_counter()
+    with _voice_errors():
+        audio = await _c(request).voice.speak(to_speech(body.text))
+    seconds = time.perf_counter() - started
+    VOICE_LATENCY.labels("tts").observe(seconds)
+    latency = {"X-Latency-Ms": str(int(seconds * 1000))}
+    return Response(audio, media_type="audio/wav", headers=latency)
 
 
 @router.get("/conversations/{conversation_id}/decisions")

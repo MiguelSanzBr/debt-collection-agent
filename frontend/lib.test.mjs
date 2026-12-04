@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   OPENING_WHY, actionLabel, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
-  formatUsd, isDebtor, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
+  formatUsd, isDebtor, isSilent, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
 } from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
@@ -261,4 +261,13 @@ test("panelWidth follows the pointer and keeps room for the chat", () => {
   assert.equal(panelWidth("dev", 1000, shell, 300), 600);
   assert.equal(panelWidth("sidebar", 50, shell, 380), 200); // minimum
   assert.equal(panelWidth("dev", 100, shell, 300), 980); // the chat keeps 320 px
+});
+
+test("isSilent drops a recording with no speech, Whisper would invent text for it", () => {
+  const rate = 16000;
+  assert.equal(isSilent(new Float32Array(rate).fill(0.003), rate), true);
+  assert.equal(isSilent(new Float32Array(0), rate), true);
+  const speech = new Float32Array(rate);
+  speech.fill(0.2, 8000, 8800); // 50 ms de fala no meio de 1 s de silêncio
+  assert.equal(isSilent(speech, rate), false);
 });

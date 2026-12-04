@@ -120,7 +120,7 @@ def _voice_errors() -> Iterator[None]:
         raise HTTPException(502, f"Voicebox: {e}") from e
 
 
-@router.post("/voice/transcribe")
+@sandbox.post("/voice/transcribe")
 async def transcribe(request: Request) -> Any:
     """Corpo cru `audio/*` (o que o navegador gravou) → texto da fala do devedor."""
     mime = request.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -143,7 +143,7 @@ async def transcribe(request: Request) -> Any:
     return {"text": text, "latency_ms": int(seconds * 1000)}
 
 
-@router.post("/voice/speak")
+@sandbox.post("/voice/speak")
 async def speak(body: MessageBody, request: Request) -> Response:
     """Resposta do agente → WAV; valores, datas e parcelas por extenso, Pix nunca lido."""
     started = time.perf_counter()

@@ -31,6 +31,29 @@ const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "aud
 
 export const audioMime = (isSupported) => RECORDING_TYPES.find(isSupported) ?? "";
 
+// WAV PCM 16 bits mono: o Voicebox lê com libsndfile, que não abre o WebM do Chrome.
+export function encodeWav(samples, sampleRate) {
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true); // tamanho do bloco fmt
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // bytes por segundo
+  view.setUint16(32, 2, true); // bytes por amostra
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  samples.forEach((x, i) => {
+    const s = Math.max(-1, Math.min(1, x));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  });
+  return view.buffer;
+}
+
 // Nenhuma janela de 50 ms passa de RMS 0,02 (≈ -34 dBFS): ninguém falou.
 // shortcut: limiar fixo, não calibrado com microfone real; se cortar fala baixa, medir o RMS de
 // gravações reais (com o ganho automático do navegador) e ajustar.
@@ -75,6 +98,11 @@ export const formatMs = (ms) =>
   ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1).replace(".", ",")} s`;
 
 export const voiceMeta = (stage, ms) => `voz · ${stage} ${formatMs(ms)}`;
+
+// Ponto, exclamação ou interrogação seguidos de espaço, ou quebra de linha: "R$ 1.153,33" e
+// "12.345.678/0001-90" não quebram porque o ponto não vem antes de espaço.
+export const sentences = (text) => text.split(/(?<=[.!?…])\s+|\n+/).map((s) => s.trim())
+  .filter(Boolean);
 
 const count = (n) => n.toLocaleString("pt-BR");
 

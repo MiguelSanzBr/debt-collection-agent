@@ -1,6 +1,6 @@
 import {
   OPENING_WHY, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, isDebtor,
-  isSilent,
+  encodeWav, isSilent, sentences,
   paths, phaseLabel, shortcutTexts, timeline, totalsText, turnMeta, usageTotals,
   voiceMeta,
 } from "./lib.mjs";
@@ -214,29 +214,59 @@ async function voiceRequest(url, body, contentType, shown) {
   return data ?? response;
 }
 
-function stopPlayback() {
-  state.speechTurn += 1;
+function releaseAudio() {
   state.playing?.pause();
   if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
   state.playing = state.audioUrl = null;
 }
 
+function stopPlayback() {
+  state.speechTurn += 1;
+  releaseAudio();
+}
+
+function fetchSpeech(text) {
+  return voiceRequest(api.speak, JSON.stringify({ text }), "application/json", { text })
+    .then(async (r) => ({ audio: await r.blob(), ms: Number(r.headers.get("x-latency-ms")) }))
+    .catch(() => null);
+}
+
+function play(audio) {
+  releaseAudio();
+  state.audioUrl = URL.createObjectURL(audio);
+  state.playing = new Audio(state.audioUrl);
+  const done = new Promise((resolve) => {
+    ["ended", "pause", "error"].forEach((e) => state.playing.addEventListener(e, resolve));
+  });
+  return state.playing.play().then(() => done.then(() => true), (error) => {
+    showError(`Áudio não tocou: ${error.message}`);
+    return false;
+  });
+}
+
+// Fala frase a frase: a próxima é gerada enquanto a atual toca, então o primeiro som sai no
+// tempo de uma frase, não da resposta inteira.
 async function speak(text, bubble) {
   if (!state.voice) return;
   stopPlayback(); // resposta nova substitui a anterior
   const turn = state.speechTurn;
-  const response = await voiceRequest(api.speak, JSON.stringify({ text }), "application/json",
-    { text }).catch(() => null);
-  const audio = await response?.blob().catch(() => null);
-  // desligou a voz, trocou de conversa, começou a falar ou chegou resposta mais nova: não toca
-  if (!audio || turn !== state.speechTurn || !state.voice || state.recorder) return;
-  const ms = Number(response.headers.get("x-latency-ms"));
-  const meta = bubble.querySelector(".message__meta")
-    ?? bubble.appendChild(make("div", "message__meta"));
-  meta.textContent = [meta.textContent, voiceMeta("TTS", ms)].filter(Boolean).join(" · ");
-  state.audioUrl = URL.createObjectURL(audio);
-  state.playing = new Audio(state.audioUrl);
-  await state.playing.play().catch((error) => showError(`Áudio não tocou: ${error.message}`));
+  // desligou a voz, trocou de conversa, começou a falar ou chegou resposta mais nova: para
+  const current = () => turn === state.speechTurn && state.voice && !state.recorder;
+  const parts = sentences(text);
+  let next = parts.length ? fetchSpeech(parts[0]) : null;
+  for (let i = 0; next; i += 1) {
+    const spoken = await next;
+    if (!spoken || !current()) return;
+    next = i + 1 < parts.length ? fetchSpeech(parts[i + 1]) : null;
+    if (i === 0) {
+      const meta = bubble.querySelector(".message__meta")
+        ?? bubble.appendChild(make("div", "message__meta"));
+      // latência até o primeiro som, a que o devedor sente
+      meta.textContent = [meta.textContent, voiceMeta("TTS", spoken.ms)].filter(Boolean)
+        .join(" · ");
+    }
+    if (!(await play(spoken.audio)) || !current()) return;
+  }
 }
 
 function setVoice(on) {
@@ -294,29 +324,38 @@ function stopRecording(send) {
   state.recorder.stop();
 }
 
-async function heardNothing(audio) {
+const STT_RATE = 16000; // o que o Whisper usa
+
+// Decodifica o que o navegador gravou (WebM, Ogg ou MP4) e reamostra para 16 kHz mono.
+async function decodeForStt(audio) {
   const context = new AudioContext();
   try {
-    const buffer = await context.decodeAudioData(await audio.arrayBuffer());
-    return isSilent(buffer.getChannelData(0), buffer.sampleRate);
-  } catch {
-    return false; // o navegador não decodificou o que gravou: o Whisper decide
+    const decoded = await context.decodeAudioData(await audio.arrayBuffer());
+    const frames = Math.max(1, Math.ceil(decoded.duration * STT_RATE));
+    const offline = new OfflineAudioContext(1, frames, STT_RATE);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    return (await offline.startRendering()).getChannelData(0);
   } finally {
     context.close();
   }
 }
 
 async function transcribeAndSend(audio, id) {
+  const samples = await decodeForStt(audio).catch(() => null);
   // em silêncio o Whisper inventa frase ("E aí"), que iria ao agente como fala do devedor
-  if (await heardNothing(audio)) {
+  if (!samples || isSilent(samples, STT_RATE)) {
     showError("Não ouvi nada. Fale perto do microfone e tente de novo.");
     return;
   }
+  const body = new Blob([encodeWav(samples, STT_RATE)], { type: "audio/wav" });
   setComposer(false);
   const bubble = addBubble("debtor", "Transcrevendo…");
   bubble.classList.add("message--typing");
-  const data = await voiceRequest(api.transcribe, audio, audio.type || "audio/webm",
-    { audio: `${audio.type}, ${audio.size} bytes` }).catch(() => null);
+  const data = await voiceRequest(api.transcribe, body, body.type,
+    { audio: `${body.type}, ${body.size} bytes (gravado: ${audio.type})` }).catch(() => null);
   bubble.remove();
   if (state.current?.id !== id) return; // trocou de conversa enquanto transcrevia: descarta
   if (data) await sendMessage(data.text, voiceMeta("STT", data.latency_ms));

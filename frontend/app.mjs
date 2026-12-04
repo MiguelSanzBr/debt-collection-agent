@@ -69,7 +69,7 @@ async function request(url, method = "GET", body) {
     showError(reasons
       ? `Conversa não aberta: ${blockReasons(reasons)}`
       : `Erro ${response.status} em ${path}`);
-    throw new Error(`HTTP ${response.status}`);
+    throw Object.assign(new Error(`HTTP ${response.status}`), { reasons });
   }
   return data;
 }
@@ -143,12 +143,29 @@ function select(conversation) {
   renderConversations();
 }
 
+// "Nova conversa" promete contexto limpo: se o devedor já tem conversa aberta (de outra aba ou
+// de antes de recarregar a página, fora da lista), o sandbox a encerra e abre outra.
+async function openFresh(debtorId) {
+  const open = () => request(api.conversations, "POST", { debtor_id: debtorId });
+  try {
+    return await open();
+  } catch (error) {
+    if (error.reasons?.join() !== "conversation_already_open") throw error;
+    await request(api.closeOpen(debtorId), "POST");
+    state.conversations.filter((c) => c.debtorId === debtorId).forEach((c) => {
+      c.phase = "CLOSED";
+    });
+    $("error-banner").hidden = true;
+    return open();
+  }
+}
+
 async function openNew() {
   const debtor = selectedDebtor();
-  const data = await request(api.conversations, "POST", { debtor_id: debtor.id }).catch(() => null);
+  const data = await openFresh(debtor.id).catch(() => null);
   if (!data) return;
   const name = `${debtor.first_name} (${debtor.id})`; // the agent is also called Ana
-  const conversation = { id: data.conversation_id, name, phase: data.phase };
+  const conversation = { id: data.conversation_id, name, phase: data.phase, debtorId: debtor.id };
   state.conversations.unshift(conversation);
   select(conversation);
   const bubble = addBubble("agent", data.reply, "", OPENING_WHY);

@@ -16,6 +16,7 @@ from collector.domain.agreements import on_down_payment
 from collector.domain.clock import local_today
 from collector.domain.engine import option_facts
 from collector.domain.models import AuditEvent
+from collector.domain.phases import TERMINAL, Phase
 from collector.infra.seed import SCENARIO_HINTS
 from collector.infra.seed import seed as seed_debtors
 from collector.observability.metrics import VOICE_LATENCY
@@ -262,6 +263,21 @@ async def debug_seed(request: Request) -> Response:
     await reset(c.settings)
     async with c.store_factory() as store:
         await seed_debtors(store, local_today(c.clock))
+    return Response(status_code=204)
+
+
+@sandbox.post("/debug/debtors/{debtor_id}/close", status_code=204)
+async def debug_close_open(debtor_id: str, request: Request) -> Response:
+    """The sandbox "Nova conversa" promises a clean slate; the one-open-conversation-per-debtor
+    rule still holds in POST /conversations."""
+    c = _c(request)
+    async with c.store_factory() as store:
+        for conv in await store.list_conversations():
+            if conv.debtor_id == debtor_id and conv.phase not in TERMINAL:
+                conv.phase, conv.outcome = Phase.CLOSED, "sandbox_reset"
+                conv.closed_at = c.clock.now()
+                await store.save_conversation(conv)
+        await store.commit()
     return Response(status_code=204)
 
 

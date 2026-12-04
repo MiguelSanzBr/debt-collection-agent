@@ -16,6 +16,7 @@ export function paths(base) {
     conversations: `${base}/conversations`,
     messages: (id) => `${base}/conversations/${enc(id)}/messages`,
     seed: `${base}/debug/seed`,
+    closeOpen: (debtorId) => `${base}/debug/debtors/${enc(debtorId)}/close`,
     traces: (limit) => `${base}/debug/traces?limit=${limit}`,
     trace: (id) => `${base}/debug/traces/${enc(id)}`,
     decisions: (id) => `${base}/conversations/${enc(id)}/decisions`,

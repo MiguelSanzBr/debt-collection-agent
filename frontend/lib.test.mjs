@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   OPENING_WHY, actionLabel, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, formatMs,
   encodeWav, formatUsd, isDebtor, isSilent, sentences, turnMeta, paths, phaseLabel, shortcutTexts, timeline, traceSummary, usageTotals, voiceMeta,
-  voiceStatus,
+  vadStep, voiceStatus,
 } from "./lib.mjs";
 
 test("paths builds the contract routes", () => {
@@ -305,8 +305,36 @@ test("voiceStatus says what the voice module is doing, the debtor's own turn fir
   const open = { open: true };
   assert.equal(voiceStatus(open), "Segure o microfone para falar (ou toque para gravar)");
   assert.equal(voiceStatus({ ...open, recording: true, speaking: true }),
-    "Ouvindo… solte ou toque de novo para enviar");
+    "Ouvindo… envio quando você parar de falar");
+  assert.equal(voiceStatus({ ...open, recording: true, holding: true }),
+    "Ouvindo… solte para enviar");
   assert.equal(voiceStatus({ ...open, transcribing: true }), "Transcrevendo…");
   assert.equal(voiceStatus({ ...open, waiting: true }), "Agente pensando…");
   assert.equal(voiceStatus({ ...open, speaking: true }), "Agente falando… toque para responder");
+});
+
+// Alimenta o detector com um RMS por janela de 50 ms; devolve o estado e o instante final.
+function feed(steps, state = null, now = 0) {
+  for (const [rms, ms] of steps) {
+    for (let t = 0; t < ms; t += 50, now += 50) state = vadStep(state, rms, now);
+  }
+  return { state, now };
+}
+
+test("vadStep ends the turn after 800 ms of silence that follows speech", () => {
+  const { state } = feed([[0.004, 300], [0.1, 600], [0.004, 750]]);
+  assert.equal(state.done, false);
+  assert.equal(vadStep(state, 0.004, state.quietSince + 800).done, true);
+});
+
+test("vadStep: a short pause between words does not end the turn", () => {
+  const { state } = feed([[0.004, 300], [0.1, 400], [0.004, 600], [0.1, 300], [0.004, 700]]);
+  assert.equal(state.done, false);
+});
+
+test("vadStep never ends a turn with no speech, so silence and noise wait for the button", () => {
+  assert.equal(feed([[0.004, 300], [0.004, 3000]]).state.done, false);
+  // sala barulhenta: o limiar sobe para 3× o ruído medido, e o ruído sozinho não conta como fala
+  assert.equal(feed([[0.03, 300], [0.06, 1000], [0.03, 2000]]).state.done, false);
+  assert.equal(feed([[0.03, 300], [0.2, 600], [0.03, 900]]).state.done, true);
 });

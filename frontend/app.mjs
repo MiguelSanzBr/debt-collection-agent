@@ -1,6 +1,6 @@
 import {
   OPENING_WHY, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, isDebtor,
-  encodeWav, isSilent, sentences,
+  encodeWav, isSilent, rms, sentences, vadStep,
   paths, phaseLabel, shortcutTexts, timeline, totalsText, turnMeta, usageTotals,
   voiceMeta, voiceStatus,
 } from "./lib.mjs";
@@ -19,7 +19,7 @@ const state = {
   debtors: [], conversations: [], current: null, events: [], filter: "all",
   // voz: speechTurn invalida falas a caminho (resposta nova, microfone, troca de conversa)
   mode: "text", recorder: null, micStarting: false, playing: null, audioUrl: null, speechTurn: 0,
-  transcribing: false, waiting: false, speaking: false,
+  transcribing: false, waiting: false, speaking: false, holding: false,
 };
 
 const make = (tag, className, text = "") =>
@@ -322,7 +322,7 @@ function setMode(mode) {
 
 function renderVoice() {
   const status = {
-    open: Boolean(state.current), recording: Boolean(state.recorder),
+    open: Boolean(state.current), recording: Boolean(state.recorder), holding: state.holding,
     transcribing: state.transcribing, waiting: state.waiting, speaking: state.speaking,
   };
   $("voice-status").textContent = voiceStatus(status);
@@ -357,7 +357,9 @@ async function startRecording() {
   const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
   const chunks = [];
   recorder.addEventListener("dataavailable", (e) => chunks.push(e.data));
+  const stopListening = listenForEndOfSpeech(stream, recorder);
   recorder.addEventListener("stop", () => {
+    stopListening();
     stream.getTracks().forEach((t) => t.stop());
     state.recorder = null;
     setRecording(false);
@@ -368,6 +370,24 @@ async function startRecording() {
   recorder.start();
   setRecording(true);
   $("error-banner").hidden = true;
+}
+
+// Encerra o turno sozinho quando o devedor para de falar, a menos que esteja segurando o botão.
+function listenForEndOfSpeech(stream, recorder) {
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  context.createMediaStreamSource(stream).connect(analyser);
+  const frame = new Float32Array(analyser.fftSize);
+  let vad = null;
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(frame);
+    vad = vadStep(vad, rms(frame), performance.now());
+    if (vad.done && !state.holding && state.recorder === recorder) stopRecording(true);
+  }, 50);
+  return () => {
+    clearInterval(timer);
+    context.close();
+  };
 }
 
 function stopRecording(send) {
@@ -553,11 +573,14 @@ let pressedAt = 0; // 0: este toque não começou a gravação, então soltar n�
 $("mic-button").addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || $("mic-button").disabled) return;
   pressedAt = state.recorder || state.micStarting ? 0 : Date.now();
+  state.holding = pressedAt > 0;
   toggleMic();
 });
 const releaseMic = () => {
   if (pressedAt && Date.now() - pressedAt >= HOLD_MS && state.recorder) stopRecording(true);
   pressedAt = 0;
+  state.holding = false;
+  renderVoice();
 };
 $("mic-button").addEventListener("pointerup", releaseMic);
 $("mic-button").addEventListener("pointercancel", releaseMic);

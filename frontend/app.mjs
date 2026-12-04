@@ -522,10 +522,26 @@ document.querySelectorAll(".dev-tab-btn").forEach((b) =>
 $("debtor-select").addEventListener("change", showDebtor);
 document.querySelectorAll(".mode-switch__btn").forEach((b) =>
   b.addEventListener("click", () => setMode(b.dataset.mode)));
-$("mic-button").addEventListener("click", () => {
+function toggleMic() {
   if (state.recorder) stopRecording(true);
   else if (!state.micStarting) startRecording();
+}
+
+// Segurar e soltar envia; toque curto começa a gravar e o próximo toque envia.
+const HOLD_MS = 400;
+let pressedAt = 0; // 0: este toque não começou a gravação, então soltar não envia
+$("mic-button").addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || $("mic-button").disabled) return;
+  pressedAt = state.recorder || state.micStarting ? 0 : Date.now();
+  toggleMic();
 });
+const releaseMic = () => {
+  if (pressedAt && Date.now() - pressedAt >= HOLD_MS && state.recorder) stopRecording(true);
+  pressedAt = 0;
+};
+$("mic-button").addEventListener("pointerup", releaseMic);
+$("mic-button").addEventListener("pointercancel", releaseMic);
+$("mic-button").addEventListener("click", (e) => { if (e.detail === 0) toggleMic(); }); // teclado
 $("new-chat-button").addEventListener("click", () => openNew());
 $("reseed-button").addEventListener("click", async () => {
   const seeded = await request(api.seed, "POST").then(() => true, () => false);

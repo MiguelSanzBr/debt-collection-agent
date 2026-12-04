@@ -2,7 +2,7 @@ import {
   OPENING_WHY, audioMime, authorLabel, blockReasons, brDate, costRows, filled, panelWidth, decisionText, filterEvents, isDebtor,
   encodeWav, isSilent, sentences,
   paths, phaseLabel, shortcutTexts, timeline, totalsText, turnMeta, usageTotals,
-  voiceMeta,
+  voiceMeta, voiceStatus,
 } from "./lib.mjs";
 
 const api = paths(window.location.origin);
@@ -18,7 +18,8 @@ const LEVELS = {
 const state = {
   debtors: [], conversations: [], current: null, events: [], filter: "all",
   // voz: speechTurn invalida falas a caminho (resposta nova, microfone, troca de conversa)
-  voice: false, recorder: null, micStarting: false, playing: null, audioUrl: null, speechTurn: 0,
+  mode: "text", recorder: null, micStarting: false, playing: null, audioUrl: null, speechTurn: 0,
+  transcribing: false, waiting: false, speaking: false,
 };
 
 const make = (tag, className, text = "") =>
@@ -93,7 +94,6 @@ function showTyping() {
 function setComposer(enabled) {
   $("message-input").disabled = !enabled;
   $("send-button").disabled = !enabled;
-  if (!state.recorder) $("mic-button").disabled = !enabled;
   if (enabled) $("message-input").focus();
 }
 
@@ -135,7 +135,7 @@ function select(conversation) {
   clearTrace();
   state.current = conversation;
   $("chat-title").textContent = `Devedor: ${conversation.name}`;
-  $("assistant-status").textContent = "Você escreve como o devedor; o agente responde à esquerda";
+  $("assistant-status").textContent = "Você é o devedor; o agente responde à esquerda";
   $("error-banner").hidden = true;
   $("messages").replaceChildren();
   stopPlayback();
@@ -173,8 +173,13 @@ async function sendMessage(text, meta = "") {
   addBubble("debtor", text, meta);
   setComposer(false);
   const typing = showTyping();
+  state.waiting = true;
+  renderVoice();
   try {
-    const data = await request(api.messages(id), "POST", { text });
+    const data = await request(api.messages(id), "POST", { text }).finally(() => {
+      state.waiting = false;
+      renderVoice();
+    });
     typing.remove();
     if (state.current?.id !== id) return; // a resposta é de outra conversa
     const meta = turnMeta(data);
@@ -222,7 +227,9 @@ function releaseAudio() {
 
 function stopPlayback() {
   state.speechTurn += 1;
+  state.speaking = false;
   releaseAudio();
+  renderVoice();
 }
 
 function fetchSpeech(text) {
@@ -247,42 +254,66 @@ function play(audio) {
 // Fala frase a frase: a próxima é gerada enquanto a atual toca, então o primeiro som sai no
 // tempo de uma frase, não da resposta inteira.
 async function speak(text, bubble) {
-  if (!state.voice) return;
+  if (!isVoice()) return;
   stopPlayback(); // resposta nova substitui a anterior
   const turn = state.speechTurn;
-  // desligou a voz, trocou de conversa, começou a falar ou chegou resposta mais nova: para
-  const current = () => turn === state.speechTurn && state.voice && !state.recorder;
-  const parts = sentences(text);
-  let next = parts.length ? fetchSpeech(parts[0]) : null;
-  for (let i = 0; next; i += 1) {
-    const spoken = await next;
-    if (!spoken || !current()) return;
-    next = i + 1 < parts.length ? fetchSpeech(parts[i + 1]) : null;
-    if (i === 0) {
-      const meta = bubble.querySelector(".message__meta")
-        ?? bubble.appendChild(make("div", "message__meta"));
-      // latência até o primeiro som, a que o devedor sente
-      meta.textContent = [meta.textContent, voiceMeta("TTS", spoken.ms)].filter(Boolean)
-        .join(" · ");
+  // voltou ao texto, trocou de conversa, começou a falar ou chegou resposta mais nova: para
+  const current = () => turn === state.speechTurn && isVoice() && !state.recorder;
+  state.speaking = true;
+  renderVoice();
+  try {
+    const parts = sentences(text);
+    let next = parts.length ? fetchSpeech(parts[0]) : null;
+    for (let i = 0; next; i += 1) {
+      const spoken = await next;
+      if (!spoken || !current()) return;
+      next = i + 1 < parts.length ? fetchSpeech(parts[i + 1]) : null;
+      if (i === 0) {
+        const meta = bubble.querySelector(".message__meta")
+          ?? bubble.appendChild(make("div", "message__meta"));
+        // latência até o primeiro som, a que o devedor sente
+        meta.textContent = [meta.textContent, voiceMeta("TTS", spoken.ms)].filter(Boolean)
+          .join(" · ");
+      }
+      if (!(await play(spoken.audio)) || !current()) return;
     }
-    if (!(await play(spoken.audio)) || !current()) return;
+  } finally {
+    if (turn === state.speechTurn) { // quem interrompeu já atualizou o status
+      state.speaking = false;
+      renderVoice();
+    }
   }
 }
 
-function setVoice(on) {
-  state.voice = on;
-  $("voice-toggle").setAttribute("aria-pressed", String(on));
-  $("voice-toggle-text").textContent = on ? "Voz ligada" : "Voz desligada";
-  $("mic-button").hidden = !on;
-  if (on) return;
+const isVoice = () => state.mode === "voice";
+
+// Texto e voz são módulos à parte: cada um mostra só o seu jeito de falar com o agente.
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll(".mode-switch__btn").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  $("chat-form").hidden = isVoice();
+  $("voice-panel").hidden = !isVoice();
+  document.querySelector(".test-shortcuts").hidden = isVoice(); // atalhos preenchem o campo
+  if (isVoice()) return;
   stopPlayback();
-  if (state.recorder) stopRecording(false); // o botão de parar some junto com a voz
+  if (state.recorder) stopRecording(false);
+}
+
+function renderVoice() {
+  const status = {
+    open: Boolean(state.current), recording: Boolean(state.recorder),
+    transcribing: state.transcribing, waiting: state.waiting, speaking: state.speaking,
+  };
+  $("voice-status").textContent = voiceStatus(status);
+  $("mic-button").disabled = !status.open || status.transcribing || status.waiting;
 }
 
 function setRecording(on) {
   $("mic-button").classList.toggle("mic-button--recording", on);
   $("mic-button").setAttribute("aria-pressed", String(on));
   $("mic-button").setAttribute("aria-label", on ? "Parar e enviar" : "Falar");
+  renderVoice();
 }
 
 async function startRecording() {
@@ -299,7 +330,7 @@ async function startRecording() {
   } finally {
     state.micStarting = false;
   }
-  if (!state.voice || state.current?.id !== id) { // mudou algo durante o pedido de permissão
+  if (!isVoice() || state.current?.id !== id) { // mudou algo durante o pedido de permissão
     stream.getTracks().forEach((t) => t.stop());
     return;
   }
@@ -344,19 +375,27 @@ async function decodeForStt(audio) {
 }
 
 async function transcribeAndSend(audio, id) {
-  const samples = await decodeForStt(audio).catch(() => null);
-  // em silêncio o Whisper inventa frase ("E aí"), que iria ao agente como fala do devedor
-  if (!samples || isSilent(samples, STT_RATE)) {
-    showError("Não ouvi nada. Fale perto do microfone e tente de novo.");
-    return;
+  state.transcribing = true; // já na conversão, para o status não voltar a "Toque" no meio
+  renderVoice();
+  let data;
+  try {
+    const samples = await decodeForStt(audio).catch(() => null);
+    // em silêncio o Whisper inventa frase ("E aí"), que iria ao agente como fala do devedor
+    if (!samples || isSilent(samples, STT_RATE)) {
+      showError("Não ouvi nada. Fale perto do microfone e tente de novo.");
+      return;
+    }
+    const body = new Blob([encodeWav(samples, STT_RATE)], { type: "audio/wav" });
+    setComposer(false);
+    const bubble = addBubble("debtor", "Transcrevendo…");
+    bubble.classList.add("message--typing");
+    data = await voiceRequest(api.transcribe, body, body.type,
+      { audio: `${body.type}, ${body.size} bytes (gravado: ${audio.type})` }).catch(() => null);
+    bubble.remove();
+  } finally {
+    state.transcribing = false;
+    renderVoice();
   }
-  const body = new Blob([encodeWav(samples, STT_RATE)], { type: "audio/wav" });
-  setComposer(false);
-  const bubble = addBubble("debtor", "Transcrevendo…");
-  bubble.classList.add("message--typing");
-  const data = await voiceRequest(api.transcribe, body, body.type,
-    { audio: `${body.type}, ${body.size} bytes (gravado: ${audio.type})` }).catch(() => null);
-  bubble.remove();
   if (state.current?.id !== id) return; // trocou de conversa enquanto transcrevia: descarta
   if (data) await sendMessage(data.text, voiceMeta("STT", data.latency_ms));
   else setComposer(true);
@@ -481,7 +520,8 @@ function showTab(name) {
 document.querySelectorAll(".dev-tab-btn").forEach((b) =>
   b.addEventListener("click", () => showTab(b.dataset.tab)));
 $("debtor-select").addEventListener("change", showDebtor);
-$("voice-toggle").addEventListener("click", () => setVoice(!state.voice));
+document.querySelectorAll(".mode-switch__btn").forEach((b) =>
+  b.addEventListener("click", () => setMode(b.dataset.mode)));
 $("mic-button").addEventListener("click", () => {
   if (state.recorder) stopRecording(true);
   else if (!state.micStarting) startRecording();
@@ -493,6 +533,7 @@ $("reseed-button").addEventListener("click", async () => {
   state.conversations = [];
   state.current = null;
   stopPlayback();
+  if (state.recorder) stopRecording(false);
   renderConversations();
   setComposer(false);
   $("messages").replaceChildren();

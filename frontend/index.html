@@ -92,14 +92,12 @@
           </div>
         </div>
         <div class="chat-header__actions">
-          <button class="voice-toggle" id="voice-toggle" type="button" aria-pressed="false"
-                  title="Ouvir as respostas e falar pelo microfone (Voicebox)">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-              <path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>
-            </svg>
-            <span id="voice-toggle-text">Voz desligada</span>
-          </button>
+          <div class="mode-switch" role="group" aria-label="Modo da conversa">
+            <button class="mode-switch__btn" type="button" data-mode="text" aria-pressed="true"
+                    title="Escrever como o devedor, sem áudio">Texto</button>
+            <button class="mode-switch__btn" type="button" data-mode="voice" aria-pressed="false"
+                    title="Falar pelo microfone e ouvir as respostas (Voicebox)">Voz</button>
+          </div>
           <div class="connection-pill" id="connection-pill">
             <div class="connection-ping"></div>
             <span id="connection-text">Verificando API…</span>
@@ -119,13 +117,6 @@
                    maxlength="2000" enterkeyhint="send" required disabled>
           </label>
         </div>
-        <button class="send-button mic-button" id="mic-button" type="button" aria-label="Falar"
-                aria-pressed="false" title="Falar (clique de novo para enviar)" hidden disabled>
-          <svg aria-hidden="true" class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="9" y="2" width="6" height="12" rx="3"/>
-            <path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/>
-          </svg>
-        </button>
         <button class="send-button" id="send-button" type="submit" aria-label="Enviar mensagem"
                 title="Enviar mensagem" disabled>
           <svg aria-hidden="true" class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -134,6 +125,17 @@
           </svg>
         </button>
       </form>
+
+      <div class="voice-panel" id="voice-panel" hidden>
+        <button class="send-button mic-button" id="mic-button" type="button" aria-label="Falar"
+                aria-pressed="false" title="Falar (toque de novo para enviar)" disabled>
+          <svg aria-hidden="true" class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="12" rx="3"/>
+            <path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/>
+          </svg>
+        </button>
+        <p class="voice-panel__status" id="voice-status" aria-live="polite">Abra uma conversa para começar</p>
+      </div>
     </section>
 
     <section class="dev-panel" id="dev-panel" aria-label="Console de desenvolvimento">

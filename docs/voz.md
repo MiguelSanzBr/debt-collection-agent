@@ -15,10 +15,13 @@ O canal de voz usa o mesmo `TurnService`; só muda a borda. Código em `src/coll
   `{"text", "latency_ms"}`; transcrição vazia → 422) e `POST /voice/speak` (`{"text"}` → WAV, já passado por
   `to_speech`, cabeçalho `X-Latency-Ms`). Latência de cada etapa em
   `collector_voice_latency_seconds{stage="stt"|"tts"}`.
-- Chat de teste (só com `SANDBOX_UI_ENABLED=true`, como as rotas acima): botão "Voz" no cabeçalho
-  liga a fala das respostas (a saudação inclusive) e o microfone. Clicar no microfone grava, clicar
-  de novo transcreve e manda como mensagem do devedor; o texto transcrito segue pelo mesmo
-  `POST /conversations/{id}/messages`. Começar a falar interrompe a resposta que está tocando.
+- Chat de teste (só com `SANDBOX_UI_ENABLED=true`, como as rotas acima): abas "Texto" e "Voz" no
+  cabeçalho, dois módulos sobre a mesma conversa. Texto: campo de mensagem, sem áudio. Voz: o campo
+  e os atalhos somem; no lugar, um microfone e uma linha de status (ouvindo, transcrevendo, agente
+  pensando, agente falando), e toda resposta é falada (a saudação inclusive). Clicar no microfone
+  grava, clicar de novo transcreve e manda como mensagem do devedor; o texto transcrito segue pelo
+  mesmo `POST /conversations/{id}/messages`. Começar a falar interrompe a resposta que está
+  tocando; voltar para Texto para a fala e descarta a gravação.
 - O navegador decodifica a gravação e manda WAV 16 kHz mono: o Voicebox lê áudio com libsndfile,
   que não abre o WebM do Chrome. Gravação sem fala (nenhuma janela de 50 ms acima de RMS 0,02)
   não vai ao Whisper, que em silêncio inventa frase ("E aí"). Limiar não calibrado com microfone

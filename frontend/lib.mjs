@@ -99,6 +99,16 @@ export const formatMs = (ms) =>
 
 export const voiceMeta = (stage, ms) => `voz · ${stage} ${formatMs(ms)}`;
 
+// O que o módulo de voz está fazendo; gravar vence falar porque o devedor interrompe a assistente.
+export function voiceStatus({ open, recording, transcribing, waiting, speaking }) {
+  if (!open) return "Abra uma conversa para começar";
+  if (recording) return "Ouvindo… toque de novo para enviar";
+  if (transcribing) return "Transcrevendo…";
+  if (waiting) return "Agente pensando…";
+  if (speaking) return "Agente falando… toque para responder";
+  return "Toque no microfone para falar";
+}
+
 // Ponto, exclamação ou interrogação seguidos de espaço, ou quebra de linha: "R$ 1.153,33" e
 // "12.345.678/0001-90" não quebram porque o ponto não vem antes de espaço.
 export const sentences = (text) => text.split(/(?<=[.!?…])\s+|\n+/).map((s) => s.trim())

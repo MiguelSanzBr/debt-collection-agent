@@ -54,11 +54,16 @@ def number_to_words(n: int) -> str:
     return out
 
 
+_FEMININE = {"um": "uma", "dois": "duas"} | {h: h[:-2] + "as" for h in _HUNDREDS[2:]}
+# Counted nouns that are feminine; a bare digit before them is read as masculine by the TTS.
+_FEMININE_NOUNS = r"parcelas?|presta[çc](?:ão|ões)|tentativas?|horas?|vez(?:es)?"
+
+
 def _feminine(words: str) -> str:
-    # shortcut: only the last word agrees ("vinte e uma"); "duzentas vezes" stays masculine
-    head, _, last = words.rpartition(" ")
-    last = {"um": "uma", "dois": "duas"}.get(last, last)
-    return f"{head} {last}".strip()
+    """Every word agrees ("duzentas e uma"), except millions, which are nouns themselves."""
+    tokens = words.split()
+    start = max((i + 1 for i, t in enumerate(tokens) if t.startswith("milh")), default=0)
+    return " ".join(t if i < start else _FEMININE.get(t, t) for i, t in enumerate(tokens))
 
 
 def _int(s: str) -> int:
@@ -113,12 +118,19 @@ def to_speech(text: str) -> str:
     """Rewrite agent text so a TTS engine reads it naturally in PT-BR."""
     text = re.sub(r"(?im)^.*\bpix\b[^\n:]*:\s*\S{15,}\s*$", PIX_SPOKEN, text)
     text = re.sub(r"\b000201\S{10,}", PIX_SPOKEN, text)  # EMV prefix of a Pix payload
+    # Read aloud, a CNPJ is 14 numbers in a row; the creditor's name is enough in speech.
+    text = re.sub(r"\s*[(,]?\s*CNPJ[:\s]*[\d./-]{14,18}(?<=\d)\)?", "", text)
     text = re.sub(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", _safe(_date), text)
     text = re.sub(r"R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?", _safe(_money), text)
     text = re.sub(r"(\d+)(?:,(\d+))?\s*%", _safe(_percent), text)
     text = re.sub(
         r"\b(\d+)\s*x\b",
         _safe(_installments),
+        text,
+    )
+    text = re.sub(
+        rf"(?<![\d.,])\b(\d+)(?=\s+(?:{_FEMININE_NOUNS})\b)",
+        _safe(lambda m: _feminine(number_to_words(int(m[1])))),
         text,
     )
     return re.sub(

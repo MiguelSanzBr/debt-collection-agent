@@ -128,7 +128,8 @@ def template_reply(decision: Decision, extra_facts: dict[str, str]) -> str:
     texts = {
         Action.ASK_IDENTITY: _ask_identity(f),
         Action.IDENTITY_FAILED: f"Os dados não conferem. Você ainda tem {f.get('attempts_left')} "
-        f"tentativa(s). Confira e envie de novo, assim: {EXAMPLE}.",
+        f"tentativa{'' if f.get('attempts_left') == '1' else 's'}. Confira e envie de novo, "
+        f"assim: {EXAMPLE}.",
         Action.IDENTITY_LOCKED: "Não consegui confirmar sua identidade, então vou encerrar por "
         f"aqui. Por segurança, você poderá tentar de novo em {f.get('lock_hours')} horas.",
         Action.CLOSE_THIRD_PARTY: "Entendi, obrigada. Peço que o titular entre em contato "

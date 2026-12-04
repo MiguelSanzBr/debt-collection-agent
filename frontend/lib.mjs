@@ -55,18 +55,35 @@ export function encodeWav(samples, sampleRate) {
   return view.buffer;
 }
 
+export const rms = (samples) =>
+  Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / (samples.length || 1));
+
 // Nenhuma janela de 50 ms passa de RMS 0,02 (≈ -34 dBFS): ninguém falou.
 // shortcut: limiar fixo, não calibrado com microfone real; se cortar fala baixa, medir o RMS de
 // gravações reais (com o ganho automático do navegador) e ajustar.
 export function isSilent(samples, sampleRate, threshold = 0.02) {
   const size = Math.max(1, Math.round(sampleRate / 20));
   for (let start = 0; start < samples.length; start += size) {
-    const end = Math.min(start + size, samples.length);
-    let sum = 0;
-    for (let i = start; i < end; i += 1) sum += samples[i] ** 2;
-    if (Math.sqrt(sum / (end - start)) >= threshold) return false;
+    if (rms(samples.subarray(start, start + size)) >= threshold) return false;
   }
   return true;
+}
+
+// Fim de fala sem botão. Os primeiros 300 ms medem o ruído da sala (o menor RMS); fala é o que
+// passa de 3× esse ruído (no mínimo o 0,02 de isSilent); 800 ms abaixo disso depois de alguma
+// fala encerram o turno. Sem fala detectada nunca encerra: o botão continua valendo.
+// shortcut: 800 ms e 3× escolhidos sem medir com devedores reais; ajustar com gravações de campo.
+const VAD = { calibrateMs: 300, silenceMs: 800, minThreshold: 0.02, floorFactor: 3 };
+
+export function vadStep(state, level, now) {
+  const s = state ?? { start: now, floor: Infinity, heard: false, quietSince: null, done: false };
+  if (now - s.start < VAD.calibrateMs) return { ...s, floor: Math.min(s.floor, level) };
+  if (level >= Math.max(VAD.minThreshold, s.floor * VAD.floorFactor)) {
+    return { ...s, heard: true, quietSince: null };
+  }
+  if (!s.heard) return s;
+  const quietSince = s.quietSince ?? now;
+  return { ...s, quietSince, done: now - quietSince >= VAD.silenceMs };
 }
 
 const REASONS = {
@@ -101,9 +118,10 @@ export const formatMs = (ms) =>
 export const voiceMeta = (stage, ms) => `voz · ${stage} ${formatMs(ms)}`;
 
 // O que o módulo de voz está fazendo; gravar vence falar porque o devedor interrompe a assistente.
-export function voiceStatus({ open, recording, transcribing, waiting, speaking }) {
+export function voiceStatus({ open, recording, holding, transcribing, waiting, speaking }) {
   if (!open) return "Abra uma conversa para começar";
-  if (recording) return "Ouvindo… solte ou toque de novo para enviar";
+  if (recording && holding) return "Ouvindo… solte para enviar";
+  if (recording) return "Ouvindo… envio quando você parar de falar";
   if (transcribing) return "Transcrevendo…";
   if (waiting) return "Agente pensando…";
   if (speaking) return "Agente falando… toque para responder";

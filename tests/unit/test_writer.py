@@ -266,3 +266,10 @@ def test_template_closes_like_a_seller_with_the_real_discount():
     assert "(20% de desconto)" in text and "(15% de desconto)" in text
     assert text.endswith("Qual delas eu já preparo para você?")
     assert check_reply(text, facts, Action.PRESENT_OPTIONS) == []
+
+
+def test_template_says_attempts_left_without_plural_marker():
+    one = template_reply(_decision(Action.IDENTITY_FAILED, {"attempts_left": "1"}), {})
+    two = template_reply(_decision(Action.IDENTITY_FAILED, {"attempts_left": "2"}), {})
+    assert "ainda tem 1 tentativa." in one
+    assert "ainda tem 2 tentativas." in two

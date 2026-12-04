@@ -39,6 +39,18 @@ def test_installments_and_percent_spoken():
     assert to_speech("Opção 1: à vista") == "Opção um: à vista"
 
 
+def test_counts_of_feminine_nouns_agree_in_every_word():
+    assert to_speech("em 201x") == "em duzentas e uma vezes"
+    assert to_speech("em 101x") == "em cento e uma vezes"
+    assert to_speech("2002x") == "duas mil e duas vezes"
+    assert to_speech("2000002x") == "dois milhões e duas vezes"  # milhão não flexiona
+    # número solto: o TTS lê o algarismo no masculino ("dois parcelas")
+    assert to_speech("em 2 parcelas de R$ 10,00") == "em duas parcelas de dez reais"
+    assert to_speech("Você ainda tem 1 tentativa.") == "Você ainda tem uma tentativa."
+    assert to_speech("em 22 prestações") == "em vinte e duas prestações"
+    assert to_speech("2 dias") == "2 dias"
+
+
 def test_dates_spoken():
     assert to_speech("vence em 04/12/2026") == (
         "vence em quatro de dezembro de dois mil e vinte e seis"
@@ -52,6 +64,14 @@ def test_pix_code_is_never_read_aloud():
     assert code not in out and "00020126" not in out
     assert "o código Pix foi enviado por mensagem" in out
     assert "Obrigada!" in out
+
+
+def test_cnpj_digits_are_not_read_aloud():
+    # Ditado por voz, o CNPJ vira 14 números seguidos; o nome do credor basta na fala.
+    text = "Falo em nome de Banco Exemplo (CNPJ 12.345.678/0001-90). Sua dívida"
+    assert to_speech(text) == "Falo em nome de Banco Exemplo. Sua dívida"
+    text = "Sua dívida é com a Loja Exemplo, CNPJ 12.345.678/0001-90. O valor"
+    assert to_speech(text) == "Sua dívida é com a Loja Exemplo. O valor"
 
 
 @dataclass

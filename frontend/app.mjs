@@ -293,6 +293,8 @@ async function speak(text, bubble) {
           .join(" · ");
       }
       if (!(await play(spoken.audio)) || !current()) return;
+      // respiro entre frases: o Kokoro corta o silêncio das bordas e as frases emendavam
+      if (next) await new Promise((resolve) => setTimeout(resolve, SENTENCE_PAUSE_MS));
     }
   } finally {
     if (turn === state.speechTurn) { // quem interrompeu já atualizou o status
@@ -303,6 +305,7 @@ async function speak(text, bubble) {
 }
 
 const isVoice = () => state.mode === "voice";
+const SENTENCE_PAUSE_MS = 350;
 
 // Texto e voz são módulos à parte: cada um mostra só o seu jeito de falar com o agente.
 function setMode(mode) {

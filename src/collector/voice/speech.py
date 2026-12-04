@@ -113,6 +113,8 @@ def to_speech(text: str) -> str:
     """Rewrite agent text so a TTS engine reads it naturally in PT-BR."""
     text = re.sub(r"(?im)^.*\bpix\b[^\n:]*:\s*\S{15,}\s*$", PIX_SPOKEN, text)
     text = re.sub(r"\b000201\S{10,}", PIX_SPOKEN, text)  # EMV prefix of a Pix payload
+    # Read aloud, a CNPJ is 14 numbers in a row; the creditor's name is enough in speech.
+    text = re.sub(r"\s*\(CNPJ[:\s]*[\d./-]{14,18}\)", "", text)
     text = re.sub(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", _safe(_date), text)
     text = re.sub(r"R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?", _safe(_money), text)
     text = re.sub(r"(\d+)(?:,(\d+))?\s*%", _safe(_percent), text)

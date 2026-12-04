@@ -31,6 +31,20 @@ const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "aud
 
 export const audioMime = (isSupported) => RECORDING_TYPES.find(isSupported) ?? "";
 
+// Nenhuma janela de 50 ms passa de RMS 0,02 (≈ -34 dBFS): ninguém falou.
+// shortcut: limiar fixo, não calibrado com microfone real; se cortar fala baixa, medir o RMS de
+// gravações reais (com o ganho automático do navegador) e ajustar.
+export function isSilent(samples, sampleRate, threshold = 0.02) {
+  const size = Math.max(1, Math.round(sampleRate / 20));
+  for (let start = 0; start < samples.length; start += size) {
+    const end = Math.min(start + size, samples.length);
+    let sum = 0;
+    for (let i = start; i < end; i += 1) sum += samples[i] ** 2;
+    if (Math.sqrt(sum / (end - start)) >= threshold) return false;
+  }
+  return true;
+}
+
 const REASONS = {
   no_eligible_debt: "Sem dívida elegível",
   outside_contact_window: "Fora da janela de contato",

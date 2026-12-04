@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     # voz (docs/voz.md): Voicebox local pelas rotas compatíveis com a OpenAI
     voicebox_url: str = "http://127.0.0.1:17493"
     voicebox_voice: str = "kokoro:pf_dora"  # voz pronta em pt-BR, sem clonagem
-    voicebox_stt_model: str = "turbo"  # Whisper large-v3-turbo
+    voicebox_stt_model: str = "small"  # ~1 s por frase em CPU e acerta o CPF; turbo com GPU
     voicebox_tts_model: str = "tts-1"  # o motor da própria voz
     anthropic_api_key: SecretStr | None = None
     # shortcut: chave de desenvolvimento, definir HMAC_KEY no .env fora do dev
